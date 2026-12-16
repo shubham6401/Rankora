@@ -17,7 +17,8 @@ const STATUS_OPTIONS = [
     { label: "All Stages", value: "all" },
     { label: "In Progress (Fulfillment)", value: "in_progress" },
     { label: "Pending Refund (Review)", value: "pending_refund" },
-    { label: "Pending Verification", value: "pending_verification" },
+    { label: "Verify Deliveries", value: "pending_verification" },
+    { label: "Verify Reviews", value: "pending_review_verification" },
     { label: "Completed", value: "completed" },
     { label: "Settled Payout", value: "settled" },
     { label: "Pending Advance", value: "pending_payment" },
@@ -123,7 +124,9 @@ export default function MediatorOrderTracker() {
             case "pending_refund":
                 return { label: "Pending Refund", color: "#2563eb", bg: "#eff6ff", border: "#bfdbfe" };
             case "pending_verification":
-                return { label: "Pending Verification", color: "#7c3aed", bg: "#f5f3ff", border: "#ddd6fe" };
+                return { label: "Verifying Delivery", color: "#4338ca", bg: "#eef2ff", border: "#c7d2fe" };
+            case "pending_review_verification":
+                return { label: "Verifying Review", color: "#7c3aed", bg: "#f5f3ff", border: "#ddd6fe" };
             case "completed":
                 return { label: "Completed", color: "#059669", bg: "#ecfdf5", border: "#a7f3d0" };
             case "settled":
@@ -738,9 +741,27 @@ export default function MediatorOrderTracker() {
                                                             </button>
                                                         )}
                                                         {item.status === "pending_verification" && (
-                                                            <span style={{ fontSize: "11.5px", color: "#7c3aed", fontWeight: 600 }}>
-                                                                ⏳ In Review
+                                                            <span style={{ fontSize: "11.5px", color: "#4338ca", fontWeight: 600 }}>
+                                                                ⏳ Verifying Delivery
                                                             </span>
+                                                        )}
+                                                        {item.status === "pending_review_verification" && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => navigate("/mediator-pending-verification")}
+                                                                style={{
+                                                                    padding: "5px 10px",
+                                                                    background: item.reviewStatus === "rejected" || item.reviewRejectionReason ? "#e11d48" : "#f5f3ff",
+                                                                    color: item.reviewStatus === "rejected" || item.reviewRejectionReason ? "#fff" : "#7c3aed",
+                                                                    border: "1px solid #ddd6fe",
+                                                                    borderRadius: "6px",
+                                                                    fontSize: "11.5px",
+                                                                    fontWeight: 700,
+                                                                    cursor: "pointer",
+                                                                }}
+                                                            >
+                                                                {item.reviewStatus === "rejected" || item.reviewRejectionReason ? "🔄 Resubmit Review" : "⭐ Review Check"}
+                                                            </button>
                                                         )}
                                                         {item.status === "completed" && (
                                                             <span style={{ fontSize: "11.5px", color: "#059669", fontWeight: 700 }}>

@@ -39,6 +39,7 @@ import AssignedOrders from "../pages/executive/AssignedOrders";
 import In_progressOrders from "../pages/executive/In_progressOrders";
 import Pending_refundOrders from "../pages/executive/Pending_refundOrders";
 import ExecutiveVerifyOrders from "../pages/executive/ExecutiveVerifyOrders";
+import ExecutiveVerifyReviews from "../pages/executive/ExecutiveVerifyReviews";
 import ExecutiveInspectOrder from "../pages/executive/ExecutiveInspectOrder";
 import CompletedOrders from "../pages/executive/CompletedOrders";
 import SettledOrders from "../pages/executive/SettledOrders";
@@ -49,11 +50,13 @@ import ExecutiveBrands from "../pages/executive/ExecutiveBrands";
 import ExecutiveBrandDetails from "../pages/executive/ExecutiveBrandDetails";
 import ExecutiveAnalytics from "../pages/executive/ExecutiveAnalytics";
 import ExecutiveAddresses from "../pages/executive/ExecutiveAddresses";
+import ExecutiveBrandApprovals from "../pages/executive/ExecutiveBrandApprovals";
 
 // Brand Pages
 import BrandLogin from "../pages/brand/BrandLogin";
 import BrandSignup from "../pages/brand/BrandSignup";
 import BrandDashboard from "../pages/brand/BrandDashboard";
+import BrandAddOrder from "../pages/brand/BrandAddOrder";
 
 // Admin Pages
 import AdminLogin from "../pages/admin/AdminLogin";
@@ -125,6 +128,7 @@ export default function AppRoutes() {
             <Route path="/executive-in_progress-order" element={<ProtectedLayout><In_progressOrders /></ProtectedLayout>} />
             <Route path="/executive-pending_refund-order" element={<ProtectedLayout><Pending_refundOrders /></ProtectedLayout>} />
             <Route path="/executive-verify-orders" element={<ProtectedLayout><ExecutiveVerifyOrders /></ProtectedLayout>} />
+            <Route path="/executive-verify-reviews" element={<ProtectedLayout><ExecutiveVerifyReviews /></ProtectedLayout>} />
             <Route path="/executive-verify-order/:id" element={<ProtectedLayout><ExecutiveInspectOrder /></ProtectedLayout>} />
             <Route path="/executive-completed-order" element={<ProtectedLayout><CompletedOrders /></ProtectedLayout>} />
             <Route path="/executive-settled-orders" element={<ProtectedLayout><SettledOrders /></ProtectedLayout>} />
@@ -134,6 +138,7 @@ export default function AppRoutes() {
             <Route path="/executive-brands/:brandUserId" element={<ProtectedLayout><ExecutiveBrandDetails /></ProtectedLayout>} />
             <Route path="/executive-analytics" element={<ProtectedLayout><ExecutiveAnalytics /></ProtectedLayout>} />
             <Route path="/executive-addresses" element={<ProtectedLayout><ExecutiveAddresses /></ProtectedLayout>} />
+            <Route path="/executive-brand-approvals" element={<ProtectedLayout><ExecutiveBrandApprovals /></ProtectedLayout>} />
             <Route path="/executive-mediator-earnings" element={<ProtectedLayout><ExecutiveMediatorEarnings /></ProtectedLayout>} />
             <Route path="/executive-earnings" element={<ProtectedLayout><ExecutiveMediatorEarnings /></ProtectedLayout>} />
 
@@ -147,6 +152,10 @@ export default function AppRoutes() {
             {/* Brand Protected Routes */}
             <Route path="/dashboard-brand" element={<ProtectedLayout><BrandDashboard /></ProtectedLayout>} />
             <Route path="/brand-dashboard" element={<ProtectedLayout><BrandDashboard /></ProtectedLayout>} />
+            <Route path="/brand-add-order" element={<ProtectedLayout><BrandAddOrder /></ProtectedLayout>} />
+            <Route path="/brand-payment-pending" element={<ProtectedLayout><BrandDashboard initialTab="batches" initialBatchFilter="payment_pending" /></ProtectedLayout>} />
+            <Route path="/brand-verification" element={<ProtectedLayout><BrandDashboard initialTab="batches" initialBatchFilter="pending_verification" /></ProtectedLayout>} />
+            <Route path="/brand-batches" element={<ProtectedLayout><BrandDashboard initialTab="batches" initialBatchFilter="all" /></ProtectedLayout>} />
         </Routes>
     );
 }

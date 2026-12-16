@@ -2,7 +2,8 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import * as XLSX from "xlsx";
 import { fetchExecutiveBrandSummary, fetchExecutiveBrandDetails } from "../../services/executive/order";
-import { exportCompleteBrandExcel } from "../../utils/brandExcelExport";
+import { exportCompleteBrandExcel, exportSellerBrandExcel } from "../../utils/brandExcelExport";
+import { exportBrandCompletedOrdersPdf } from "../../utils/brandPdfExport";
 import "../../styles/theme.css";
 
 export default function ExecutiveBrands() {
@@ -51,6 +52,38 @@ export default function ExecutiveBrands() {
         }
     };
 
+    // Download Seller-format Excel (exact 17 columns from Google Sheet reference)
+    const handleDownloadSellerExcel = async (brand) => {
+        const bId = brand.brandId || brand.brandName;
+        try {
+            setDownloadingBrandId(bId);
+            const res = await fetchExecutiveBrandDetails(bId);
+            const orders = res.data?.orders || [];
+            exportSellerBrandExcel(brand.brandName, orders);
+        } catch (err) {
+            console.error("Error exporting seller excel:", err);
+            alert("Failed to download seller sheet: " + (err.response?.data?.message || err.message));
+        } finally {
+            setDownloadingBrandId(null);
+        }
+    };
+
+    // Download Completed Orders PDF with clickable active links
+    const handleDownloadCompletedPdf = async (brand) => {
+        const bId = brand.brandId || brand.brandName;
+        try {
+            setDownloadingBrandId(bId);
+            const res = await fetchExecutiveBrandDetails(bId);
+            const orders = res.data?.orders || [];
+            exportBrandCompletedOrdersPdf(brand.brandName, orders, { onlyCompleted: true });
+        } catch (err) {
+            console.error("Error exporting brand PDF:", err);
+            alert("Failed to download completed PDF: " + (err.response?.data?.message || err.message));
+        } finally {
+            setDownloadingBrandId(null);
+        }
+    };
+
     // Export top-level overview sheet across all brands
     const exportOverviewExcel = () => {
         if (!brands.length) return;
@@ -70,6 +103,10 @@ export default function ExecutiveBrands() {
         }));
 
         const ws = XLSX.utils.json_to_sheet(data);
+        ws["!cols"] = [
+            { wch: 22 }, { wch: 20 }, { wch: 13 }, { wch: 13 }, { wch: 16 },
+            { wch: 16 }, { wch: 13 }, { wch: 15 }, { wch: 20 }, { wch: 17 }, { wch: 18 },
+        ];
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "Brand Performance Summary");
         XLSX.writeFile(wb, `Executive_All_Brands_Summary_${new Date().toISOString().split("T")[0]}.xlsx`);
@@ -466,48 +503,100 @@ export default function ExecutiveBrands() {
                                     </div>
                                 </div>
 
-                                {/* Actions: Download Complete Excel Sheet & View Details */}
-                                <div style={{ display: "flex", gap: "8px", marginTop: "6px" }}>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleDownloadBrandExcel(b)}
-                                        disabled={isDownloading}
-                                        className="saas-btn saas-btn-emerald"
-                                        style={{
-                                            flex: 1,
-                                            padding: "9px 10px",
-                                            fontSize: "12px",
-                                            fontWeight: 700,
-                                            justifyContent: "center",
-                                            display: "flex",
-                                            alignItems: "center",
-                                            gap: "6px",
-                                        }}
-                                        title="Download Excel Sheet with Every Single Data Field Available for this Brand"
-                                    >
-                                        <span>📥</span>
-                                        <span>{isDownloading ? "Exporting..." : "Download Excel"}</span>
-                                    </button>
+                                {/* Actions: Download Excel, Seller Sheet, Completed PDF & View Details */}
+                                <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "6px" }}>
+                                    <div style={{ display: "flex", gap: "8px" }}>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDownloadBrandExcel(b)}
+                                            disabled={isDownloading}
+                                            className="saas-btn saas-btn-emerald"
+                                            style={{
+                                                flex: 1,
+                                                padding: "8px 10px",
+                                                fontSize: "12px",
+                                                fontWeight: 700,
+                                                justifyContent: "center",
+                                                display: "flex",
+                                                alignItems: "center",
+                                                gap: "6px",
+                                            }}
+                                            title="Download Complete Brand Master Excel"
+                                        >
+                                            <span>📥</span>
+                                            <span>{isDownloading ? "Exporting..." : "Master Excel"}</span>
+                                        </button>
 
-                                    <button
-                                        type="button"
-                                        onClick={() => navigate(`/executive-brands/${bId}`)}
-                                        className="saas-btn saas-btn-outline"
-                                        style={{
-                                            padding: "9px 14px",
-                                            fontSize: "12px",
-                                            fontWeight: 700,
-                                            borderColor: "#bfdbfe",
-                                            color: "#1d4ed8",
-                                            background: "#eff6ff",
-                                            display: "flex",
-                                            alignItems: "center",
-                                            gap: "4px",
-                                        }}
-                                    >
-                                        <span>Details</span>
-                                        <span>→</span>
-                                    </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDownloadSellerExcel(b)}
+                                            disabled={isDownloading}
+                                            className="saas-btn"
+                                            style={{
+                                                flex: 1,
+                                                padding: "8px 10px",
+                                                fontSize: "12px",
+                                                fontWeight: 700,
+                                                justifyContent: "center",
+                                                display: "flex",
+                                                alignItems: "center",
+                                                gap: "6px",
+                                                background: "#f5f3ff",
+                                                color: "#6d28d9",
+                                                border: "1px solid #ddd6fe",
+                                            }}
+                                            title="Download Seller Sheet (exact reference fields with Live Review Link & Review Lived)"
+                                        >
+                                            <span>📄</span>
+                                            <span>{isDownloading ? "..." : "Seller Sheet"}</span>
+                                        </button>
+                                    </div>
+
+                                    <div style={{ display: "flex", gap: "8px" }}>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDownloadCompletedPdf(b)}
+                                            disabled={isDownloading}
+                                            className="saas-btn"
+                                            style={{
+                                                flex: 1,
+                                                padding: "8px 10px",
+                                                fontSize: "12px",
+                                                fontWeight: 700,
+                                                justifyContent: "center",
+                                                display: "flex",
+                                                alignItems: "center",
+                                                gap: "6px",
+                                                background: "#fff1f2",
+                                                color: "#be123c",
+                                                border: "1px solid #fecdd3",
+                                            }}
+                                            title="Download Completed Orders PDF with active clickable proof & product links"
+                                        >
+                                            <span>📑</span>
+                                            <span>Completed PDF</span>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => navigate(`/executive-brands/${bId}`)}
+                                            className="saas-btn saas-btn-outline"
+                                            style={{
+                                                padding: "8px 14px",
+                                                fontSize: "12px",
+                                                fontWeight: 700,
+                                                borderColor: "#bfdbfe",
+                                                color: "#1d4ed8",
+                                                background: "#eff6ff",
+                                                display: "flex",
+                                                alignItems: "center",
+                                                gap: "4px",
+                                            }}
+                                        >
+                                            <span>Details</span>
+                                            <span>→</span>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         );
@@ -604,7 +693,7 @@ export default function ExecutiveBrands() {
                                                 ₹{(b.totalAmount || 0).toLocaleString()}
                                             </td>
                                             <td style={{ padding: "12px 16px", textAlign: "center" }}>
-                                                <div style={{ display: "flex", gap: "6px", justifyContent: "center" }}>
+                                                <div style={{ display: "flex", gap: "6px", justifyContent: "center", flexWrap: "wrap" }}>
                                                     <button
                                                         type="button"
                                                         onClick={() => handleDownloadBrandExcel(b)}
@@ -614,6 +703,26 @@ export default function ExecutiveBrands() {
                                                         title="Download All Data Excel Sheet"
                                                     >
                                                         {isDownloading ? "..." : "📥 Excel"}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleDownloadSellerExcel(b)}
+                                                        disabled={isDownloading}
+                                                        className="saas-btn"
+                                                        style={{ padding: "6px 10px", fontSize: "11.5px", fontWeight: 700, background: "#f5f3ff", color: "#6d28d9", border: "1px solid #ddd6fe" }}
+                                                        title="Download Seller Sheet"
+                                                    >
+                                                        📄 Seller
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleDownloadCompletedPdf(b)}
+                                                        disabled={isDownloading}
+                                                        className="saas-btn"
+                                                        style={{ padding: "6px 10px", fontSize: "11.5px", fontWeight: 700, background: "#fff1f2", color: "#be123c", border: "1px solid #fecdd3" }}
+                                                        title="Download Completed Orders PDF (Active Links)"
+                                                    >
+                                                        📑 PDF
                                                     </button>
                                                     <button
                                                         type="button"

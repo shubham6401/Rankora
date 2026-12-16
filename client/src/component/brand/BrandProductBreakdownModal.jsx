@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import * as XLSX from "xlsx";
 import PriceDisplay from "../common/PriceDisplay";
+import { normalizeExcelUrl, resolveUnitLiveReviewUrl, applyExcelHyperlinks } from "../../utils/brandExcelExport";
 import "../../styles/brandDashboard.css";
 
 export default function BrandProductBreakdownModal({ order, onClose }) {
@@ -131,6 +132,9 @@ export default function BrandProductBreakdownModal({ order, onClose }) {
                 "Unit #": `Unit ${unitIndex}`,
                 "Product Name": order.productName || "N/A",
                 "Platform": order.orderPlatform || "N/A",
+                "Product Link": normalizeExcelUrl(order.productLink) || "N/A",
+                "Live Review / Profile Link": resolveUnitLiveReviewUrl(u) || "N/A",
+                "Review Lived": u.reviewLived ? "TRUE" : "FALSE",
                 "Base Price (₹)": order.price || 0,
                 "Actual Purchase Price (₹)": u.purchasePrice !== undefined && u.purchasePrice !== null ? u.purchasePrice : (order.price || 0),
                 "Price Hike (₹)": (u.purchasePrice && u.purchasePrice > (order.price || 0)) ? (u.purchasePrice - order.price) : 0,
@@ -139,10 +143,14 @@ export default function BrandProductBreakdownModal({ order, onClose }) {
                 "Platform Order ID": u.orderId || "Not Placed Yet",
                 "Reviewer Name": u.reviewerName || "N/A",
                 "Proof Count (out of 4)": `${getProofCount(u)} / 4`,
-                "Order Confirmation Proof": u.orderedScreenshot || "Not Uploaded",
-                "Product Review Proof": u.postDeliveryDetails?.productReviewScreenshot || "Not Uploaded",
-                "Seller Feedback Proof": u.postDeliveryDetails?.sellerFeedbackScreenShot || "Not Uploaded",
-                "Invoice / Delivery Proof": u.postDeliveryDetails?.invoiceScreenshot || "Not Uploaded",
+                "Order Confirmation Proof": normalizeExcelUrl(u.orderedScreenshot) || "Not Uploaded",
+                "Product Review Proof": normalizeExcelUrl(u.postDeliveryDetails?.productReviewScreenshot) || "Not Uploaded",
+                "Seller Feedback Proof":
+                    normalizeExcelUrl(
+                        u.postDeliveryDetails?.sellerFeedbackScreenShot ||
+                            u.postDeliveryDetails?.sellerFeedbackScreenshot
+                    ) || "Not Uploaded",
+                "Invoice / Delivery Proof": normalizeExcelUrl(u.postDeliveryDetails?.invoiceScreenshot) || "Not Uploaded",
                 "Expected Arrival": arrivalDate,
                 "Order Received": receivedDate,
                 "Completed On": completedDate,
@@ -160,73 +168,29 @@ export default function BrandProductBreakdownModal({ order, onClose }) {
 
         const worksheet = XLSX.utils.json_to_sheet(rows);
 
-        // Make all proof screenshot URLs directly clickable hyperlinks in Excel
-        filteredUnits.forEach((u, idx) => {
-            const rowIndex = idx + 1; // 1-indexed (Row 2, 3, etc.)
+        // Make all proof screenshot & product/profile URLs directly clickable hyperlinks in Excel
+        applyExcelHyperlinks(worksheet, rows);
 
-            // Proof 1: Order Placement Proof (Col I / index 8)
-            const orderSS = u.orderedScreenshot;
-            if (orderSS && typeof orderSS === "string" && orderSS.startsWith("http")) {
-                const cellRef = XLSX.utils.encode_cell({ c: 8, r: rowIndex });
-                worksheet[cellRef] = {
-                    t: "s",
-                    v: orderSS,
-                    f: `HYPERLINK("${orderSS}", "${orderSS}")`,
-                    l: { Target: orderSS, Tooltip: "Click to open Order Placement Proof in browser" },
-                };
-            }
-
-            // Proof 2: Product Review Proof (Col J / index 9)
-            const reviewSS = u.postDeliveryDetails?.productReviewScreenshot;
-            if (reviewSS && typeof reviewSS === "string" && reviewSS.startsWith("http")) {
-                const cellRef = XLSX.utils.encode_cell({ c: 9, r: rowIndex });
-                worksheet[cellRef] = {
-                    t: "s",
-                    v: reviewSS,
-                    f: `HYPERLINK("${reviewSS}", "${reviewSS}")`,
-                    l: { Target: reviewSS, Tooltip: "Click to open Product Review Proof in browser" },
-                };
-            }
-
-            // Proof 3: Seller Feedback Proof (Col K / index 10)
-            const sellerSS = u.postDeliveryDetails?.sellerFeedbackScreenShot;
-            if (sellerSS && typeof sellerSS === "string" && sellerSS.startsWith("http")) {
-                const cellRef = XLSX.utils.encode_cell({ c: 10, r: rowIndex });
-                worksheet[cellRef] = {
-                    t: "s",
-                    v: sellerSS,
-                    f: `HYPERLINK("${sellerSS}", "${sellerSS}")`,
-                    l: { Target: sellerSS, Tooltip: "Click to open Seller Feedback Proof in browser" },
-                };
-            }
-
-            // Proof 4: Invoice / Delivery Proof (Col L / index 11)
-            const invoiceSS = u.postDeliveryDetails?.invoiceScreenshot;
-            if (invoiceSS && typeof invoiceSS === "string" && invoiceSS.startsWith("http")) {
-                const cellRef = XLSX.utils.encode_cell({ c: 11, r: rowIndex });
-                worksheet[cellRef] = {
-                    t: "s",
-                    v: invoiceSS,
-                    f: `HYPERLINK("${invoiceSS}", "${invoiceSS}")`,
-                    l: { Target: invoiceSS, Tooltip: "Click to open Invoice / Delivery Proof in browser" },
-                };
-            }
-        });
-
-        // Auto-width formatting
+        // Exact 21-column width mapping matching every row field
         worksheet["!cols"] = [
             { wch: 10 }, // Unit #
-            { wch: 28 }, // Product Name
-            { wch: 12 }, // Platform
-            { wch: 14 }, // Price
-            { wch: 15 }, // Status
-            { wch: 22 }, // Order ID
-            { wch: 18 }, // Reviewer Name
+            { wch: 42 }, // Product Name
+            { wch: 14 }, // Platform
+            { wch: 40 }, // Product Link
+            { wch: 46 }, // Live Review / Profile Link
+            { wch: 14 }, // Review Lived
+            { wch: 15 }, // Base Price (₹)
+            { wch: 22 }, // Actual Purchase Price (₹)
+            { wch: 15 }, // Price Hike (₹)
+            { wch: 22 }, // Price Hike Status
+            { wch: 18 }, // Status
+            { wch: 24 }, // Platform Order ID
+            { wch: 20 }, // Reviewer Name
             { wch: 20 }, // Proof Count
-            { wch: 36 }, // Order Confirmation Proof
-            { wch: 36 }, // Product Review Proof
-            { wch: 36 }, // Seller Feedback Proof
-            { wch: 36 }, // Invoice Proof
+            { wch: 46 }, // Order Confirmation Proof
+            { wch: 46 }, // Product Review Proof
+            { wch: 46 }, // Seller Feedback Proof
+            { wch: 46 }, // Invoice / Delivery Proof
             { wch: 16 }, // Expected Arrival
             { wch: 16 }, // Order Received
             { wch: 16 }, // Completed On

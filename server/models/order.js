@@ -1,5 +1,32 @@
 const mongoose = require("mongoose");
 
+const reviewHistoryItemSchema = new mongoose.Schema({
+    productReviewScreenshot: {
+        type: String,
+        default: null,
+    },
+    liveReviewUrl: {
+        type: String,
+        default: null,
+    },
+    reviewerProfileUrl: {
+        type: String,
+        default: null,
+    },
+    submittedAt: {
+        type: Date,
+        default: null,
+    },
+    rejectedAt: {
+        type: Date,
+        default: null,
+    },
+    rejectionReason: {
+        type: String,
+        default: null,
+    },
+}, { _id: true });
+
 const postDeliveryDetailsSchema = new mongoose.Schema({
     success: {
         type: Boolean,
@@ -54,6 +81,11 @@ const orderUnitSchema = new mongoose.Schema({
         type: String,
         default: null,
     },
+    addressId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Address",
+        default: null,
+    },
     addressType: {
         type: String,
         enum: ["custom", "executive_provided", "yourself", null],
@@ -92,6 +124,7 @@ const orderUnitSchema = new mongoose.Schema({
             "in_progress",
             "pending_refund",
             "pending_verification",
+            "pending_review_verification",
             "completed"
         ],
         default: "unassigned",
@@ -214,6 +247,33 @@ const orderUnitSchema = new mongoose.Schema({
         type: String,
         default: null,
     },
+    // Step 7: Review Verification (Profile / Live Review Link + Resubmission History)
+    liveReviewUrl: {
+        type: String,
+        default: null,
+    },
+    reviewLived: {
+        type: Boolean,
+        default: false,
+    },
+    reviewStatus: {
+        type: String,
+        enum: ["pending", "active", "rejected", null],
+        default: "pending",
+    },
+    reviewSubmittedAt: {
+        type: Date,
+        default: null,
+    },
+    reviewVerifiedAt: {
+        type: Date,
+        default: null,
+    },
+    reviewRejectionReason: {
+        type: String,
+        default: null,
+    },
+    reviewHistory: [reviewHistoryItemSchema],
     // Feature 2: Executive-to-Executive Transfer
     assignedExecutiveId: {
         type: mongoose.Schema.Types.ObjectId,
@@ -285,6 +345,10 @@ const orderSummarySchema = new mongoose.Schema({
         type: Number,
         default: 0,
     },
+    pendingReviewVerification: {
+        type: Number,
+        default: 0,
+    },
     completed: {
         type: Number,
         default: 0,
@@ -351,6 +415,70 @@ const orderSchema = new mongoose.Schema({
         trim: true,
         default: null,
     },
+    initialRating: {
+        type: Number,
+        min: 0,
+        max: 5,
+        default: null,
+    },
+    source: {
+        type: String,
+        enum: ["executive", "brand"],
+        default: "executive",
+    },
+    approvalStatus: {
+        type: String,
+        enum: ["approved", "payment_pending", "pending_verification", "rejected"],
+        default: "approved",
+    },
+    routedToExecutiveId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null,
+    },
+    verifiedByExecutiveId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null,
+    },
+    verifiedAt: {
+        type: Date,
+        default: null,
+    },
+    rejectionReason: {
+        type: String,
+        trim: true,
+        default: null,
+    },
+    brandCampaignStatus: {
+        type: String,
+        enum: ["active", "inactive"],
+        default: "active",
+    },
+    brandStatusUpdatedAt: {
+        type: Date,
+        default: null,
+    },
+    paymentBreakdown: {
+        unitPrice: { type: Number, default: 0 },
+        quantity: { type: Number, default: 0 },
+        productSubtotal: { type: Number, default: 0 },
+        platformFeePerUnit: { type: Number, default: 0 },
+        platformFeeTotal: { type: Number, default: 0 },
+        additionalFee: { type: Number, default: 0 },
+        totalPayable: { type: Number, default: 0 },
+        paidAmount: { type: Number, default: 0 },
+        paymentMode: { type: String, trim: true, default: null },
+        transactionId: { type: String, trim: true, default: null },
+        paymentScreenshot: { type: String, default: null },
+        paymentNotes: { type: String, trim: true, default: null },
+        paymentStatus: {
+            type: String,
+            enum: ["pending", "submitted", "verified"],
+            default: "pending",
+        },
+        submittedAt: { type: Date, default: null },
+    },
     summary: {
         type: orderSummarySchema,
         default: () => ({}),
@@ -373,6 +501,7 @@ orderSchema.methods.recalculateSummary = function () {
         inProgress: 0,
         pendingRefund: 0,
         pendingVerification: 0,
+        pendingReviewVerification: 0,
         completed: 0,
         settled: 0,
     };
@@ -384,6 +513,7 @@ orderSchema.methods.recalculateSummary = function () {
         else if (unit.status === "in_progress") summary.inProgress++;
         else if (unit.status === "pending_refund") summary.pendingRefund++;
         else if (unit.status === "pending_verification") summary.pendingVerification++;
+        else if (unit.status === "pending_review_verification") summary.pendingReviewVerification++;
         else if (unit.status === "completed") {
             summary.completed++;
             if (unit.settlementStatus === "settled") summary.settled++;

@@ -10,6 +10,11 @@ export default function ExecutiveDashboard() {
     const [orders, setOrders] = useState([]);
     const navigate = useNavigate();
     const user = JSON.parse(localStorage.getItem("user")) || {};
+    const isVerifierExec = Boolean(
+        user?.isVerifierExecutive ||
+        user?.teamCode === "Am11" ||
+        /^Anuj Kashyap$/i.test(user?.name || "")
+    );
 
     useEffect(() => {
         fetchOrders();
@@ -66,6 +71,16 @@ export default function ExecutiveDashboard() {
                     >
                         📍 Address Book
                     </button>
+                    {isVerifierExec && (
+                        <button
+                            type="button"
+                            onClick={() => navigate("/executive-brand-approvals")}
+                            className="app-btn app-btn-outline"
+                            style={{ fontWeight: "700", background: "#fffbeb", borderColor: "#fcd34d", color: "#92400e" }}
+                        >
+                            🛡️ Brand Approvals
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={() => navigate("/executive-add-order")}

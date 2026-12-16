@@ -5,6 +5,7 @@ import OrderCard from "../../component/executive/OrderCard";
 import OrderFilters from "../../component/executive/OrderFilters";
 import PipelineStepper from "../../component/layout/PipelineStepper";
 import SettlementModal from "../../component/executive/SettlementModal";
+import { exportBrandCompletedOrdersPdf } from "../../utils/brandPdfExport";
 import "../../styles/ordersTable.css";
 
 export default function CompletedOrders() {
@@ -197,10 +198,22 @@ export default function CompletedOrders() {
                     </button>
                     <button
                         type="button"
-                        className="nav-btn nav-btn-default"
-                        onClick={() => navigate("/executive-verify-orders")}
+                        className="nav-btn"
+                        onClick={() => exportBrandCompletedOrdersPdf(
+                            appliedFilters.brand || "All_Brands",
+                            filteredOrders,
+                            { onlyCompleted: true }
+                        )}
+                        style={{ backgroundColor: "#fff1f2", borderColor: "#fecdd3", color: "#be123c", fontWeight: 700 }}
                     >
-                        Verify Deliveries →
+                        📑 Download Completed PDF
+                    </button>
+                    <button
+                        type="button"
+                        className="nav-btn nav-btn-default"
+                        onClick={() => navigate("/executive-verify-reviews")}
+                    >
+                        Verify Reviews →
                     </button>
                     <button
                         type="button"

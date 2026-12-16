@@ -167,6 +167,14 @@ export default function ExecutiveVerifyOrders() {
                     <button
                         type="button"
                         className="nav-btn nav-btn-primary"
+                        style={{ backgroundColor: "#7c3aed", borderColor: "#7c3aed" }}
+                        onClick={() => navigate("/executive-verify-reviews")}
+                    >
+                        ⭐ Verify Reviews →
+                    </button>
+                    <button
+                        type="button"
+                        className="nav-btn nav-btn-primary"
                         onClick={() => navigate("/executive-completed-order")}
                     >
                         Completed Orders →

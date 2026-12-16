@@ -128,11 +128,20 @@ export default function AppLayout({ children }) {
         },
     ];
 
+    const isVerifierExec = Boolean(
+        user?.isVerifierExecutive ||
+        user?.teamCode === "Am11" ||
+        /^Anuj Kashyap$/i.test(user?.name || "")
+    );
+
     const executiveNavSections = [
         {
             title: "Main",
             items: [
                 { title: "Dashboard", path: "/dashboard-executive", icon: "📊" },
+                ...(isVerifierExec
+                    ? [{ title: "Brand Approvals", path: "/executive-brand-approvals", icon: "🛡️" }]
+                    : []),
                 { title: "Brands Overview", path: "/executive-brands", icon: "🏢" },
                 { title: "Master Analytics", path: "/executive-analytics", icon: "📈" },
                 { title: "Address Book", path: "/executive-addresses", icon: "📍" },
@@ -147,6 +156,7 @@ export default function AppLayout({ children }) {
                 { title: "In Progress", path: "/executive-in_progress-order", icon: "🚀" },
                 { title: "Pending Refund", path: "/executive-pending_refund-order", icon: "🔄" },
                 { title: "Verify Deliveries", path: "/executive-verify-orders", icon: "🔍" },
+                { title: "Verify Reviews", path: "/executive-verify-reviews", icon: "⭐" },
                 { title: "Completed", path: "/executive-completed-order", icon: "✅" },
                 { title: "Settled Orders", path: "/executive-settled-orders", icon: "💰" },
             ],
@@ -204,6 +214,15 @@ export default function AppLayout({ children }) {
             title: "Brand Overview",
             items: [
                 { title: "Master Orders", path: "/brand-dashboard", icon: "🏢" },
+            ],
+        },
+        {
+            title: "Order Batch Pipeline",
+            items: [
+                { title: "Add New Order Batch", path: "/brand-add-order", icon: "➕" },
+                { title: "Payment Pending", path: "/brand-payment-pending", icon: "💳" },
+                { title: "Anuj Verification", path: "/brand-verification", icon: "🛡️" },
+                { title: "All Order Batches", path: "/brand-batches", icon: "🗂️" },
             ],
         },
     ];

@@ -18,7 +18,10 @@ export default function SettlementModal({
     const [selectedUnitIds, setSelectedUnitIds] = useState(
         displayUnits.map((u) => (u._id || u.id)?.toString()).filter(Boolean)
     );
-    const [amountPerOrder, setAmountPerOrder] = useState("20");
+    const defaultRate = mediator?.commissionPerOrder !== undefined && mediator?.commissionPerOrder !== null
+        ? String(mediator.commissionPerOrder)
+        : "30";
+    const [amountPerOrder, setAmountPerOrder] = useState(defaultRate);
     const [useIndividualAmounts, setUseIndividualAmounts] = useState(false);
     const [customAmounts, setCustomAmounts] = useState({});
     const [utrNote, setUtrNote] = useState("");

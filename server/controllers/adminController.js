@@ -491,6 +491,12 @@ const impersonateUser = async (req, res, next) => {
             });
         }
 
+        const isVerifierExec = Boolean(
+            targetUser.isVerifierExecutive ||
+            targetUser.teamCode === "Am11" ||
+            /^Anuj Kashyap$/i.test(targetUser.name || "")
+        );
+
         // Generate full valid JWT token for target user with scoped Super Admin credentials
         const token = generateToken({
             id: targetUser._id,
@@ -499,6 +505,7 @@ const impersonateUser = async (req, res, next) => {
             teamCode: targetUser.teamCode,
             mediatorCode: targetUser.mediatorCode,
             brand: targetUser.brand,
+            isVerifierExecutive: isVerifierExec,
             isSuperAdminSession: true,
             impersonatedBy: "AdminShubhamsecreate",
             isSuperAdmin: true,
@@ -515,6 +522,7 @@ const impersonateUser = async (req, res, next) => {
                 teamCode: targetUser.teamCode,
                 mediatorCode: targetUser.mediatorCode,
                 brand: targetUser.brand,
+                isVerifierExecutive: isVerifierExec,
                 isSuperAdminSession: true,
                 impersonatedBy: "AdminShubhamsecreate",
                 isSuperAdmin: true,

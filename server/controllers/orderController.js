@@ -34,6 +34,37 @@ const getOrderById = async (req, res, next) => {
 
         const orderObj = typeof order.toObject === "function" ? order.toObject() : { ...order };
 
+        // Scope order units for receiving executives so only their transferred quantity is visible
+        if (req.user?.role === "executive" && !req.user?.isSuperAdmin) {
+            const userIdStr = req.user.id?.toString();
+            const isVerifier = Boolean(
+                req.user.isVerifierExecutive ||
+                req.user.teamCode === "Am11" ||
+                /^Anuj Kashyap$/i.test(req.user.name || "")
+            );
+            if (orderObj.approvalStatus && orderObj.approvalStatus !== "approved" && !isVerifier) {
+                return res.status(403).json({
+                    success: false,
+                    message: "This brand order batch is awaiting verification by Anuj Kashyap.",
+                });
+            }
+            const creatorId = orderObj.createdBy?._id?.toString() || orderObj.createdBy?.toString() || "";
+            const routedId = orderObj.routedToExecutiveId?._id?.toString() || orderObj.routedToExecutiveId?.toString() || "";
+            const isBatchOwner =
+                creatorId === userIdStr ||
+                routedId === userIdStr ||
+                (!routedId && orderObj.source !== "brand" && orderObj.teamCode === req.user.teamCode);
+
+            if (!isBatchOwner && Array.isArray(orderObj.orderUnits)) {
+                const scopedUnits = orderObj.orderUnits.filter(
+                    (u) => (u.assignedExecutiveId?._id?.toString() || u.assignedExecutiveId?.toString() || "") === userIdStr
+                );
+                orderObj.orderUnits = scopedUnits;
+                orderObj.quantity = scopedUnits.length;
+                orderObj.isTransferredScoped = true;
+            }
+        }
+
         // Provide backward compatibility fields for DisplayOrder.jsx
         const primaryUnit = matchingUnit || orderObj.orderUnits?.[0] || {};
         orderObj.orderId = orderObj.orderId || primaryUnit.orderId || null;

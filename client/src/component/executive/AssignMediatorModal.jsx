@@ -108,6 +108,7 @@ export default function AssignMediatorModal({
                 if (addr) {
                     const str = `${addr.recipientName}, Ph: ${addr.phoneNumber}, ${addr.addressLine1}${addr.addressLine2 ? ', ' + addr.addressLine2 : ''}, ${addr.city}, ${addr.state} - ${addr.pincode}`;
                     formattedUnitAddresses.push({
+                        addressId: addr._id,
                         addressType: "executive_provided",
                         deliveryAddress: str,
                     });

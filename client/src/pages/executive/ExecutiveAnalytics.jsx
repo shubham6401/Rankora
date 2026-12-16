@@ -5,6 +5,7 @@ import {
     fetchAllBrands,
     fetchAllMediators,
 } from "../../services/executive/order";
+import { normalizeExcelUrl, resolveUnitLiveReviewUrl, applyExcelHyperlinks } from "../../utils/brandExcelExport";
 import "../../styles/theme.css";
 
 export default function ExecutiveAnalytics() {
@@ -101,62 +102,117 @@ export default function ExecutiveAnalytics() {
 
         const wb = XLSX.utils.book_new();
 
-        // 1. Orders Sheet
+        // 1. Orders Sheet (includes Product Link)
         const ordersData = (analytics.orders || []).map((o) => ({
             "Order ID": o._id,
-            "Product": o.productName,
-            "Platform": o.orderPlatform,
+            "Product": o.productName || "—",
+            "Product Link": normalizeExcelUrl(o.productLink) || "—",
+            "Platform": o.orderPlatform || "—",
             "Price (₹)": o.price,
             "Total Units": o.quantity || (o.orderUnits || []).length,
             "Completed": o.summary?.completed || 0,
+            "Verify Reviews": o.summary?.pendingReviewVerification || 0,
+            "Verify Deliveries": o.summary?.pendingVerification || 0,
             "In Progress": o.summary?.inProgress || 0,
             "Pending Refund": o.summary?.pendingRefund || 0,
             "Pending Payment": o.summary?.pendingPayment || 0,
             "Unassigned": o.summary?.unassigned || 0,
-            "Brand": o.brand || o.brandUserId?.brand || o.brandUserId?.name,
+            "Brand": o.brand || o.brandUserId?.brand || o.brandUserId?.name || "—",
             "Created Date": new Date(o.createdAt).toLocaleDateString(),
         }));
         const wsOrders = XLSX.utils.json_to_sheet(ordersData);
+        applyExcelHyperlinks(wsOrders, ordersData, ["Product Link"]);
+        wsOrders["!cols"] = [
+            { wch: 26 }, { wch: 42 }, { wch: 42 }, { wch: 14 }, { wch: 12 },
+            { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 12 },
+            { wch: 15 }, { wch: 16 }, { wch: 12 }, { wch: 20 }, { wch: 16 },
+        ];
         XLSX.utils.book_append_sheet(wb, wsOrders, "Orders Data");
 
-        // 2. Brand Breakdown Sheet
+        // 2. Brand Breakdown Sheet (with Amount Left divided by step)
         const brandData = (analytics.brandBreakdown || []).map((b) => ({
             "Brand": b.name,
             "Total Orders": b.totalOrders,
             "Total Units": b.totalUnits,
             "Completed (Done)": b.completed,
             "Not Done": b.notDone !== undefined ? b.notDone : Math.max(0, (b.totalUnits || 0) - (b.completed || 0)),
-            "In Progress": b.inProgress,
-            "Pending Refund": b.pendingRefund,
-            "Pending Payment": b.pendingPayment,
-            "Unassigned": b.unassigned,
+            "Total Value (₹)": b.amountTotal || 0,
+            "Completed Value (₹)": b.amountCompleted || 0,
+            "Total Amount Left (₹)": b.amountLeft || 0,
+            "Left: Unassigned (₹)": b.amountLeftByStep?.unassigned || 0,
+            "Left: Pending Payment (₹)": b.amountLeftByStep?.pendingPayment || 0,
+            "Left: Assigned (₹)": b.amountLeftByStep?.assigned || 0,
+            "Left: In Progress (₹)": b.amountLeftByStep?.inProgress || 0,
+            "Left: Pending Refund (₹)": b.amountLeftByStep?.pendingRefund || 0,
+            "Left: Verify Deliveries (₹)": b.amountLeftByStep?.pendingVerification || 0,
+            "Left: Verify Reviews (₹)": b.amountLeftByStep?.pendingReviewVerification || 0,
             "Completion Rate": `${b.completionRate || 0}%`,
         }));
         const wsBrands = XLSX.utils.json_to_sheet(brandData);
+        wsBrands["!cols"] = [
+            { wch: 22 }, { wch: 13 }, { wch: 13 }, { wch: 16 }, { wch: 12 },
+            { wch: 16 }, { wch: 18 }, { wch: 20 }, { wch: 20 }, { wch: 22 },
+            { wch: 18 }, { wch: 19 }, { wch: 22 }, { wch: 24 }, { wch: 22 }, { wch: 16 },
+        ];
         XLSX.utils.book_append_sheet(wb, wsBrands, "Brand Breakdown");
 
-        // 3. Mediator Breakdown Sheet
+        // 3. Mediator Breakdown Sheet (with Amount Left divided by step)
         const mediatorData = (analytics.mediatorBreakdown || []).map((m) => ({
             "Mediator Name": m.name,
             "Mediator Code": m.mediatorCode || "—",
             "Total Units": m.totalUnits,
             "Completed (Done)": m.completed,
             "Not Done": m.notDone !== undefined ? m.notDone : Math.max(0, (m.totalUnits || 0) - (m.completed || 0)),
-            "In Progress": m.inProgress,
-            "Pending Refund": m.pendingRefund,
-            "Pending Verification": m.pendingVerification || 0,
-            "Pending Payment": m.pendingPayment,
-            "Assigned": m.assigned || 0,
-            "Unassigned": m.unassigned || 0,
-            "Amount Left (₹)": m.amountLeft || 0,
             "Total Value (₹)": m.amountTotal || 0,
             "Completed Value (₹)": m.amountCompleted || 0,
+            "Total Amount Left (₹)": m.amountLeft || 0,
+            "Left: Unassigned (₹)": m.amountLeftByStep?.unassigned || 0,
+            "Left: Pending Payment (₹)": m.amountLeftByStep?.pendingPayment || 0,
+            "Left: Assigned (₹)": m.amountLeftByStep?.assigned || 0,
+            "Left: In Progress (₹)": m.amountLeftByStep?.inProgress || 0,
+            "Left: Pending Refund (₹)": m.amountLeftByStep?.pendingRefund || 0,
+            "Left: Verify Deliveries (₹)": m.amountLeftByStep?.pendingVerification || 0,
+            "Left: Verify Reviews (₹)": m.amountLeftByStep?.pendingReviewVerification || 0,
             "Completion Rate": `${m.completionRate || 0}%`,
         }));
         const wsMediators = XLSX.utils.json_to_sheet(mediatorData);
+        wsMediators["!cols"] = [
+            { wch: 22 }, { wch: 15 }, { wch: 13 }, { wch: 16 }, { wch: 12 },
+            { wch: 16 }, { wch: 18 }, { wch: 20 }, { wch: 20 }, { wch: 22 },
+            { wch: 18 }, { wch: 19 }, { wch: 22 }, { wch: 24 }, { wch: 22 }, { wch: 16 },
+        ];
         XLSX.utils.book_append_sheet(wb, wsMediators, "Mediator Breakdown");
 
-        // 4. Date-Wise Breakdown Sheet
+        // 4. Units Detailed Sheet with Product Link & Profile/Live Review Link
+        const unitLinksRows = [];
+        (analytics.orders || []).forEach((o) => {
+            (o.orderUnits || []).forEach((u) => {
+                unitLinksRows.push({
+                    "Marketplace Order ID": u.orderId || "Not Placed",
+                    "Product": o.productName || "—",
+                    "Brand": o.brand || o.brandUserId?.brand || "—",
+                    "Platform": o.orderPlatform || "—",
+                    "Status": (u.status || "").replace(/_/g, " ").toUpperCase() || "—",
+                    "Amount (₹)": u.purchasePrice ?? o.price ?? 0,
+                    "Reviewer Name": u.reviewerName || "—",
+                    "Mediator": u.mediatorId?.name || "Unassigned",
+                    "Product Link": normalizeExcelUrl(o.productLink) || "—",
+                    "Profile / Live Review Link": resolveUnitLiveReviewUrl(u) || "—",
+                    "Review Lived": u.reviewLived ? "TRUE" : "FALSE",
+                });
+            });
+        });
+        if (unitLinksRows.length > 0) {
+            const wsUnitsLinks = XLSX.utils.json_to_sheet(unitLinksRows);
+            applyExcelHyperlinks(wsUnitsLinks, unitLinksRows, ["Product Link", "Profile / Live Review Link"]);
+            wsUnitsLinks["!cols"] = [
+                { wch: 24 }, { wch: 42 }, { wch: 18 }, { wch: 14 }, { wch: 24 },
+                { wch: 13 }, { wch: 20 }, { wch: 22 }, { wch: 42 }, { wch: 48 }, { wch: 14 },
+            ];
+            XLSX.utils.book_append_sheet(wb, wsUnitsLinks, "All Units & Links");
+        }
+
+        // 5. Date-Wise Breakdown Sheet
         const dateData = (analytics.dateBreakdown || []).map((d) => ({
             "Batch Date": d.date,
             "Formatted Date": d.formattedDate,
@@ -173,6 +229,11 @@ export default function ExecutiveAnalytics() {
             "Completion Rate": `${d.completionRate}%`,
         }));
         const wsDates = XLSX.utils.json_to_sheet(dateData);
+        wsDates["!cols"] = [
+            { wch: 14 }, { wch: 18 }, { wch: 13 }, { wch: 13 }, { wch: 16 },
+            { wch: 12 }, { wch: 12 }, { wch: 13 }, { wch: 15 }, { wch: 16 },
+            { wch: 14 }, { wch: 12 }, { wch: 16 },
+        ];
         XLSX.utils.book_append_sheet(wb, wsDates, "Date-Wise Breakdown");
 
         XLSX.writeFile(wb, `Master_Operations_Analytics_${new Date().toISOString().split("T")[0]}.xlsx`);
@@ -383,9 +444,12 @@ export default function ExecutiveAnalytics() {
                     >
                         <option value="all">All Statuses</option>
                         <option value="completed">Completed</option>
+                        <option value="pending_review_verification">Verify Reviews</option>
+                        <option value="pending_verification">Verify Deliveries</option>
                         <option value="in_progress">In Progress</option>
                         <option value="pending_refund">Pending Refund</option>
                         <option value="pending_payment">Advance / Return Payment</option>
+                        <option value="assigned">Assigned</option>
                         <option value="unassigned">Unassigned</option>
                     </select>
                 </div>
@@ -471,135 +535,203 @@ export default function ExecutiveAnalytics() {
                         {loading ? "..." : (totals.totalPendingPayment || 0)}
                     </div>
                 </div>
+
+                <div className="saas-card" style={{ padding: "18px 20px", borderLeft: "4px solid #6d28d9" }}>
+                    <div style={{ color: "#6d28d9", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" }}>VERIFY REVIEWS</div>
+                    <div style={{ fontSize: "24px", fontWeight: "800", color: "#6d28d9", marginTop: "4px" }}>
+                        {loading ? "..." : (totals.totalPendingReviewVerification || 0)}
+                    </div>
+                </div>
             </div>
 
-            {/* Side-by-Side Breakdown Section */}
-            <div style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(400px, 1fr))",
-                gap: "20px",
-                marginBottom: "24px"
-            }}>
-                {/* Brand-Wise Breakdown */}
-                <div className="saas-card" style={{ padding: "20px" }}>
-                    <h2 style={{ fontSize: "16px", fontWeight: "800", color: "var(--slate-900)", marginBottom: "16px", display: "flex", alignItems: "center", gap: "8px" }}>
-                        <span>🏢</span>
-                        <span>Brand-Wise Breakdown ({brandBreakdown.length})</span>
-                    </h2>
+            {/* Brand-Wise Breakdown */}
+            <div className="saas-card" style={{ padding: "20px", marginBottom: "24px" }}>
+                <h2 style={{ fontSize: "16px", fontWeight: "800", color: "var(--slate-900)", marginBottom: "16px", display: "flex", alignItems: "center", gap: "8px" }}>
+                    <span>🏢</span>
+                    <span>Brand-Wise Breakdown ({brandBreakdown.length})</span>
+                </h2>
 
-                    {brandBreakdown.length === 0 ? (
-                        <div style={{ textAlign: "center", padding: "40px 10px", color: "var(--slate-400)", fontSize: "13px" }}>
-                            No brand data for selected filters
-                        </div>
-                    ) : (
-                        <div className="table-scroll-touch">
-                            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
-                                <thead>
-                                    <tr style={{ borderBottom: "2px solid var(--slate-200)", textAlign: "left" }}>
-                                        <th style={{ padding: "8px 10px", color: "var(--slate-600)", fontWeight: "700" }}>Brand</th>
-                                        <th style={{ padding: "8px 10px", color: "var(--slate-600)", fontWeight: "700" }}>Orders</th>
-                                        <th style={{ padding: "8px 10px", color: "var(--slate-600)", fontWeight: "700" }}>Units</th>
-                                        <th style={{ padding: "8px 10px", color: "#059669", fontWeight: "700" }}>Done</th>
-                                        <th style={{ padding: "8px 10px", color: "#e11d48", fontWeight: "700" }}>Not Done</th>
-                                        <th style={{ padding: "8px 10px", color: "var(--slate-600)", fontWeight: "700" }}>Rate</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {brandBreakdown.map((b, idx) => {
-                                        const rate = b.completionRate !== undefined ? b.completionRate : (b.totalUnits > 0 ? Math.round((b.completed / b.totalUnits) * 100) : 0);
-                                        const notDone = b.notDone !== undefined ? b.notDone : Math.max(0, (b.totalUnits || 0) - (b.completed || 0));
-                                        return (
-                                            <tr key={idx} style={{ borderBottom: "1px solid var(--slate-100)" }}>
-                                                <td style={{ padding: "10px", fontWeight: "700", color: "var(--slate-900)" }}>{b.name}</td>
-                                                <td style={{ padding: "10px", color: "var(--slate-700)" }}>{b.totalOrders}</td>
-                                                <td style={{ padding: "10px", color: "var(--primary-600)", fontWeight: "600" }}>{b.totalUnits}</td>
-                                                <td style={{ padding: "10px", color: "#059669", fontWeight: "700" }}>{b.completed}</td>
-                                                <td style={{ padding: "10px" }}>
-                                                    <span className="saas-badge" style={{
-                                                        background: notDone > 0 ? "#fff1f2" : "#f8fafc",
-                                                        color: notDone > 0 ? "#e11d48" : "#94a3b8",
-                                                        border: `1px solid ${notDone > 0 ? "#fecdd3" : "#e2e8f0"}`
-                                                    }}>
-                                                        {notDone}
-                                                    </span>
-                                                </td>
-                                                <td style={{ padding: "10px" }}>
-                                                    <span className="saas-badge" style={{
-                                                        background: rate >= 80 ? "#ecfdf5" : rate >= 40 ? "#fffbeb" : "#eff6ff",
-                                                        color: rate >= 80 ? "#059669" : rate >= 40 ? "#b45309" : "#2563eb",
-                                                        border: `1px solid ${rate >= 80 ? "#a7f3d0" : rate >= 40 ? "#fde68a" : "#bfdbfe"}`
-                                                    }}>
-                                                        {rate}%
-                                                    </span>
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
+                {brandBreakdown.length === 0 ? (
+                    <div style={{ textAlign: "center", padding: "40px 10px", color: "var(--slate-400)", fontSize: "13px" }}>
+                        No brand data for selected filters
+                    </div>
+                ) : (
+                    <div className="table-scroll-touch">
+                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+                            <thead>
+                                <tr style={{ borderBottom: "2px solid var(--slate-200)", textAlign: "left" }}>
+                                    <th style={{ padding: "8px 10px", color: "var(--slate-600)", fontWeight: "700" }}>Brand</th>
+                                    <th style={{ padding: "8px 10px", color: "var(--slate-600)", fontWeight: "700" }}>Orders</th>
+                                    <th style={{ padding: "8px 10px", color: "var(--slate-600)", fontWeight: "700" }}>Units</th>
+                                    <th style={{ padding: "8px 10px", color: "#059669", fontWeight: "700" }}>Done</th>
+                                    <th style={{ padding: "8px 10px", color: "#e11d48", fontWeight: "700" }}>Not Done</th>
+                                    <th style={{ padding: "8px 10px", color: "#b45309", fontWeight: "700" }}>Amount Left</th>
+                                    <th style={{ padding: "8px 10px", color: "var(--slate-600)", fontWeight: "700" }}>Rate</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {brandBreakdown.map((b, idx) => {
+                                    const rate = b.completionRate !== undefined ? b.completionRate : (b.totalUnits > 0 ? Math.round((b.completed / b.totalUnits) * 100) : 0);
+                                    const notDone = b.notDone !== undefined ? b.notDone : Math.max(0, (b.totalUnits || 0) - (b.completed || 0));
+                                    return (
+                                        <tr key={idx} style={{ borderBottom: "1px solid var(--slate-100)" }}>
+                                            <td style={{ padding: "10px", fontWeight: "700", color: "var(--slate-900)" }}>{b.name}</td>
+                                            <td style={{ padding: "10px", color: "var(--slate-700)" }}>{b.totalOrders}</td>
+                                            <td style={{ padding: "10px", color: "var(--primary-600)", fontWeight: "600" }}>{b.totalUnits}</td>
+                                            <td style={{ padding: "10px", color: "#059669", fontWeight: "700" }}>{b.completed}</td>
+                                            <td style={{ padding: "10px" }}>
+                                                <span className="saas-badge" style={{
+                                                    background: notDone > 0 ? "#fff1f2" : "#f8fafc",
+                                                    color: notDone > 0 ? "#e11d48" : "#94a3b8",
+                                                    border: `1px solid ${notDone > 0 ? "#fecdd3" : "#e2e8f0"}`
+                                                }}>
+                                                    {notDone}
+                                                </span>
+                                            </td>
+                                            <td style={{ padding: "10px", color: "#b45309", fontWeight: "800", whiteSpace: "nowrap" }}>
+                                                ₹{(b.amountLeft || 0).toLocaleString("en-IN")}
+                                            </td>
+                                            <td style={{ padding: "10px" }}>
+                                                <span className="saas-badge" style={{
+                                                    background: rate >= 80 ? "#ecfdf5" : rate >= 40 ? "#fffbeb" : "#eff6ff",
+                                                    color: rate >= 80 ? "#059669" : rate >= 40 ? "#b45309" : "#2563eb",
+                                                    border: `1px solid ${rate >= 80 ? "#a7f3d0" : rate >= 40 ? "#fde68a" : "#bfdbfe"}`
+                                                }}>
+                                                    {rate}%
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+
+            {/* FULL-WIDTH EXPANDED MEDIATOR-WISE BREAKDOWN (Amount Left Expanded by Category) */}
+            <div className="saas-card" style={{ padding: "22px 24px", marginBottom: "24px", borderTop: "3px solid #f59e0b" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "16px" }}>
+                    <div>
+                        <h2 style={{ fontSize: "18px", fontWeight: "800", color: "var(--slate-900)", margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
+                            <span>🤝</span>
+                            <span>Mediator-Wise Breakdown ({mediatorBreakdown.length})</span>
+                        </h2>
+                        <p style={{ margin: "3px 0 0", fontSize: "12.5px", color: "var(--slate-500)" }}>
+                            Expanded capital breakdown showing exact Amount Left (₹) across every workflow category per mediator.
+                        </p>
+                    </div>
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                        <span className="saas-badge" style={{ background: "#f8fafc", color: "#0f172a", border: "1px solid #cbd5e1", padding: "5px 12px", fontSize: "12px" }}>
+                            Total Value: <b>₹{(totals.totalAmountValue || 0).toLocaleString("en-IN")}</b>
+                        </span>
+                        <span className="saas-badge" style={{ background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0", padding: "5px 12px", fontSize: "12px" }}>
+                            Done Value: <b>₹{(totals.totalCompletedValue || 0).toLocaleString("en-IN")}</b>
+                        </span>
+                        <span className="saas-badge" style={{ background: "#fffbeb", color: "#b45309", border: "1px solid #fde68a", padding: "5px 12px", fontSize: "12px" }}>
+                            Total Amount Left: <b>₹{(totals.totalAmountLeft || 0).toLocaleString("en-IN")}</b>
+                        </span>
+                    </div>
                 </div>
 
-                {/* Mediator-Wise Breakdown */}
-                <div className="saas-card" style={{ padding: "20px" }}>
-                    <h2 style={{ fontSize: "16px", fontWeight: "800", color: "var(--slate-900)", marginBottom: "16px", display: "flex", alignItems: "center", gap: "8px" }}>
-                        <span>🤝</span>
-                        <span>Mediator-Wise Breakdown ({mediatorBreakdown.length})</span>
-                    </h2>
-
-                    {mediatorBreakdown.length === 0 ? (
-                        <div style={{ textAlign: "center", padding: "40px 10px", color: "var(--slate-400)", fontSize: "13px" }}>
-                            No mediator data for selected filters
-                        </div>
-                    ) : (
-                        <div className="table-scroll-touch">
-                            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
-                                <thead>
-                                    <tr style={{ borderBottom: "2px solid var(--slate-200)", textAlign: "left" }}>
-                                        <th style={{ padding: "8px 10px", color: "var(--slate-600)", fontWeight: "700" }}>Mediator</th>
-                                        <th style={{ padding: "8px 10px", color: "var(--slate-600)", fontWeight: "700" }}>Code</th>
-                                        <th style={{ padding: "8px 10px", color: "var(--slate-600)", fontWeight: "700" }}>Units</th>
-                                        <th style={{ padding: "8px 10px", color: "#059669", fontWeight: "700" }}>Done</th>
-                                        <th style={{ padding: "8px 10px", color: "#e11d48", fontWeight: "700" }}>Not Done</th>
-                                        <th style={{ padding: "8px 10px", color: "var(--slate-600)", fontWeight: "700" }}>Active</th>
-                                        <th style={{ padding: "8px 10px", color: "#d97706", fontWeight: "700" }}>Amount Left</th>
-                                        <th style={{ padding: "8px 10px", color: "var(--slate-600)", fontWeight: "700" }}>Rate</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {mediatorBreakdown.map((m, idx) => {
-                                        const notDone = m.notDone !== undefined ? m.notDone : Math.max(0, (m.totalUnits || 0) - (m.completed || 0));
-                                        return (
-                                            <tr key={idx} style={{ borderBottom: "1px solid var(--slate-100)" }}>
-                                                <td style={{ padding: "10px", fontWeight: "700", color: "var(--slate-900)" }}>{m.name}</td>
-                                                <td style={{ padding: "10px", color: "var(--slate-500)" }}>{m.mediatorCode || "—"}</td>
-                                                <td style={{ padding: "10px", color: "var(--primary-600)", fontWeight: "600" }}>{m.totalUnits}</td>
-                                                <td style={{ padding: "10px", color: "#059669", fontWeight: "700" }}>{m.completed}</td>
-                                                <td style={{ padding: "10px" }}>
-                                                    <span className="saas-badge" style={{
-                                                        background: notDone > 0 ? "#fff1f2" : "#f8fafc",
-                                                        color: notDone > 0 ? "#e11d48" : "#94a3b8",
-                                                        border: `1px solid ${notDone > 0 ? "#fecdd3" : "#e2e8f0"}`
-                                                    }}>
-                                                        {notDone}
-                                                    </span>
-                                                </td>
-                                                <td style={{ padding: "10px", color: "#d97706", fontWeight: "700" }}>{m.inProgress}</td>
-                                                <td style={{ padding: "10px", color: "#b45309", fontWeight: "800", whiteSpace: "nowrap" }}>
-                                                    ₹{(m.amountLeft || 0).toLocaleString()}
-                                                </td>
-                                                <td style={{ padding: "10px", fontWeight: "700", color: (m.completionRate || 0) >= 80 ? "#059669" : "#2563eb" }}>
-                                                    {m.completionRate || 0}%
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </div>
+                {mediatorBreakdown.length === 0 ? (
+                    <div style={{ textAlign: "center", padding: "40px 10px", color: "var(--slate-400)", fontSize: "13px" }}>
+                        No mediator data for selected filters
+                    </div>
+                ) : (
+                    <div className="table-scroll-touch" style={{ overflowX: "auto" }}>
+                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12.5px", minWidth: "1050px" }}>
+                            <thead>
+                                <tr style={{ borderBottom: "2px solid var(--slate-200)", textAlign: "left", background: "#f8fafc" }}>
+                                    <th style={{ padding: "10px", color: "var(--slate-700)", fontWeight: "800" }}>Mediator</th>
+                                    <th style={{ padding: "10px", color: "var(--slate-600)", fontWeight: "700" }}>Code</th>
+                                    <th style={{ padding: "10px", color: "var(--slate-600)", fontWeight: "700" }}>Units</th>
+                                    <th style={{ padding: "10px", color: "#059669", fontWeight: "700" }}>Done</th>
+                                    <th style={{ padding: "10px", color: "#e11d48", fontWeight: "700" }}>Not Done</th>
+                                    <th style={{ padding: "10px", color: "#b45309", fontWeight: "800", background: "#fffbeb" }}>Total Amount Left</th>
+                                    <th style={{ padding: "10px", color: "#475569", fontWeight: "700" }}>Unassigned (₹)</th>
+                                    <th style={{ padding: "10px", color: "#dc2626", fontWeight: "700" }}>Pending Pay (₹)</th>
+                                    <th style={{ padding: "10px", color: "#0284c7", fontWeight: "700" }}>Assigned (₹)</th>
+                                    <th style={{ padding: "10px", color: "#d97706", fontWeight: "700" }}>In Progress (₹)</th>
+                                    <th style={{ padding: "10px", color: "#7c3aed", fontWeight: "700" }}>Pending Refund (₹)</th>
+                                    <th style={{ padding: "10px", color: "#4338ca", fontWeight: "700" }}>Verify Deliv (₹)</th>
+                                    <th style={{ padding: "10px", color: "#9333ea", fontWeight: "700" }}>Verify Review (₹)</th>
+                                    <th style={{ padding: "10px", color: "var(--slate-600)", fontWeight: "700" }}>Rate</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {mediatorBreakdown.map((m, idx) => {
+                                    const notDone = m.notDone !== undefined ? m.notDone : Math.max(0, (m.totalUnits || 0) - (m.completed || 0));
+                                    const steps = m.amountLeftByStep || {};
+                                    const fmtMoney = (val) => val > 0 ? `₹${val.toLocaleString("en-IN")}` : "₹0";
+                                    return (
+                                        <tr key={idx} style={{ borderBottom: "1px solid var(--slate-100)" }}>
+                                            <td style={{ padding: "10px", fontWeight: "700", color: "var(--slate-900)", whiteSpace: "nowrap" }}>{m.name}</td>
+                                            <td style={{ padding: "10px", color: "var(--slate-500)" }}>{m.mediatorCode || "—"}</td>
+                                            <td style={{ padding: "10px", color: "var(--primary-600)", fontWeight: "700" }}>{m.totalUnits}</td>
+                                            <td style={{ padding: "10px", color: "#059669", fontWeight: "700" }}>{m.completed}</td>
+                                            <td style={{ padding: "10px" }}>
+                                                <span className="saas-badge" style={{
+                                                    background: notDone > 0 ? "#fff1f2" : "#f8fafc",
+                                                    color: notDone > 0 ? "#e11d48" : "#94a3b8",
+                                                    border: `1px solid ${notDone > 0 ? "#fecdd3" : "#e2e8f0"}`
+                                                }}>
+                                                    {notDone}
+                                                </span>
+                                            </td>
+                                            <td style={{ padding: "10px", color: "#b45309", fontWeight: "800", background: "#fffbeb", whiteSpace: "nowrap" }}>
+                                                {fmtMoney(m.amountLeft || 0)}
+                                            </td>
+                                            <td style={{ padding: "10px", color: steps.unassigned > 0 ? "#334155" : "#94a3b8", fontWeight: steps.unassigned > 0 ? "700" : "500", whiteSpace: "nowrap" }}>
+                                                {fmtMoney(steps.unassigned || 0)}
+                                            </td>
+                                            <td style={{ padding: "10px", color: steps.pendingPayment > 0 ? "#dc2626" : "#94a3b8", fontWeight: steps.pendingPayment > 0 ? "700" : "500", whiteSpace: "nowrap" }}>
+                                                {fmtMoney(steps.pendingPayment || 0)}
+                                            </td>
+                                            <td style={{ padding: "10px", color: steps.assigned > 0 ? "#0284c7" : "#94a3b8", fontWeight: steps.assigned > 0 ? "700" : "500", whiteSpace: "nowrap" }}>
+                                                {fmtMoney(steps.assigned || 0)}
+                                            </td>
+                                            <td style={{ padding: "10px", color: steps.inProgress > 0 ? "#d97706" : "#94a3b8", fontWeight: steps.inProgress > 0 ? "700" : "500", whiteSpace: "nowrap" }}>
+                                                {fmtMoney(steps.inProgress || 0)}
+                                            </td>
+                                            <td style={{ padding: "10px", color: steps.pendingRefund > 0 ? "#7c3aed" : "#94a3b8", fontWeight: steps.pendingRefund > 0 ? "700" : "500", whiteSpace: "nowrap" }}>
+                                                {fmtMoney(steps.pendingRefund || 0)}
+                                            </td>
+                                            <td style={{ padding: "10px", color: steps.pendingVerification > 0 ? "#4338ca" : "#94a3b8", fontWeight: steps.pendingVerification > 0 ? "700" : "500", whiteSpace: "nowrap" }}>
+                                                {fmtMoney(steps.pendingVerification || 0)}
+                                            </td>
+                                            <td style={{ padding: "10px", color: steps.pendingReviewVerification > 0 ? "#9333ea" : "#94a3b8", fontWeight: steps.pendingReviewVerification > 0 ? "700" : "500", whiteSpace: "nowrap" }}>
+                                                {fmtMoney(steps.pendingReviewVerification || 0)}
+                                            </td>
+                                            <td style={{ padding: "10px", fontWeight: "700", color: (m.completionRate || 0) >= 80 ? "#059669" : "#2563eb" }}>
+                                                {m.completionRate || 0}%
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                            <tfoot>
+                                <tr style={{ borderTop: "2px solid var(--slate-300)", background: "#f8fafc", fontWeight: "800", fontSize: "12.5px" }}>
+                                    <td colSpan={2} style={{ padding: "10px", color: "#0f172a" }}>TOTAL ACROSS CATEGORY</td>
+                                    <td style={{ padding: "10px", color: "var(--primary-600)" }}>{totals.totalUnits || 0}</td>
+                                    <td style={{ padding: "10px", color: "#059669" }}>{totals.totalCompleted || 0}</td>
+                                    <td style={{ padding: "10px", color: "#e11d48" }}>{totals.totalNotDone || 0}</td>
+                                    <td style={{ padding: "10px", color: "#b45309", background: "#fef3c7", whiteSpace: "nowrap" }}>
+                                        ₹{(totals.totalAmountLeft || 0).toLocaleString("en-IN")}
+                                    </td>
+                                    <td style={{ padding: "10px", color: "#334155", whiteSpace: "nowrap" }}>₹{(totals.amountLeftByStep?.unassigned || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ padding: "10px", color: "#dc2626", whiteSpace: "nowrap" }}>₹{(totals.amountLeftByStep?.pendingPayment || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ padding: "10px", color: "#0284c7", whiteSpace: "nowrap" }}>₹{(totals.amountLeftByStep?.assigned || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ padding: "10px", color: "#d97706", whiteSpace: "nowrap" }}>₹{(totals.amountLeftByStep?.inProgress || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ padding: "10px", color: "#7c3aed", whiteSpace: "nowrap" }}>₹{(totals.amountLeftByStep?.pendingRefund || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ padding: "10px", color: "#4338ca", whiteSpace: "nowrap" }}>₹{(totals.amountLeftByStep?.pendingVerification || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ padding: "10px", color: "#9333ea", whiteSpace: "nowrap" }}>₹{(totals.amountLeftByStep?.pendingReviewVerification || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ padding: "10px", color: "#059669" }}>{totals.completionRate || 0}%</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                )}
             </div>
 
             {/* Date-Wise Operations & Status Breakdown */}

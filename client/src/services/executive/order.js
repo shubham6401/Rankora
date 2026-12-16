@@ -143,13 +143,22 @@ export const fetchAllBrands = () => {
     return cachedGet("/executive/brands");
 };
 
-export const fetchExecutiveAddresses = () => {
-    return cachedGet("/executive/addresses");
+export const fetchExecutiveAddresses = (params) => {
+    return api.get("/executive/addresses", { params });
 };
 
 export const createExecutiveAddress = async (data) => {
     clearExecutiveCache();
     return api.post("/executive/addresses", data);
+};
+
+export const updateExecutiveAddress = async (id, data) => {
+    clearExecutiveCache();
+    return api.put(`/executive/addresses/${id}`, data);
+};
+
+export const fetchExecutiveAddressOrders = (id) => {
+    return api.get(`/executive/addresses/${id}/orders`);
 };
 
 export const deleteExecutiveAddress = async (id) => {
@@ -224,4 +233,40 @@ export const bulkDeleteExecutiveOrderUnits = async (orderId, unitIds) => {
 export const editExecutiveOrderUnit = async (orderId, unitId, data) => {
     clearExecutiveCache();
     return api.put(`/executive/orders/${orderId}/units/${unitId}`, data);
+};
+
+// Step 7: Verify Reviews (after Verify Deliveries)
+export const fetchAllExecutivePendingReviewOrders = () => {
+    return cachedGet("/executive/orders/pending_review_verification");
+};
+
+export const verifyExecutiveUnitReview = async (data) => {
+    clearExecutiveCache();
+    return api.post("/executive/order/verify-review", data);
+};
+
+export const rejectExecutiveUnitReview = async (data) => {
+    clearExecutiveCache();
+    return api.post("/executive/order/reject-review", data);
+};
+
+// Executive-Controlled Commission Rate (default ₹30 per order)
+export const updateExecutiveMediatorCommissionRate = async (mediatorId, commissionPerOrder) => {
+    clearExecutiveCache();
+    return api.put(`/executive/mediators/${mediatorId}/commission-rate`, { commissionPerOrder });
+};
+
+// Anuj Executive: Brand Order Batch Verification Queue
+export const fetchExecutiveBrandApprovals = () => {
+    return api.get("/executive/brand-approvals");
+};
+
+export const verifyExecutiveBrandOrder = async (orderId, data = {}) => {
+    clearExecutiveCache();
+    return api.post(`/executive/brand-approvals/${orderId}/verify`, data);
+};
+
+export const rejectExecutiveBrandOrder = async (orderId, reason) => {
+    clearExecutiveCache();
+    return api.post(`/executive/brand-approvals/${orderId}/reject`, { reason });
 };

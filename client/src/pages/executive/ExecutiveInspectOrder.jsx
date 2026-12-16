@@ -93,16 +93,16 @@ export default function ExecutiveInspectOrder() {
     };
 
     const handleVerifyUnit = async (unitId) => {
-        if (!window.confirm("Verify submitted review proofs and mark this unit as Completed?")) return;
+        if (!window.confirm("Verify submitted delivery proofs and move this unit to Verify Reviews?")) return;
         try {
             setVerifyingUnitId(unitId);
             const res = await verifyExecutiveOrderUnit({ orderId: order._id, unitId });
             if (res.data?.success) {
-                alert("✓ Unit verified successfully and marked as Completed!");
+                alert("✓ Delivery proofs verified! Moved to Verify Reviews stage for live review check.");
                 setOrder((prev) => {
                     if (!prev) return prev;
                     const updatedUnits = (prev.orderUnits || []).map((u) =>
-                        u._id === unitId ? { ...u, status: "completed", completedAt: new Date(), settlementStatus: "unsettled" } : u
+                        u._id === unitId ? { ...u, status: "pending_review_verification", reviewStatus: "pending" } : u
                     );
                     return { ...prev, orderUnits: updatedUnits };
                 });
@@ -384,11 +384,18 @@ export default function ExecutiveInspectOrder() {
                             ← Verification Queue
                         </button>
                         <button
+                            onClick={() => navigate("/executive-verify-reviews")}
+                            className="table-btn table-btn-primary"
+                            style={{ backgroundColor: "#7c3aed", borderColor: "#7c3aed", color: "#ffffff", fontWeight: 700 }}
+                        >
+                            ⭐ Go to Verify Reviews →
+                        </button>
+                        <button
                             onClick={() => navigate("/executive-completed-order")}
                             className="table-btn table-btn-primary"
                             style={{ backgroundColor: "#059669", borderColor: "#059669", color: "#ffffff", fontWeight: 700 }}
                         >
-                            💰 Settle Mediator Payouts →
+                            💰 Completed Orders →
                         </button>
                         <button
                             onClick={() => navigate(`/order/${order._id}`)}

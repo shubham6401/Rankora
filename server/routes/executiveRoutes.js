@@ -13,9 +13,12 @@ const {
     getInProgressOrders,
     getPendingRefundOrders,
     getPendingVerificationOrders,
+    getPendingReviewVerificationOrders,
     getCompletedOrders,
     verifyOrderUnit,
     rejectOrderUnitVerification,
+    verifyUnitReview,
+    rejectUnitReview,
     unassignOrderUnit,
     submitExecutivePayment,
     getMediatorSentOrders,
@@ -23,7 +26,9 @@ const {
     getMediators,
     getBrands,
     createAddress,
+    updateAddress,
     getAddresses,
+    getAddressOrders,
     deleteAddress,
     getExecutiveBrandSummary,
     getExecutiveBrandDetails,
@@ -31,6 +36,7 @@ const {
     getSettledOrders,
     settleExecutivePayout,
     getExecutiveMediatorEarnings,
+    updateMediatorCommissionRate,
     deleteOrderBatch,
     getExecutiveMediatorIds,
     toggleMediatorIdStatus,
@@ -41,6 +47,9 @@ const {
     deleteSingleOrderUnit,
     bulkDeleteOrderUnits,
     editExecutiveOrderUnit,
+    getBrandApprovalOrders,
+    verifyBrandOrderBatch,
+    rejectBrandOrderBatch,
 } = require("../controllers/executiveController");
 
 // All executive routes require token verification
@@ -56,6 +65,7 @@ router.get("/orders/assigned", getAssignedOrders);
 router.get("/orders/in_progress", getInProgressOrders);
 router.get("/orders/pending_refund", getPendingRefundOrders);
 router.get("/orders/pending_verification", getPendingVerificationOrders);
+router.get("/orders/pending_review_verification", getPendingReviewVerificationOrders);
 router.get("/orders/completed", getCompletedOrders);
 router.get("/orders/settled", getSettledOrders);
 
@@ -66,6 +76,8 @@ router.delete("/order/:orderId", deleteOrderBatch);
 router.delete("/orders/:orderId", deleteOrderBatch);
 router.post("/order/verify-unit", verifyOrderUnit);
 router.post("/order/reject-unit-verification", rejectOrderUnitVerification);
+router.post("/order/verify-review", verifyUnitReview);
+router.post("/order/reject-review", rejectUnitReview);
 router.post("/order/accept-payment/:orderId", acceptMediatorPayment);
 router.post(
     "/order/submit-payment/:mediatorId",
@@ -89,6 +101,8 @@ router.get("/brands", getBrands);
 // Address Management
 router.get("/addresses", getAddresses);
 router.post("/addresses", createAddress);
+router.put("/addresses/:id", updateAddress);
+router.get("/addresses/:id/orders", getAddressOrders);
 router.delete("/addresses/:id", deleteAddress);
 
 // Brand Summary & Details
@@ -101,6 +115,7 @@ router.get("/analytics", getExecutiveMasterAnalytics);
 // Mediator Earnings & Remaining Balances Oversight
 router.get("/mediators-earnings", getExecutiveMediatorEarnings);
 router.get("/earnings", getExecutiveMediatorEarnings);
+router.put("/mediators/:mediatorId/commission-rate", updateMediatorCommissionRate);
 
 // Mediator Platform IDs Oversight
 router.get("/mediators/:mediatorId/ids", getExecutiveMediatorIds);
@@ -120,5 +135,10 @@ router.get("/orders/transferred-out", getTransferredOutOrders);
 router.delete("/orders/:orderId/units/:unitId", deleteSingleOrderUnit);
 router.post("/orders/:orderId/units/bulk-delete", bulkDeleteOrderUnits);
 router.put("/orders/:orderId/units/:unitId", editExecutiveOrderUnit);
+
+// Brand Order Batch Approvals (Anuj Kashyap / Super Admin)
+router.get("/brand-approvals", getBrandApprovalOrders);
+router.post("/brand-approvals/:orderId/verify", verifyBrandOrderBatch);
+router.post("/brand-approvals/:orderId/reject", rejectBrandOrderBatch);
 
 module.exports = router;

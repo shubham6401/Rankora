@@ -217,7 +217,11 @@ const submitOrderDetails = async (req, res, next) => {
         if (req.body.reviewerName) unit.reviewerName = req.body.reviewerName;
         if (req.body.platformId) unit.platformId = req.body.platformId;
         if (req.body.reviewerPlatform) unit.reviewerPlatform = req.body.reviewerPlatform;
-        if (req.body.reviewerProfileUrl) unit.reviewerProfileUrl = req.body.reviewerProfileUrl;
+        if (req.body.reviewerProfileUrl) {
+            unit.reviewerProfileUrl = req.body.reviewerProfileUrl;
+            if (!unit.liveReviewUrl) unit.liveReviewUrl = req.body.reviewerProfileUrl;
+        }
+        if (req.body.liveReviewUrl) unit.liveReviewUrl = req.body.liveReviewUrl;
 
         // Record the exact time and date when mediator entered the order details
         unit.orderedAt = req.body.orderedAt ? new Date(req.body.orderedAt) : new Date();
@@ -350,6 +354,14 @@ const submitRefundDetails = async (req, res, next) => {
             req.body.sellerFeedbackScreenShot ||
             unit.postDeliveryDetails?.sellerFeedbackScreenShot;
 
+        const incomingReviewUrl = req.body.liveReviewUrl || req.body.reviewerProfileUrl || null;
+        if (incomingReviewUrl && incomingReviewUrl.trim()) {
+            unit.liveReviewUrl = incomingReviewUrl.trim();
+            if (!unit.reviewerProfileUrl) unit.reviewerProfileUrl = incomingReviewUrl.trim();
+        } else if (!unit.liveReviewUrl && unit.reviewerProfileUrl) {
+            unit.liveReviewUrl = unit.reviewerProfileUrl;
+        }
+
         unit.postDeliveryDetails = {
             success: true,
             productReviewScreenshot: productReviewScreenshot || null,
@@ -359,6 +371,9 @@ const submitRefundDetails = async (req, res, next) => {
 
         unit.status = "pending_verification";
         unit.submittedForVerificationAt = new Date();
+        unit.reviewSubmittedAt = new Date();
+        unit.reviewStatus = "pending";
+        unit.reviewLived = false;
         unit.verificationRejectionReason = null;
 
         order.recalculateSummary();
@@ -368,6 +383,155 @@ const submitRefundDetails = async (req, res, next) => {
             success: true,
             message: "Successfully submitted refund proofs for verification",
             order: sanitizeForMediator(order),
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// ==========================================
+// GET PENDING REVIEW VERIFICATION ORDERS FOR MEDIATOR
+// ==========================================
+const getPendingReviewVerificationOrders = async (req, res, next) => {
+    try {
+        const mediatorId = req.user.id;
+
+        const orders = await Order.find({
+            orderUnits: {
+                $elemMatch: {
+                    mediatorId: mediatorId,
+                    status: "pending_review_verification",
+                },
+            },
+        })
+            .populate("brandUserId", "name brand role")
+            .populate("createdBy", "name")
+            .populate("orderUnits.mediatorId", "name mediatorCode teamCode")
+            .sort({ updatedAt: -1 })
+            .lean();
+
+        const formattedOrders = orders.map((order) => {
+            const orderObj = { ...order };
+            orderObj.orderUnits = (orderObj.orderUnits || []).filter((unit) => {
+                const uMedId = (unit.mediatorId?._id || unit.mediatorId)?.toString();
+                return unit.status === "pending_review_verification" && uMedId === mediatorId;
+            });
+            return orderObj;
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Fetched pending review verification orders successfully",
+            orders: sanitizeForMediator(formattedOrders),
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// ==========================================
+// RESUBMIT UNIT REVIEW (MEDIATOR UPDATES REVIEW PROOF + PROFILE/LIVE LINK, KEEPS OLD IN HISTORY)
+// ==========================================
+const resubmitUnitReview = async (req, res, next) => {
+    try {
+        const { id } = req.params; // unitId or orderId
+        const mediatorId = req.user.id;
+
+        let order = await Order.findOne({ "orderUnits._id": id });
+        if (!order) {
+            order = await Order.findById(id);
+        }
+
+        if (!order) {
+            return res.status(404).json({ success: false, message: "Order not found" });
+        }
+
+        let unit = order.orderUnits.find((u) => u._id.toString() === id);
+        if (!unit) {
+            unit = order.orderUnits.find(
+                (u) =>
+                    u.mediatorId?.toString() === mediatorId &&
+                    ["pending_review_verification", "pending_verification", "pending_refund"].includes(u.status)
+            );
+        }
+
+        if (!unit) {
+            return res.status(400).json({
+                success: false,
+                message: "No matching order unit found for review resubmission",
+            });
+        }
+
+        if (unit.mediatorId?.toString() !== mediatorId) {
+            return res.status(403).json({
+                success: false,
+                message: "Not authorized to resubmit review for this unit",
+            });
+        }
+
+        const newScreenshot = req.file?.path || req.body.productReviewScreenshot || null;
+        const newLiveUrl = req.body.liveReviewUrl || req.body.reviewerProfileUrl || null;
+
+        if (!newScreenshot && !newLiveUrl && !unit.postDeliveryDetails?.productReviewScreenshot) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide updated review screenshot or review/profile link",
+            });
+        }
+
+        const now = new Date();
+        if (!Array.isArray(unit.reviewHistory)) {
+            unit.reviewHistory = [];
+        }
+
+        // Preserve previous review in reviewHistory if it hasn't already been snapshotted identically
+        const prevShot = unit.postDeliveryDetails?.productReviewScreenshot || null;
+        const prevUrl = unit.liveReviewUrl || unit.reviewerProfileUrl || null;
+        const lastHist = unit.reviewHistory[unit.reviewHistory.length - 1];
+        const alreadySnapshotted =
+            lastHist &&
+            lastHist.productReviewScreenshot === prevShot &&
+            (lastHist.liveReviewUrl || lastHist.reviewerProfileUrl) === prevUrl;
+
+        if ((prevShot || prevUrl) && !alreadySnapshotted) {
+            unit.reviewHistory.push({
+                productReviewScreenshot: prevShot,
+                liveReviewUrl: prevUrl,
+                reviewerProfileUrl: unit.reviewerProfileUrl || null,
+                submittedAt: unit.reviewSubmittedAt || unit.submittedForVerificationAt || now,
+                rejectedAt: unit.rejectedAt || now,
+                rejectionReason: unit.reviewRejectionReason || "Updated by mediator",
+            });
+        }
+
+        if (newScreenshot) {
+            unit.postDeliveryDetails = {
+                ...(unit.postDeliveryDetails || {}),
+                success: true,
+                productReviewScreenshot: newScreenshot,
+            };
+        }
+        if (newLiveUrl && newLiveUrl.trim()) {
+            unit.liveReviewUrl = newLiveUrl.trim();
+            unit.reviewerProfileUrl = newLiveUrl.trim();
+        }
+
+        unit.reviewStatus = "pending";
+        unit.reviewLived = false;
+        unit.reviewRejectionReason = null;
+        unit.reviewSubmittedAt = now;
+        if (unit.status !== "pending_review_verification" && unit.status !== "completed") {
+            unit.status = "pending_review_verification";
+        }
+
+        order.recalculateSummary();
+        await order.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Updated review submitted! Both old and new reviews are visible to the Executive.",
+            order: sanitizeForMediator(order),
+            unit,
         });
     } catch (err) {
         next(err);
@@ -385,7 +549,7 @@ const getPendingVerificationOrders = async (req, res, next) => {
             orderUnits: {
                 $elemMatch: {
                     mediatorId: mediatorId,
-                    status: "pending_verification",
+                    status: { $in: ["pending_verification", "pending_review_verification"] },
                 },
             },
         })
@@ -400,7 +564,7 @@ const getPendingVerificationOrders = async (req, res, next) => {
             orderObj.orderUnits = (orderObj.orderUnits || []).filter(
                 (unit) => {
                     const uMedId = (unit.mediatorId?._id || unit.mediatorId)?.toString();
-                    return unit.status === "pending_verification" && uMedId === mediatorId;
+                    return ["pending_verification", "pending_review_verification"].includes(unit.status) && uMedId === mediatorId;
                 }
             );
             return orderObj;
@@ -704,6 +868,8 @@ const getMediatorSummary = async (req, res, next) => {
         let pendingRefundValue = 0;
         let pendingVerificationUnits = 0;
         let pendingVerificationValue = 0;
+        let pendingReviewVerificationUnits = 0;
+        let pendingReviewVerificationValue = 0;
         let completedUnits = 0;
         let settledUnits = 0;
         let settledPayout = 0;
@@ -775,6 +941,10 @@ const getMediatorSummary = async (req, res, next) => {
                     pendingVerificationUnits++;
                     pendingVerificationValue += price;
                     hasPendingVerification = true;
+                } else if (unit.status === "pending_review_verification") {
+                    pendingReviewVerificationUnits++;
+                    pendingReviewVerificationValue += price;
+                    hasPendingVerification = true;
                 } else if (unit.status === "completed") {
                     completedUnits++;
                     completedValue += price;
@@ -823,6 +993,7 @@ const getMediatorSummary = async (req, res, next) => {
                 pendingRefundOrders,
                 pendingVerificationUnits,
                 pendingVerificationOrders,
+                pendingReviewVerificationUnits,
                 completedUnits,
                 completedOrders,
                 settledUnits,
@@ -835,7 +1006,8 @@ const getMediatorSummary = async (req, res, next) => {
                 inProgressValue: Number(inProgressValue.toFixed(2)),
                 pendingRefundValue: Number(pendingRefundValue.toFixed(2)),
                 pendingVerificationValue: Number(pendingVerificationValue.toFixed(2)),
-                orderedFormValue: Number((inProgressValue + pendingRefundValue + pendingVerificationValue + completedValue).toFixed(2)),
+                pendingReviewVerificationValue: Number(pendingReviewVerificationValue.toFixed(2)),
+                orderedFormValue: Number((inProgressValue + pendingRefundValue + pendingVerificationValue + pendingReviewVerificationValue + completedValue).toFixed(2)),
             },
             orders: mappedOrders,
         });
@@ -1209,7 +1381,13 @@ const getMediatorEarnings = async (req, res, next) => {
         const mediatorId = req.user.id || req.user._id;
         const medIdStr = mediatorId.toString();
 
-        const mediatorUser = await User.findById(mediatorId).select("name mediatorCode teamCode email phone role").lean();
+        const mediatorUser = await User.findById(mediatorId)
+            .select("name mediatorCode teamCode email phone role commissionPerOrder")
+            .lean();
+        const commissionPerOrder =
+            mediatorUser?.commissionPerOrder !== undefined && mediatorUser?.commissionPerOrder !== null
+                ? Number(mediatorUser.commissionPerOrder)
+                : 30;
 
         // Find all orders that have units assigned to this mediator or refunded by this mediator
         const orders = await Order.find({
@@ -1223,6 +1401,7 @@ const getMediatorEarnings = async (req, res, next) => {
             .sort({ createdAt: -1 })
             .lean();
 
+        let totalUnitsAssigned = 0;
         let completedUnitsCount = 0;
         let settledUnitsCount = 0;
         let pendingConfirmationUnitsCount = 0;
@@ -1232,46 +1411,101 @@ const getMediatorEarnings = async (req, res, next) => {
         let totalPendingConfirmationAmount = 0;
         let estimatedUnsettledAmount = 0;
 
+        let assignedPendingAcceptCount = 0;
+        let assignedPendingAcceptValue = 0;
         let inProgressCount = 0;
         let inProgressValue = 0;
         let pendingRefundCount = 0;
         let pendingRefundValue = 0;
         let pendingVerificationCount = 0;
         let pendingVerificationValue = 0;
+        let pendingReviewVerificationCount = 0;
+        let pendingReviewVerificationValue = 0;
+        let completedValue = 0;
         let cancelledCount = 0;
         let cancelledValue = 0;
+        let refundReturnedVerifiedCount = 0;
+        let refundReturnedVerifiedValue = 0;
+        let refundReturnPendingCount = 0;
+        let refundReturnPendingValue = 0;
+
+        let totalAdvanceSentForOrders = 0;
+        let placedOrdersCount = 0;
+        let placedOrdersValue = 0;
 
         const payoutUnitsList = [];
 
         orders.forEach((order) => {
-            const price = parseFloat(order.price) || 0;
+            const basePrice = parseFloat(order.price) || 0;
             (order.orderUnits || []).forEach((unit) => {
                 const uMedId = (unit.mediatorId?._id || unit.mediatorId)?.toString();
                 const uRefundMedId = (unit.refundedByMediatorId?._id || unit.refundedByMediatorId)?.toString();
                 const isMine = uMedId === medIdStr || uRefundMedId === medIdStr;
                 if (!isMine) return;
 
+                const actualPrice = parseFloat(
+                    unit.purchasePrice !== undefined && unit.purchasePrice !== null
+                        ? unit.purchasePrice
+                        : (unit.totalPurchasedAmount !== undefined && unit.totalPurchasedAmount !== null ? unit.totalPurchasedAmount : basePrice)
+                ) || basePrice;
+
+                totalUnitsAssigned++;
+                const hadAdvancePayment =
+                    Boolean(unit.paymentScreenshot) ||
+                    ["assigned", "in_progress", "pending_refund", "pending_verification", "pending_review_verification", "completed", "pending_payment"].includes(unit.status);
+
+                if (hadAdvancePayment) {
+                    totalAdvanceSentForOrders += basePrice;
+                }
+
                 const isCancelledOrReturned =
                     unit.status === "pending_payment" ||
                     uRefundMedId === medIdStr ||
                     Boolean(unit.returnReason) ||
-                    Boolean(unit.rejectedAt);
+                    (Boolean(unit.rejectedAt) && !["in_progress", "pending_refund", "pending_verification", "pending_review_verification", "completed"].includes(unit.status));
 
                 if (isCancelledOrReturned && unit.status !== "completed") {
                     cancelledCount++;
-                    cancelledValue += price;
+                    cancelledValue += basePrice;
+                    if (unit.mediatorPaymentStatus === "verified") {
+                        refundReturnedVerifiedCount++;
+                        refundReturnedVerifiedValue += basePrice;
+                    } else if (unit.status === "pending_payment") {
+                        refundReturnPendingCount++;
+                        refundReturnPendingValue += basePrice;
+                    }
+                } else if (unit.status === "assigned") {
+                    assignedPendingAcceptCount++;
+                    assignedPendingAcceptValue += actualPrice;
                 } else if (unit.status === "in_progress") {
                     inProgressCount++;
-                    inProgressValue += price;
+                    inProgressValue += actualPrice;
+                    placedOrdersCount++;
+                    placedOrdersValue += actualPrice;
                 } else if (unit.status === "pending_refund") {
                     pendingRefundCount++;
-                    pendingRefundValue += price;
+                    pendingRefundValue += actualPrice;
+                    placedOrdersCount++;
+                    placedOrdersValue += actualPrice;
                 } else if (unit.status === "pending_verification") {
                     pendingVerificationCount++;
-                    pendingVerificationValue += price;
+                    pendingVerificationValue += actualPrice;
+                    placedOrdersCount++;
+                    placedOrdersValue += actualPrice;
+                } else if (unit.status === "pending_review_verification") {
+                    pendingReviewVerificationCount++;
+                    pendingReviewVerificationValue += actualPrice;
+                    placedOrdersCount++;
+                    placedOrdersValue += actualPrice;
                 } else if (unit.status === "completed") {
                     completedUnitsCount++;
-                    const rate = parseFloat(unit.settlementAmount || 20);
+                    completedValue += actualPrice;
+                    placedOrdersCount++;
+                    placedOrdersValue += actualPrice;
+
+                    const unitRate = unit.settlementStatus === "settled" || unit.settlementStatus === "pending_confirmation"
+                        ? parseFloat(unit.settlementAmount || commissionPerOrder)
+                        : commissionPerOrder;
 
                     const payoutItem = {
                         _id: unit._id,
@@ -1280,11 +1514,11 @@ const getMediatorEarnings = async (req, res, next) => {
                         brand: order.brand,
                         orderPlatform: order.orderPlatform,
                         productLink: order.productLink,
-                        price: unit.purchasePrice || price,
+                        price: actualPrice,
                         orderId: unit.orderId || "N/A",
                         reviewerName: unit.reviewerName || "N/A",
                         settlementStatus: unit.settlementStatus || "unsettled",
-                        settlementAmount: unit.settlementAmount || 20,
+                        settlementAmount: unitRate,
                         settlementScreenshot: unit.settlementScreenshot || null,
                         settlementMessage: unit.settlementMessage || null,
                         settlementBatchId: unit.settlementBatchId || null,
@@ -1301,7 +1535,7 @@ const getMediatorEarnings = async (req, res, next) => {
                         totalPendingConfirmationAmount += parseFloat(unit.settlementAmount || 0);
                     } else {
                         unsettledUnitsCount++;
-                        estimatedUnsettledAmount += rate;
+                        estimatedUnsettledAmount += commissionPerOrder;
                     }
 
                     payoutUnitsList.push(payoutItem);
@@ -1345,33 +1579,57 @@ const getMediatorEarnings = async (req, res, next) => {
         const totalCommissionEarned = Number((totalSettledAmount + totalPendingConfirmationAmount + estimatedUnsettledAmount).toFixed(2));
         const pendingPayoutAmount = Number((totalPendingConfirmationAmount + estimatedUnsettledAmount).toFixed(2));
 
+        const totalCashInFromExecutive = Number((totalAdvanceSentForOrders + totalBalanceReceived).toFixed(2));
+        const totalCashReturnedToExecutive = Number((refundReturnedVerifiedValue + totalBalanceReturned).toFixed(2));
+        const netCapitalRemaining = Number((totalCashInFromExecutive - placedOrdersValue - totalCashReturnedToExecutive).toFixed(2));
+
         return res.status(200).json({
             success: true,
-            mediator: mediatorUser || { _id: mediatorId, name: req.user.name, teamCode: req.user.teamCode },
+            mediator: { ...(mediatorUser || { _id: mediatorId, name: req.user.name, teamCode: req.user.teamCode }), commissionPerOrder },
             summary: {
+                commissionPerOrder,
+                totalUnitsAssigned,
                 completedUnitsCount,
                 settledUnitsCount,
                 pendingConfirmationUnitsCount,
                 unsettledUnitsCount,
                 totalCommissionEarned,
                 settledPayoutAmount: Number(totalSettledAmount.toFixed(2)),
+                pendingConfirmationPayoutAmount: Number(totalPendingConfirmationAmount.toFixed(2)),
+                estimatedUnsettledPayoutAmount: Number(estimatedUnsettledAmount.toFixed(2)),
                 pendingPayoutAmount,
                 totalBalanceReceived: Number(totalBalanceReceived.toFixed(2)),
                 totalBalanceReturned: Number(totalBalanceReturned.toFixed(2)),
                 netRemainingBalance,
                 pendingIncomingBalanceCount,
                 pendingOutgoingBalanceCount,
+                assignedPendingAcceptCount,
+                assignedPendingAcceptValue: Number(assignedPendingAcceptValue.toFixed(2)),
                 inProgressCount,
                 inProgressValue: Number(inProgressValue.toFixed(2)),
                 pendingRefundCount,
                 pendingRefundValue: Number(pendingRefundValue.toFixed(2)),
-                activeCapital: Number((inProgressValue + pendingRefundValue).toFixed(2)),
+                pendingVerificationCount,
+                pendingVerificationValue: Number(pendingVerificationValue.toFixed(2)),
+                pendingReviewVerificationCount,
+                pendingReviewVerificationValue: Number(pendingReviewVerificationValue.toFixed(2)),
+                completedValue: Number(completedValue.toFixed(2)),
+                activeCapital: Number((inProgressValue + pendingRefundValue + pendingVerificationValue + pendingReviewVerificationValue).toFixed(2)),
                 cancelledCount,
                 cancelledValue: Number(cancelledValue.toFixed(2)),
-                exactNetEarnings: Number((totalSettledAmount + netRemainingBalance).toFixed(2)),
+                refundReturnedVerifiedCount,
+                refundReturnedVerifiedValue: Number(refundReturnedVerifiedValue.toFixed(2)),
+                refundReturnPendingCount,
+                refundReturnPendingValue: Number(refundReturnPendingValue.toFixed(2)),
+                totalAdvanceSentForOrders: Number(totalAdvanceSentForOrders.toFixed(2)),
+                placedOrdersCount,
+                placedOrdersValue: Number(placedOrdersValue.toFixed(2)),
+                totalCashInFromExecutive,
+                totalCashReturnedToExecutive,
+                netCapitalRemaining,
             },
             payoutUnits: sanitizeForMediator(payoutUnitsList),
-            recentBalanceTransactions: balanceTransactions.slice(0, 10),
+            recentBalanceTransactions: balanceTransactions.slice(0, 15),
         });
     } catch (err) {
         next(err);
@@ -1552,7 +1810,7 @@ const getMediatorTrackedOrders = async (req, res, next) => {
                         brandStatsMap[bName].inProgressUnits++;
                     } else if (unit.status === "pending_refund") {
                         brandStatsMap[bName].pendingRefundUnits++;
-                    } else if (unit.status === "pending_verification") {
+                    } else if (unit.status === "pending_verification" || unit.status === "pending_review_verification") {
                         brandStatsMap[bName].pendingVerificationUnits++;
                     } else if (unit.status === "pending_payment") {
                         brandStatsMap[bName].pendingPaymentUnits++;
@@ -1652,7 +1910,7 @@ const getMediatorTrackedOrders = async (req, res, next) => {
             completedUnits: trackedUnits.filter((u) => u.status === "completed" || u.status === "settled").length,
             pendingUnits: trackedUnits.filter((u) => u.status !== "completed" && u.status !== "settled").length,
             totalEarnings: trackedUnits.reduce((acc, u) => acc + (u.settlementStatus === "settled" ? Number(u.settlementAmount || 20) : 0), 0),
-            activeCapital: trackedUnits.reduce((acc, u) => acc + (["in_progress", "pending_refund", "pending_verification"].includes(u.status) ? Number(u.purchasePrice || u.price || 0) : 0), 0),
+            activeCapital: trackedUnits.reduce((acc, u) => acc + (["in_progress", "pending_refund", "pending_verification", "pending_review_verification"].includes(u.status) ? Number(u.purchasePrice || u.price || 0) : 0), 0),
         };
 
         const brandStatsObj = {};
@@ -1695,6 +1953,8 @@ module.exports = {
     getRefundPendingOrders,
     submitRefundDetails,
     getPendingVerificationOrders,
+    getPendingReviewVerificationOrders,
+    resubmitUnitReview,
     getCompletedOrders,
     getSettledOrders,
     getMediatorSummary,

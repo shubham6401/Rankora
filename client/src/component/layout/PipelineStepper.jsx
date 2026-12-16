@@ -12,8 +12,9 @@ export default function PipelineStepper({ role = "executive" }) {
         { num: 4, title: "In Progress", path: "/executive-in_progress-order", icon: "🚀" },
         { num: 5, title: "Pending Refund", path: "/executive-pending_refund-order", icon: "🔄" },
         { num: 6, title: "Verify Deliveries", path: "/executive-verify-orders", icon: "🔍" },
-        { num: 7, title: "Completed", path: "/executive-completed-order", icon: "✅" },
-        { num: 8, title: "Settled Orders", path: "/executive-settled-orders", icon: "💰" },
+        { num: 7, title: "Verify Reviews", path: "/executive-verify-reviews", icon: "⭐" },
+        { num: 8, title: "Completed", path: "/executive-completed-order", icon: "✅" },
+        { num: 9, title: "Settled Orders", path: "/executive-settled-orders", icon: "💰" },
     ];
 
     const mediatorSteps = [

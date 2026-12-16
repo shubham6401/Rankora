@@ -1,23 +1,18 @@
 import { useState, useEffect } from "react";
 import { addExecutiveOrder, fetchAllBrands } from "../../services/executive/order";
 import { useNavigate } from "react-router-dom";
+import { PLATFORM_OPTIONS, getDefaultPlatformFee } from "../../utils/campaignConfig";
 import "../../styles/orderForm.css";
 
 export default function AddNewOrder() {
     const navigate = useNavigate();
-    const [formData, setFormData] = useState({});
+    const [formData, setFormData] = useState({ season: "", orderPlatform: "Amazon", platformFeePerUnit: getDefaultPlatformFee("Amazon"), additionalFee: 0 });
     const [brands, setBrands] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const user = JSON.parse(localStorage.getItem("user") || "{}");
 
-    const platforms = [
-        "Amazon",
-        "Flipkart",
-        "Myntra",
-        "Ajio",
-        "Meesho"
-    ];
+    const platforms = PLATFORM_OPTIONS;
 
     useEffect(() => {
         handleFetchAllBrands();
@@ -37,8 +32,16 @@ export default function AddNewOrder() {
         setError("");
         try {
             setLoading(true);
+            const seasonNum = Number(formData.season);
+            if (!formData.season || !Number.isFinite(seasonNum) || seasonNum < 1) {
+                setError("Campaign Season must be a valid positive number (e.g. 1, 2, 3).");
+                setLoading(false);
+                return;
+            }
+
             const data = {
                 ...formData,
+                season: String(seasonNum),
                 teamCode: user["teamCode"],
                 executiveName: user["name"],
             };
@@ -142,14 +145,20 @@ export default function AddNewOrder() {
                             </label>
                             <select
                                 className="form-select-dropdown"
-                                value={formData.orderPlatform || ""}
+                                value={formData.orderPlatform || "Amazon"}
                                 required
-                                onChange={(e) => setFormData({ ...formData, orderPlatform: e.target.value })}
+                                onChange={(e) =>
+                                    setFormData({
+                                        ...formData,
+                                        orderPlatform: e.target.value,
+                                        platformFeePerUnit: getDefaultPlatformFee(e.target.value),
+                                    })
+                                }
                             >
                                 <option value="">Select Platform</option>
                                 {platforms.map((platform) => (
                                     <option key={platform} value={platform}>
-                                        {platform}
+                                        {platform} (Fee: ₹{getDefaultPlatformFee(platform)}/unit)
                                     </option>
                                 ))}
                             </select>
@@ -186,18 +195,90 @@ export default function AddNewOrder() {
                         </div>
                     </div>
 
-                    <div className="form-field">
-                        <label className="form-field-label">
-                            Campaign Season / Event <span className="form-field-req">*</span>
-                        </label>
-                        <input
-                            type="text"
-                            className="form-input-text"
-                            placeholder="e.g. Festival 2026, Prime Days, Summer Launch, General"
-                            value={formData.season || ""}
-                            required
-                            onChange={(e) => setFormData({ ...formData, season: e.target.value })}
-                        />
+                    <div className="form-row-2col">
+                        <div className="form-field">
+                            <label className="form-field-label">
+                                Campaign Season (Number) <span className="form-field-req">*</span>
+                            </label>
+                            <input
+                                type="number"
+                                className="form-input-text"
+                                placeholder="e.g. 1, 2, 3"
+                                min="1"
+                                step="1"
+                                value={formData.season}
+                                required
+                                onChange={(e) => setFormData({ ...formData, season: e.target.value })}
+                            />
+                        </div>
+
+                        <div className="form-field">
+                            <label className="form-field-label">
+                                Initial Product Rating (Out of 5)
+                            </label>
+                            <input
+                                type="number"
+                                className="form-input-text"
+                                placeholder="e.g. 2.3"
+                                min="0"
+                                max="5"
+                                step="0.1"
+                                value={formData.initialRating || ""}
+                                onChange={(e) => setFormData({ ...formData, initialRating: e.target.value })}
+                            />
+                        </div>
+                    </div>
+
+                    {/* Platform-Based Platform Fee Breakdown */}
+                    <div
+                        style={{
+                            background: "#f8fafc",
+                            border: "1px solid #cbd5e1",
+                            borderRadius: "10px",
+                            padding: "14px",
+                            marginBottom: "14px",
+                        }}
+                    >
+                        <div style={{ fontSize: "13px", fontWeight: "800", color: "#0f172a", marginBottom: "8px" }}>
+                            🏷️ {formData.orderPlatform || "Platform"} Fees & Batch Breakdown
+                        </div>
+                        <div className="form-row-2col" style={{ marginBottom: "8px" }}>
+                            <div className="form-field" style={{ marginBottom: 0 }}>
+                                <label className="form-field-label">
+                                    {formData.orderPlatform || "Platform"} Fee / Unit (₹)
+                                </label>
+                                <input
+                                    type="number"
+                                    className="form-input-text"
+                                    min="0"
+                                    value={formData.platformFeePerUnit ?? getDefaultPlatformFee(formData.orderPlatform)}
+                                    onChange={(e) => setFormData({ ...formData, platformFeePerUnit: e.target.value })}
+                                />
+                            </div>
+                            <div className="form-field" style={{ marginBottom: 0 }}>
+                                <label className="form-field-label">
+                                    Additional / Handling Fee (₹)
+                                </label>
+                                <input
+                                    type="number"
+                                    className="form-input-text"
+                                    min="0"
+                                    value={formData.additionalFee ?? 0}
+                                    onChange={(e) => setFormData({ ...formData, additionalFee: e.target.value })}
+                                />
+                            </div>
+                        </div>
+                        <div style={{ fontSize: "12.5px", color: "#334155", display: "flex", gap: "14px", flexWrap: "wrap", paddingTop: "6px", borderTop: "1px dashed #cbd5e1" }}>
+                            <span>
+                                Product Subtotal: <b>₹{Math.round((Number(formData.quantity) || 0) * (Number(formData.price) || 0)).toLocaleString("en-IN")}</b>
+                            </span>
+                            <span>
+                                Platform Fees: <b>₹{Math.round((Number(formData.quantity) || 0) * (Number(formData.platformFeePerUnit) || 0)).toLocaleString("en-IN")}</b>
+                            </span>
+                            <span>
+                                Total Payable: <b style={{ color: "#0f172a" }}>₹{(Math.round((Number(formData.quantity) || 0) * (Number(formData.price) || 0)) + Math.round((Number(formData.quantity) || 0) * (Number(formData.platformFeePerUnit) || 0)) + (Number(formData.additionalFee) || 0)).toLocaleString("en-IN")}</b>
+                            </span>
+                        </div>
                     </div>
 
                     <div className="form-submit-row">

@@ -122,11 +122,13 @@ export default function SuperAdminOrderEditorModal({
                         </div>
 
                         <div className="sa-form-field">
-                            <label className="sa-form-label">Season / Campaign:</label>
+                            <label className="sa-form-label">Season (Number):</label>
                             <input
-                                type="text"
+                                type="number"
+                                min="1"
+                                step="1"
                                 className="sa-form-input"
-                                placeholder="e.g. Q4 2026, Summer Fest"
+                                placeholder="e.g. 1, 2, 3"
                                 value={formData.season}
                                 onChange={(e) => handleInputChange("season", e.target.value)}
                             />

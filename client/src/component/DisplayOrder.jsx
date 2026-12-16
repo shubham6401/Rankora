@@ -1247,7 +1247,7 @@ export default function DisplayOrder({ order }) {
                                         </div>
                                         <div>
                                             <span className="unit-detail-label">Season:</span>
-                                            <div className="unit-detail-val">{unit.season || "Not submitted"}</div>
+                                            <div className="unit-detail-val">{unit.season || order.season || "General"}</div>
                                         </div>
                                         <div>
                                             <span className="unit-detail-label">Shipping Address:</span>

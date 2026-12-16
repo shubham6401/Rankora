@@ -16,6 +16,8 @@ const {
     getRefundPendingOrders,
     submitRefundDetails,
     getPendingVerificationOrders,
+    getPendingReviewVerificationOrders,
+    resubmitUnitReview,
     getCompletedOrders,
     getSettledOrders,
     getMediatorSummary,
@@ -78,6 +80,12 @@ router.post(
 );
 
 router.get("/orders/pending_verification", getPendingVerificationOrders);
+router.get("/orders/pending_review_verification", getPendingReviewVerificationOrders);
+router.post(
+    "/review/resubmit/:id",
+    upload.single("productReviewScreenshot"),
+    resubmitUnitReview
+);
 router.get("/orders/completed", getCompletedOrders);
 router.get("/orders/settled", getSettledOrders);
 router.post("/order/confirm-settlement", confirmSettlementPayment);

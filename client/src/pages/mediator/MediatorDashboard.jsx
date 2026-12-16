@@ -1,5 +1,4 @@
 import { useNavigate } from "react-router-dom";
-import EarningTable from "../../component/mediator/EarningTable";
 import MediatorOrderSummary from "../../component/mediator/MediatorOrderSummary";
 import PipelineStepper from "../../component/layout/PipelineStepper";
 import "../../styles/dashboard.css";
@@ -219,22 +218,23 @@ export default function MediatorDashboard() {
                 </div>
             </div>
 
-            {/* EARNING TABLE */}
+            {/* EARNINGS & CAPITAL LEDGER PREVIEW */}
             <div className="action-hub-section">
-                <div className="action-hub-header" style={{ marginBottom: "14px" }}>
+                <div className="action-hub-header" style={{ marginBottom: "10px" }}>
                     <div>
-                        <h2 className="action-hub-title">📊 Earnings Preview</h2>
+                        <h2 className="action-hub-title">💰 Cashflow &amp; Commission Ledger</h2>
+                        <p style={{ margin: "4px 0 0", fontSize: "13px", color: "#64748b" }}>
+                            Track money received from Executive, placed order value, returns owed back, and per-order commissions.
+                        </p>
                     </div>
                     <button
                         type="button"
                         onClick={() => navigate("/mediator-earnings")}
                         className="app-btn app-btn-primary app-btn-sm"
                     >
-                        Full Page ↗
+                        Open Full Ledger ↗
                     </button>
                 </div>
-
-                <EarningTable />
             </div>
         </div>
     );

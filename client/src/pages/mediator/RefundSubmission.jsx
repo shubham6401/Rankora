@@ -25,7 +25,18 @@ export default function RefundSubmission() {
         try {
             setLoading(true);
             const response = await getOrder(id);
-            setOrder(response.data.order);
+            const ord = response.data.order;
+            setOrder(ord);
+            const matchedUnit =
+                (ord?.orderUnits || []).find((u) => u._id === id) ||
+                (ord?.orderUnits || []).find((u) => u.status === "pending_refund") ||
+                {};
+            if (matchedUnit.liveReviewUrl || matchedUnit.reviewerProfileUrl) {
+                setFormData((prev) => ({
+                    ...prev,
+                    liveReviewUrl: matchedUnit.liveReviewUrl || matchedUnit.reviewerProfileUrl || "",
+                }));
+            }
         } catch (err) {
             console.error("Failed to load order:", err);
             setError("Failed to retrieve order details.");
@@ -334,6 +345,24 @@ export default function RefundSubmission() {
                 </div>
 
                 <form onSubmit={handleSubmit} className="form-body">
+                    {/* Live Review / Buyer Profile URL */}
+                    <div className="form-field" style={{ background: "#f8fafc", padding: "16px", borderRadius: "10px", border: "1px solid #e2e8f0", marginBottom: "18px" }}>
+                        <label className="form-field-label">
+                            Live Review / Buyer Profile Link
+                        </label>
+                        <input
+                            type="url"
+                            className="form-input-text"
+                            placeholder="https://www.amazon.in/gp/profile/..."
+                            value={formData.liveReviewUrl ?? (currentUnit.liveReviewUrl || currentUnit.reviewerProfileUrl || "")}
+                            onChange={(e) => setFormData((prev) => ({ ...prev, liveReviewUrl: e.target.value }))}
+                            style={{ background: "#ffffff" }}
+                        />
+                        <span style={{ fontSize: "11px", color: "#64748b", display: "block", marginTop: "4px" }}>
+                            Used by the Executive during Verify Reviews to confirm your review is live/active.
+                        </span>
+                    </div>
+
                     {/* Proof 1: Product Review Proof */}
                     {renderProofUploadField(
                         "productReviewScreenshot",

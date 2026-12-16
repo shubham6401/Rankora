@@ -164,11 +164,18 @@ const loginExecutive = async (req, res, next) => {
             });
         }
 
+        const isVerifierExec = Boolean(
+            existingUser.isVerifierExecutive ||
+            existingUser.teamCode === "Am11" ||
+            /^Anuj Kashyap$/i.test(existingUser.name || "")
+        );
+
         const token = generateToken({
             id: existingUser._id,
             name: existingUser.name,
             role: "executive",
             teamCode: existingUser.teamCode,
+            isVerifierExecutive: isVerifierExec,
         });
 
         return res.status(200).json({
@@ -180,6 +187,7 @@ const loginExecutive = async (req, res, next) => {
                 name: existingUser.name,
                 role: "executive",
                 teamCode: existingUser.teamCode,
+                isVerifierExecutive: isVerifierExec,
             },
         });
     } catch (err) {

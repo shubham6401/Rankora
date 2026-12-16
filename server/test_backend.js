@@ -493,8 +493,8 @@ async function runTests() {
         assert(resubmitRes.status === 200, "Resubmission returns 200");
         assert(resubmitRes.data.order.summary.pendingVerification === 1, "pendingVerification count is 1 again");
 
-        // 20e. Executive Verifying Unit -> Moves to Completed
-        console.log("\n👉 Test 20e: Executive Verifying Delivery Unit -> Completed");
+        // 20e. Executive Verifying Delivery Unit -> Moves to Verify Reviews (pending_review_verification)
+        console.log("\n👉 Test 20e: Executive Verifying Delivery Unit -> Verify Reviews");
         const verifyRes = await request("/executive/order/verify-unit", {
             method: "POST",
             headers: execHeaders,
@@ -503,9 +503,59 @@ async function runTests() {
                 unitId: targetUnitId,
             },
         });
-        assert(verifyRes.status === 200, "Unit verification returns 200");
-        assert(verifyRes.data.order.summary.completed === 1, "completed count increased to 1");
+        assert(verifyRes.status === 200, "Delivery verification returns 200");
+        assert(verifyRes.data.order.summary.pendingReviewVerification === 1, "pendingReviewVerification count increased to 1");
         assert(verifyRes.data.order.summary.pendingVerification === 0, "pendingVerification count decreased to 0");
+
+        // 20f. Executive Verify Reviews: Reject Review -> Mediator Resubmits (Old & New visible) -> Approve Live Review -> Completed
+        console.log("\n👉 Test 20f: Verify Reviews Rejection, Resubmission History (Old + New), and Approval");
+        const pendingReviewQueueRes = await request("/executive/orders/pending_review_verification", {
+            headers: execHeaders,
+        });
+        assert(pendingReviewQueueRes.status === 200, "Executive pending review verification queue returns 200");
+        assert(pendingReviewQueueRes.data.orders.some((o) => o._id === orderId), "Order present in Verify Reviews queue");
+
+        const rejectReviewRes = await request("/executive/order/reject-review", {
+            method: "POST",
+            headers: execHeaders,
+            body: {
+                orderId,
+                unitId: targetUnitId,
+                reason: "Review not visible on profile link yet",
+            },
+        });
+        assert(rejectReviewRes.status === 200, "Executive reject review returns 200");
+        const rejectedUnitObj = rejectReviewRes.data.order.orderUnits.find((u) => u._id === targetUnitId);
+        assert(rejectedUnitObj.reviewStatus === "rejected", "Review marked as rejected");
+        assert(Array.isArray(rejectedUnitObj.reviewHistory) && rejectedUnitObj.reviewHistory.length === 1, "Old review snapshotted into reviewHistory");
+
+        const medResubmitReviewRes = await request(`/mediator/review/resubmit/${targetUnitId}`, {
+            method: "POST",
+            headers: medHeaders,
+            body: {
+                productReviewScreenshot: "https://res.cloudinary.com/demo/image/upload/new_live_review.jpg",
+                liveReviewUrl: "https://www.amazon.in/gp/profile/amzn1.account.TESTNEWPROFILE",
+            },
+        });
+        assert(medResubmitReviewRes.status === 200, "Mediator review resubmission returns 200");
+        const resubmittedUnitObj = medResubmitReviewRes.data.unit;
+        assert(resubmittedUnitObj.reviewHistory.length === 1, "Old review history remains visible alongside new review");
+        assert(resubmittedUnitObj.liveReviewUrl === "https://www.amazon.in/gp/profile/amzn1.account.TESTNEWPROFILE", "Updated liveReviewUrl saved");
+
+        const approveReviewRes = await request("/executive/order/verify-review", {
+            method: "POST",
+            headers: execHeaders,
+            body: {
+                orderId,
+                unitId: targetUnitId,
+                liveReviewUrl: "https://www.amazon.in/gp/profile/amzn1.account.TESTNEWPROFILE",
+            },
+        });
+        assert(approveReviewRes.status === 200, "Verify review approval returns 200");
+        assert(approveReviewRes.data.order.summary.completed === 1, "completed count increased to 1 after review check");
+        assert(approveReviewRes.data.order.summary.pendingReviewVerification === 0, "pendingReviewVerification cleared to 0");
+        const approvedUnitObj = approveReviewRes.data.order.orderUnits.find((u) => u._id === targetUnitId);
+        assert(approvedUnitObj.reviewLived === true, "Unit marked reviewLived: true");
 
         // 21. Mediator Completed Orders & Executive Completed Orders
         console.log("\n👉 Test 21: Fetching Completed Orders");
@@ -629,6 +679,27 @@ async function runTests() {
         assert(medSummaryRes.data.success === true, "Mediator summary success is true");
         assert(medSummaryRes.data.summary.totalUnits >= 1, "Mediator summary totalUnits is accurate");
         assert(medSummaryRes.data.summary.completedUnits >= 1, "Mediator summary completedUnits is accurate");
+
+        // 29a. Redesigned Mediator Earnings (₹30 Default & Executive-Only Commission Rate Update)
+        console.log("\n👉 Test 29a: Redesigned Cashflow Earnings & Executive-Controlled Commission Rate (₹30 Default)");
+        const medEarningsInitRes = await request("/mediator/earnings", { headers: medHeaders });
+        assert(medEarningsInitRes.status === 200, "Mediator redesigned earnings returns 200");
+        assert(medEarningsInitRes.data.summary.commissionPerOrder === 30, "Default commission per order is ₹30");
+        assert(typeof medEarningsInitRes.data.summary.totalCashInFromExecutive === "number", "Cashflow ledger includes totalCashInFromExecutive");
+
+        const updateRateRes = await request(`/executive/mediators/${mediatorUserId}/commission-rate`, {
+            method: "PUT",
+            headers: execHeaders,
+            body: { commissionPerOrder: 45 },
+        });
+        assert(updateRateRes.status === 200, "Executive updating mediator commission rate returns 200");
+        assert(updateRateRes.data.mediator.commissionPerOrder === 45, "Commission rate updated to ₹45");
+
+        const execEarningsRes = await request("/executive/mediators-earnings", { headers: execHeaders });
+        assert(execEarningsRes.status === 200, "Executive mediator earnings ledger returns 200");
+        const updatedMedEntry = execEarningsRes.data.mediators.find((m) => m.mediator._id === mediatorUserId);
+        assert(updatedMedEntry && updatedMedEntry.commissionPerOrder === 45, "Executive earnings reflects updated ₹45 rate");
+        assert(!!updatedMedEntry.cashflow, "Executive mediator entry includes cashflow breakdown");
         // 30. Admin Login & Auto-seeding with password @Admin!@#
         console.log("\n👉 Test 30: Admin Login & Auto-seeding");
         const adminLoginRes = await request("/admin/login", {
@@ -682,17 +753,22 @@ async function runTests() {
                 addressLine2: "Behind Metro Station",
                 city: "New Delhi",
                 state: "Delhi",
+                region: "North",
+                reason: "Warehouse",
                 pincode: "110020",
             },
         });
         assert(addAddressRes.status === 201, "Executive add address returns 201");
+        assert(addAddressRes.data.address.region === "North", "Address region stored as North");
+        assert(addAddressRes.data.address.reason === "Warehouse", "Address reason stored as Warehouse");
         const savedAddressId = addAddressRes.data.address._id;
 
-        const getAddressesRes = await request("/executive/addresses", {
+        const getAddressesRes = await request("/executive/addresses?state=Delhi&region=North&reason=Warehouse", {
             headers: execHeaders,
         });
-        assert(getAddressesRes.status === 200, "Executive get addresses returns 200");
-        assert(getAddressesRes.data.addresses.some((a) => a._id === savedAddressId), "Saved address present in list");
+        assert(getAddressesRes.status === 200, "Executive filtered addresses returns 200");
+        assert(getAddressesRes.data.addresses.some((a) => a._id === savedAddressId), "Filtered address present in list");
+        assert(!!getAddressesRes.data.addresses[0].shippingStats, "Address includes shippingStats");
 
         // 34. Executive Create Master Order with Season & Unit Address Allocation
         console.log("\n👉 Test 34: Executive Order Creation with Season & Per-Unit Address Assignment");
@@ -722,7 +798,7 @@ async function runTests() {
                 quantity: 2,
                 paymentScreenshot: "https://cloudinary.com/dummy-advance.jpg",
                 unitAddresses: [
-                    { addressType: "executive_provided", deliveryAddress: "Plot 42, Okhla Phase 3, New Delhi - 110020" },
+                    { addressId: savedAddressId, addressType: "executive_provided", deliveryAddress: "Plot 42, Okhla Phase 3, New Delhi - 110020" },
                     { addressType: "yourself", deliveryAddress: "Yourself" },
                 ],
             },
@@ -731,6 +807,10 @@ async function runTests() {
         const assignedSeasonOrder = assignSeasonOrder.data.order;
         assert(assignedSeasonOrder.orderUnits[0].addressType === "executive_provided", "Unit 0 has executive_provided addressType");
         assert(assignedSeasonOrder.orderUnits[1].addressType === "yourself", "Unit 1 has yourself addressType");
+
+        const addrOrdersRes = await request(`/executive/addresses/${savedAddressId}/orders`, { headers: execHeaders });
+        assert(addrOrdersRes.status === 200, "Address shipped orders tracking returns 200");
+        assert(addrOrdersRes.data.shippedUnits.length >= 1, "Address tracks assigned/shipped unit count accurately");
 
         // 35. Executive Brand Overview & Details
         console.log("\n👉 Test 35: Executive Brand Performance Summary & Details");
@@ -753,6 +833,8 @@ async function runTests() {
         });
         assert(execAnalyticsRes.status === 200, "Executive analytics returns 200");
         assert(!!execAnalyticsRes.data.totals, "Executive analytics has totals");
+        assert(!!execAnalyticsRes.data.totals.amountLeftByStep, "Executive analytics has amountLeftByStep division");
+        assert(typeof execAnalyticsRes.data.totals.amountLeftByStep.pendingReviewVerification === "number", "amountLeftByStep includes pendingReviewVerification");
         assert(Array.isArray(execAnalyticsRes.data.brandBreakdown), "Executive analytics has brandBreakdown");
         assert(Array.isArray(execAnalyticsRes.data.mediatorBreakdown), "Executive analytics has mediatorBreakdown");
 
@@ -962,7 +1044,202 @@ async function runTests() {
         });
         assert(ordersAfterDelete.length === 0, "All brand orders completely deleted");
 
-        console.log("\n🎉 ALL 41 TEST SUITES PASSED PERFECTLY! EXACT CASING & CASCADING DELETES 100% VERIFIED!");
+        // 42. Brand Order Batch Creation, Rating/Season/Platform Fee, Anuj Approval, Transfer Scoping & Active Toggle
+        console.log("\n👉 Test 42: Brand Batch -> Anuj Verification -> Strict Executive Transfer Visibility & Active/Inactive Toggle");
+        const { generateToken } = require("./controllers/authController");
+        const anujDoc = await User.findOne({ role: "executive", teamCode: "Am11" }).lean();
+        assert(!!anujDoc, "Anuj Kashyap (Am11) executive exists in DB");
+        assert(anujDoc.isVerifierExecutive === true, "Anuj Kashyap is flagged isVerifierExecutive: true");
+
+        const anujToken = generateToken({
+            id: anujDoc._id,
+            name: anujDoc.name,
+            role: "executive",
+            teamCode: anujDoc.teamCode,
+            isVerifierExecutive: true,
+        });
+        const anujHeaders = { Authorization: `Bearer ${anujToken}` };
+
+        const testExecUserId = execLogin.data.user.id;
+        const brandHeaders2 = brandHeaders;
+
+        // Reject non-numeric season cleanly
+        const invalidSeasonRes = await request("/brand/orders", {
+            method: "POST",
+            headers: brandHeaders2,
+            body: {
+                productName: "Invalid Season Test",
+                productLink: "https://www.amazon.in/dp/B0INVALID",
+                orderPlatform: "Amazon",
+                quantity: 1,
+                price: 100,
+                season: "Summer",
+            },
+        });
+        assert(invalidSeasonRes.status === 400, "Non-numeric season rejected with 400");
+
+        // Step 1: Brand adds Amazon batch (5 units) WITHOUT paying upfront -> enters payment_pending
+        const createAmazonBatch = await request("/brand/orders", {
+            method: "POST",
+            headers: brandHeaders2,
+            body: {
+                productName: "Brand Test Rated Batch",
+                productLink: "https://www.amazon.in/dp/B0TEST1234",
+                orderPlatform: "Amazon",
+                quantity: 5,
+                price: 500,
+                initialRating: 2.3,
+                season: 3,
+            },
+        });
+        assert(createAmazonBatch.status === 201, "Brand batch submission returns 201");
+        const batchOrder = createAmazonBatch.data.order;
+        assert(batchOrder.approvalStatus === "payment_pending", "New brand batch enters payment_pending stage");
+        assert(batchOrder.paymentBreakdown?.paymentStatus === "pending", "Payment status starts as pending");
+        assert(batchOrder.routedToExecutiveId?.toString() === anujDoc._id.toString(), "Brand batch routed to Anuj Kashyap");
+        assert(batchOrder.initialRating === 2.3, "Initial rating saved as 2.3");
+        assert(batchOrder.season === "3", "Numeric season saved on order");
+        assert(batchOrder.orderUnits.every((u) => u.season === "3"), "Numeric season propagated to every orderUnit");
+        assert(batchOrder.paymentBreakdown?.platformFeePerUnit === 30, "Amazon default platformFeePerUnit = 30");
+        assert(batchOrder.paymentBreakdown?.totalPayable === 2650, "Grand total payable = 5*500 + 5*30 = 2650");
+
+        // Step 2: Brand pays for payment_pending batch -> moves to pending_verification
+        const submitPayRes = await request(`/brand/order/${batchOrder._id}/submit-payment`, {
+            method: "POST",
+            headers: brandHeaders2,
+            body: {
+                paidAmount: 2650,
+                paymentMode: "UPI",
+                transactionId: "UTR123456",
+                paymentNotes: "Paid full batch + Amazon fees",
+            },
+        });
+        assert(submitPayRes.status === 200, "Brand payment submission returns 200");
+        assert(submitPayRes.data.order.approvalStatus === "pending_verification", "Batch moves from payment_pending to pending_verification");
+        assert(submitPayRes.data.order.paymentBreakdown?.paymentStatus === "submitted", "Payment status updated to submitted");
+
+        // Brand submits Flipkart batch (2 units) -> default platformFeePerUnit = 25
+        const createFlipkartBatch = await request("/brand/orders", {
+            method: "POST",
+            headers: brandHeaders2,
+            body: {
+                productName: "Flipkart Fee Test Batch",
+                productLink: "https://www.flipkart.com/p/test",
+                orderPlatform: "Flipkart",
+                quantity: 2,
+                price: 400,
+                season: 2,
+            },
+        });
+        assert(createFlipkartBatch.status === 201, "Flipkart batch created");
+        assert(createFlipkartBatch.data.order.paymentBreakdown?.platformFeePerUnit === 25, "Flipkart default platformFeePerUnit = 25");
+
+        // Non-verifier executive CANNOT see unapproved brand batch in approvals or unassigned queue
+        const peerApprovalDenied = await request("/executive/brand-approvals", {
+            method: "GET",
+            headers: execHeaders,
+        });
+        assert(peerApprovalDenied.status === 403, "Non-verifier peer executive blocked from brand approvals (403)");
+
+        const peerPendingBefore = await request("/executive/orders/pending", {
+            method: "GET",
+            headers: execHeaders,
+        });
+        assert(
+            !(peerPendingBefore.data.orders || []).some((o) => o._id === batchOrder._id),
+            "Unapproved brand batch hidden from peer executive unassigned queue"
+        );
+
+        // Peer executive also cannot assign unapproved batch directly
+        const assignUnapproved = await request(`/executive/order/assign/${batchOrder._id}`, {
+            method: "POST",
+            headers: execHeaders,
+            body: { mediatorId: mediatorUserId, quantity: 1 },
+        });
+        assert(assignUnapproved.status === 400, "Cannot assign unapproved brand batch (400)");
+
+        // Anuj sees batch in Brand Approvals & verifies/approves it
+        const anujApprovals = await request("/executive/brand-approvals", {
+            method: "GET",
+            headers: anujHeaders,
+        });
+        assert(anujApprovals.status === 200, "Anuj fetches brand approvals (200)");
+        assert(
+            (anujApprovals.data.orders || []).some((o) => o._id === batchOrder._id),
+            "Pending brand batch visible in Anuj approval queue"
+        );
+
+        const verifyBatchRes = await request(`/executive/brand-approvals/${batchOrder._id}/verify`, {
+            method: "POST",
+            headers: anujHeaders,
+            body: {},
+        });
+        assert(verifyBatchRes.status === 200, "Anuj verifies brand batch (200)");
+        assert(verifyBatchRes.data.order.approvalStatus === "approved", "Batch marked approved");
+
+        // Anuj transfers ONLY 2 units out of 5 to John Executive (execUserId)
+        const transferToPeer = await request("/executive/order/transfer-to-executive", {
+            method: "POST",
+            headers: anujHeaders,
+            body: {
+                orderId: batchOrder._id,
+                targetExecutiveId: testExecUserId,
+                quantity: 2,
+                paymentMessage: "2 units transferred from Anuj",
+            },
+        });
+        assert(transferToPeer.status === 200, "Anuj transfers 2 units to peer executive (200)");
+
+        // Peer executive sees ONLY the 2 transferred units (NOT all 5)
+        const peerPendingAfter = await request("/executive/orders/pending", {
+            method: "GET",
+            headers: execHeaders,
+        });
+        const scopedPeerOrder = (peerPendingAfter.data.orders || []).find((o) => o._id === batchOrder._id);
+        assert(!!scopedPeerOrder, "Transferred order visible in peer executive unassigned pool");
+        assert(scopedPeerOrder.quantity === 2, `Peer executive sees exact transferred qty 2 (got ${scopedPeerOrder.quantity})`);
+        assert(scopedPeerOrder.orderUnits.length === 2, "Peer executive orderUnits array strictly scoped to 2 units");
+        assert(scopedPeerOrder.summary.unassigned === 2, "Peer executive unassigned count strictly scoped to 2");
+
+        // Anuj's unassigned pool shows remaining 3 units (5 - 2 transferred out)
+        const anujPendingAfter = await request("/executive/orders/pending", {
+            method: "GET",
+            headers: anujHeaders,
+        });
+        const anujOrderView = (anujPendingAfter.data.orders || []).find((o) => o._id === batchOrder._id);
+        assert(!!anujOrderView, "Anuj sees remaining unassigned units");
+        assert(anujOrderView.summary.unassigned === 3, `Anuj sees 3 remaining unassigned units (got ${anujOrderView.summary.unassigned})`);
+        assert(anujOrderView.transferredOutCount === 2, "Anuj sees 2 transferredOutCount");
+
+        // Peer executive cannot assign 3 units (exceeds their 2 transferred units)
+        const overAssignRes = await request(`/executive/order/assign/${batchOrder._id}`, {
+            method: "POST",
+            headers: execHeaders,
+            body: { mediatorId: mediatorUserId, quantity: 3 },
+        });
+        assert(overAssignRes.status === 400, "Peer executive blocked from assigning more units than transferred (400)");
+
+        // Brand toggles Active -> Inactive -> Active
+        const deactivateRes = await request(`/brand/order/${batchOrder._id}/campaign-status`, {
+            method: "PATCH",
+            headers: brandHeaders2,
+            body: { status: "inactive" },
+        });
+        assert(deactivateRes.status === 200, "Brand toggle inactive returns 200");
+        assert(deactivateRes.data.order.brandCampaignStatus === "inactive", "Campaign marked inactive");
+
+        const reactivateRes = await request(`/brand/order/${batchOrder._id}/campaign-status`, {
+            method: "PATCH",
+            headers: brandHeaders2,
+            body: { status: "active" },
+        });
+        assert(reactivateRes.status === 200, "Brand toggle active returns 200");
+        assert(reactivateRes.data.order.brandCampaignStatus === "active", "Campaign marked active again");
+
+        // Clean up temporary Brand test batches from DB so real production data stays clean
+        await Order.deleteMany({ _id: { $in: [batchOrder._id, createFlipkartBatch.data.order._id] } });
+
+        console.log("\n🎉 ALL 42 TEST SUITES PASSED PERFECTLY! EXACT CASING, BRAND BATCH ROUTING, TRANSFER ISOLATION & CASCADING DELETES 100% VERIFIED!");
     } catch (err) {
         console.error("\n❌ Test failed with error:", err);
         process.exitCode = 1;

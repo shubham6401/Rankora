@@ -6,13 +6,17 @@ import {
     reportBrandUnitIssue,
     resolveBrandUnitIssue,
     clearBrandUnitIssue,
-    moveBrandOrderToAllCampaigns 
+    moveBrandOrderToAllCampaigns,
+    toggleBrandCampaignStatus,
 } from "../../services/brand/orders";
 import Logout from "../../component/Logout";
 import PriceDisplay from "../../component/common/PriceDisplay";
+import BrandAddOrderModal from "../../component/brand/BrandAddOrderModal";
+import BrandBatchPaymentModal from "../../component/brand/BrandBatchPaymentModal";
+import { exportBrandCompletedOrdersPdf } from "../../utils/brandPdfExport";
 import "../../styles/brandDashboard.css";
 
-export default function BrandDashboard() {
+export default function BrandDashboard({ initialTab = null, initialBatchFilter = "all" }) {
     const [orders, setOrders] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState("");
@@ -24,10 +28,17 @@ export default function BrandDashboard() {
     const [filterDateFrom, setFilterDateFrom] = useState("");
     const [filterDateTo, setFilterDateTo] = useState("");
     
-    // View Switcher: "new_orders" | "all_campaigns" | "warehouse" | "empty"
-    const [activeTab, setActiveTab] = useState("new_orders");
+    // View Switcher: "new_orders" | "all_campaigns" | "warehouse" | "empty" | "batches"
+    const [activeTab, setActiveTab] = useState(initialTab || "new_orders");
     const [updatingUnitId, setUpdatingUnitId] = useState(null);
     const [movingOrderId, setMovingOrderId] = useState(null);
+
+    // Add Order Batch & Active/Inactive Batch State
+    const [isAddBatchModalOpen, setIsAddBatchModalOpen] = useState(false);
+    const [editingRejectedBatch, setEditingRejectedBatch] = useState(null);
+    const [payingBatchOrder, setPayingBatchOrder] = useState(null);
+    const [batchFilter, setBatchFilter] = useState(initialBatchFilter || "all"); // "all" | "payment_pending" | "active" | "inactive" | "pending_verification" | "rejected" | "completed"
+    const [togglingBatchId, setTogglingBatchId] = useState(null);
 
     // Bulk selection state
     const [selectedUnitKeys, setSelectedUnitKeys] = useState(new Set());
@@ -50,6 +61,15 @@ export default function BrandDashboard() {
     const user = JSON.parse(localStorage.getItem("user")) || {};
 
     useEffect(() => {
+        if (initialTab) {
+            setActiveTab(initialTab);
+        } else {
+            setActiveTab("new_orders");
+        }
+        setBatchFilter(initialBatchFilter || "all");
+    }, [initialTab, initialBatchFilter]);
+
+    useEffect(() => {
         loadBrandOrders();
     }, []);
 
@@ -60,9 +80,9 @@ export default function BrandDashboard() {
             const fetchedOrders = response.data.orders || [];
             setOrders(fetchedOrders);
 
-            // If no new orders, default to All Orders
+            // If no explicit route tab and no new orders, default to All Orders
             const hasNew = fetchedOrders.some((o) => o.isMovedToAllCampaigns !== true && o.isMovedToAllCampaigns !== "true");
-            if (!hasNew && fetchedOrders.length > 0) {
+            if (!initialTab && !hasNew && fetchedOrders.length > 0) {
                 setActiveTab("all_campaigns");
             }
         } catch (err) {
@@ -131,6 +151,30 @@ export default function BrandDashboard() {
             loadBrandOrders();
         } finally {
             setMovingOrderId(null);
+        }
+    };
+
+    // Toggle Active / Inactive status on a brand order batch
+    const handleToggleCampaignActiveStatus = async (order) => {
+        const currentStatus = order.brandCampaignStatus || "active";
+        const nextStatus = currentStatus === "inactive" ? "active" : "inactive";
+        try {
+            setTogglingBatchId(order._id);
+            const res = await toggleBrandCampaignStatus(order._id, nextStatus);
+            if (res.data?.success) {
+                setOrders((prev) =>
+                    prev.map((o) =>
+                        String(o._id) === String(order._id)
+                            ? { ...o, brandCampaignStatus: nextStatus }
+                            : o
+                    )
+                );
+            }
+        } catch (err) {
+            console.error("Failed to toggle campaign status:", err);
+            alert(err?.response?.data?.message || "Failed to update campaign status");
+        } finally {
+            setTogglingBatchId(null);
         }
     };
 
@@ -391,6 +435,9 @@ export default function BrandDashboard() {
                         marketplaceOrderId: u.orderId || null,
                         orderedAt: u.orderedAt || u.updatedAt || u.orderReceivedOn || u.createdAt || order.createdAt,
                         reviewerName: u.reviewerName || "—",
+                        liveReviewUrl: u.liveReviewUrl || null,
+                        reviewerProfileUrl: u.reviewerProfileUrl || null,
+                        reviewLived: Boolean(u.reviewLived),
                         address: u.address || u.deliveryAddress || "—",
                         unitType: u.unitType || null,
                         status: u.status || "unassigned",
@@ -466,7 +513,8 @@ export default function BrandDashboard() {
             case "assigned": return "Assigned";
             case "in_progress": return "In Progress";
             case "pending_refund": return "Pending Refund";
-            case "pending_verification": return "Pending Verification";
+            case "pending_verification": return "Verifying Delivery";
+            case "pending_review_verification": return "Verifying Review";
             case "completed": return "Completed";
             case "pending_payment": return "Pending Payment";
             default: return st ? st.replace(/_/g, " ") : "Pending";
@@ -636,6 +684,7 @@ export default function BrandDashboard() {
             "Ordered Time",
             "Price (INR)",
             "Reviewer Name",
+            "Live Review / Profile Link",
             "Delivery Address",
             "Classification",
             "Status",
@@ -666,6 +715,7 @@ export default function BrandDashboard() {
                 escapeCSV(dt.time),
                 escapeCSV(r.price),
                 escapeCSV(r.reviewerName !== "—" ? r.reviewerName : ""),
+                escapeCSV(r.liveReviewUrl || r.reviewerProfileUrl || ""),
                 escapeCSV(r.address !== "—" ? r.address : ""),
                 escapeCSV(classification),
                 escapeCSV(statusLabel),
@@ -842,11 +892,39 @@ export default function BrandDashboard() {
                 <div className="brand-simple-actions">
                     <button
                         type="button"
+                        onClick={() => {
+                            setEditingRejectedBatch(null);
+                            setIsAddBatchModalOpen(true);
+                        }}
+                        className="simple-action-btn"
+                        style={{
+                            background: "#2563eb",
+                            color: "#ffffff",
+                            border: "1px solid #1d4ed8",
+                            fontWeight: "800",
+                        }}
+                        title="Create a new product campaign batch with initial rating, season, and platform payment breakdown"
+                    >
+                        <span>➕</span>
+                        <span>Add New Order Batch</span>
+                    </button>
+                    <button
+                        type="button"
                         onClick={() => setShowAnalyticsBar((prev) => !prev)}
                         className="simple-action-btn secondary-btn"
                         title={showAnalyticsBar ? "Collapse analytics summary bar" : "Expand analytics summary bar"}
                     >
                         {showAnalyticsBar ? "▲ Hide Stats" : "📊 Show Stats"}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => exportBrandCompletedOrdersPdf(user.brand || user.name || "Brand", orders, { onlyCompleted: true })}
+                        className="simple-action-btn"
+                        style={{ background: "#fff1f2", color: "#be123c", border: "1px solid #fecdd3" }}
+                        title="Download Completed Orders PDF with active clickable Product, Profile & Proof links"
+                    >
+                        <span>📑</span>
+                        <span>Completed PDF</span>
                     </button>
                     <button
                         type="button"
@@ -997,6 +1075,107 @@ export default function BrandDashboard() {
                 </div>
             )}
 
+            {/* BRAND ORDER PIPELINE STEPPER */}
+            <div
+                style={{
+                    background: "#ffffff",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "12px",
+                    padding: "12px 16px",
+                    marginBottom: "16px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "10px",
+                    flexWrap: "wrap",
+                }}
+            >
+                <span style={{ fontSize: "12px", fontWeight: "800", color: "#64748b", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                    Order Batch Pipeline:
+                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setEditingRejectedBatch(null);
+                            setIsAddBatchModalOpen(true);
+                        }}
+                        style={{
+                            padding: "6px 12px",
+                            borderRadius: "8px",
+                            border: "1px solid #bfdbfe",
+                            background: "#eff6ff",
+                            color: "#1d4ed8",
+                            fontSize: "12px",
+                            fontWeight: "800",
+                            cursor: "pointer",
+                        }}
+                    >
+                        1. ➕ Add New Order Batch
+                    </button>
+                    <span style={{ color: "#94a3b8", fontWeight: "800" }}>→</span>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setActiveTab("batches");
+                            setBatchFilter("payment_pending");
+                        }}
+                        style={{
+                            padding: "6px 12px",
+                            borderRadius: "8px",
+                            border: activeTab === "batches" && batchFilter === "payment_pending" ? "1.5px solid #d97706" : "1px solid #fde68a",
+                            background: "#fffbeb",
+                            color: "#92400e",
+                            fontSize: "12px",
+                            fontWeight: "800",
+                            cursor: "pointer",
+                        }}
+                    >
+                        2. 💳 Payment Pending ({orders.filter((o) => o.approvalStatus === "payment_pending").length})
+                    </button>
+                    <span style={{ color: "#94a3b8", fontWeight: "800" }}>→</span>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setActiveTab("batches");
+                            setBatchFilter("pending_verification");
+                        }}
+                        style={{
+                            padding: "6px 12px",
+                            borderRadius: "8px",
+                            border: activeTab === "batches" && batchFilter === "pending_verification" ? "1.5px solid #6366f1" : "1px solid #c7d2fe",
+                            background: "#eef2ff",
+                            color: "#3730a3",
+                            fontSize: "12px",
+                            fontWeight: "800",
+                            cursor: "pointer",
+                        }}
+                    >
+                        3. 🛡️ Anuj Verification ({orders.filter((o) => o.approvalStatus === "pending_verification").length})
+                    </button>
+                    <span style={{ color: "#94a3b8", fontWeight: "800" }}>→</span>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setActiveTab("batches");
+                            setBatchFilter("active");
+                        }}
+                        style={{
+                            padding: "6px 12px",
+                            borderRadius: "8px",
+                            border: "1px solid #a7f3d0",
+                            background: "#ecfdf5",
+                            color: "#065f46",
+                            fontSize: "12px",
+                            fontWeight: "800",
+                            cursor: "pointer",
+                        }}
+                    >
+                        4. 🔄 Transfer / Live ({orders.filter((o) => !o.approvalStatus || o.approvalStatus === "approved").length})
+                    </button>
+                </div>
+            </div>
+
             {/* SIMPLE TABS & CONTROLS */}
             <div className="brand-simple-controls-bar">
                 {/* 4 Main View Buttons */}
@@ -1035,6 +1214,16 @@ export default function BrandDashboard() {
                     >
                         <span>📦 Empty</span>
                         <span className="simple-badge badge-purple">{emptyUnitsCount}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => setActiveTab("batches")}
+                        className={`simple-tab ${activeTab === "batches" ? "active-all" : ""}`}
+                        style={activeTab === "batches" ? { borderColor: "#6366f1", background: "#eef2ff", color: "#3730a3" } : undefined}
+                    >
+                        <span>🗂️ Order Batches</span>
+                        <span className="simple-badge badge-blue">{orders.length}</span>
                     </button>
                 </div>
 
@@ -1111,7 +1300,8 @@ export default function BrandDashboard() {
                             <option value="all">📊 All Statuses</option>
                             <option value="in_progress">⚡ In Progress</option>
                             <option value="pending_refund">🔄 Pending Refund</option>
-                            <option value="pending_verification">⏳ Pending Verification</option>
+                            <option value="pending_verification">⏳ Verifying Delivery</option>
+                            <option value="pending_review_verification">⭐ Verifying Review</option>
                             <option value="completed">✅ Completed</option>
                             <option value="unassigned">📦 Unassigned</option>
                             <option value="assigned">📤 Assigned</option>
@@ -1220,7 +1410,249 @@ export default function BrandDashboard() {
                 </div>
             </div>
 
-            {/* SIMPLE CLEAN DATA TABLE */}
+            {/* BATCHES VIEW (SUBMITTED CAMPAIGNS, INITIAL RATING, PAYMENT BREAKDOWN & ACTIVE/INACTIVE TOGGLE) */}
+            {activeTab === "batches" ? (
+                <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #e2e8f0", padding: "18px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "16px" }}>
+                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                            {[
+                                { key: "all", label: `All Batches (${orders.length})` },
+                                { key: "payment_pending", label: `💳 Payment Pending (${orders.filter((o) => o.approvalStatus === "payment_pending").length})` },
+                                { key: "pending_verification", label: `⏳ Anuj Verification (${orders.filter((o) => o.approvalStatus === "pending_verification").length})` },
+                                { key: "active", label: `🟢 Active (${orders.filter((o) => (o.brandCampaignStatus || "active") === "active").length})` },
+                                { key: "inactive", label: `⚫ Inactive (${orders.filter((o) => o.brandCampaignStatus === "inactive").length})` },
+                                { key: "rejected", label: `❌ Rejected (${orders.filter((o) => o.approvalStatus === "rejected").length})` },
+                                { key: "completed", label: `✅ Completed (${orders.filter((o) => (o.quantity || 0) > 0 && (o.summary?.completed || 0) >= (o.quantity || 0)).length})` },
+                            ].map((pill) => (
+                                <button
+                                    key={pill.key}
+                                    type="button"
+                                    onClick={() => setBatchFilter(pill.key)}
+                                    style={{
+                                        padding: "6px 12px",
+                                        borderRadius: "999px",
+                                        border: batchFilter === pill.key ? "1px solid #2563eb" : "1px solid #cbd5e1",
+                                        background: batchFilter === pill.key ? "#eff6ff" : "#f8fafc",
+                                        color: batchFilter === pill.key ? "#1d4ed8" : "#475569",
+                                        fontSize: "12px",
+                                        fontWeight: "700",
+                                        cursor: "pointer",
+                                    }}
+                                >
+                                    {pill.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setEditingRejectedBatch(null);
+                                setIsAddBatchModalOpen(true);
+                            }}
+                            style={{
+                                padding: "8px 14px",
+                                borderRadius: "8px",
+                                background: "#2563eb",
+                                color: "#ffffff",
+                                border: "none",
+                                fontWeight: "700",
+                                fontSize: "12.5px",
+                                cursor: "pointer",
+                            }}
+                        >
+                            ➕ Add New Order Batch
+                        </button>
+                    </div>
+
+                    <div style={{ display: "grid", gap: "12px" }}>
+                        {orders
+                            .filter((ord) => {
+                                const q = searchQuery.toLowerCase().trim();
+                                if (q && !(ord.productName || "").toLowerCase().includes(q) && !(ord.orderPlatform || "").toLowerCase().includes(q) && !(ord.season || "").toLowerCase().includes(q)) {
+                                    return false;
+                                }
+                                if (filterPlatform !== "all" && !(ord.orderPlatform || "").toLowerCase().includes(filterPlatform.toLowerCase())) {
+                                    return false;
+                                }
+                                const activeState = ord.brandCampaignStatus || "active";
+                                const isCompleted = (ord.quantity || 0) > 0 && (ord.summary?.completed || 0) >= (ord.quantity || 0);
+                                if (batchFilter === "active") return activeState === "active";
+                                if (batchFilter === "inactive") return activeState === "inactive";
+                                if (batchFilter === "payment_pending") return ord.approvalStatus === "payment_pending";
+                                if (batchFilter === "pending_verification") return ord.approvalStatus === "pending_verification";
+                                if (batchFilter === "rejected") return ord.approvalStatus === "rejected";
+                                if (batchFilter === "completed") return isCompleted;
+                                return true;
+                            })
+                            .map((ord) => {
+                                const pb = ord.paymentBreakdown || {};
+                                const qty = ord.quantity || (ord.orderUnits || []).length || 0;
+                                const comp = ord.summary?.completed || 0;
+                                const isCompleted = qty > 0 && comp >= qty;
+                                const activeState = ord.brandCampaignStatus || "active";
+                                const approval = ord.approvalStatus || "approved";
+
+                                return (
+                                    <div
+                                        key={ord._id}
+                                        style={{
+                                            border: activeState === "inactive" ? "1px solid #cbd5e1" : "1px solid #e2e8f0",
+                                            background: activeState === "inactive" ? "#f8fafc" : "#ffffff",
+                                            borderRadius: "12px",
+                                            padding: "14px 16px",
+                                            opacity: activeState === "inactive" ? 0.86 : 1,
+                                        }}
+                                    >
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" }}>
+                                            <div style={{ flex: 1, minWidth: "250px" }}>
+                                                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
+                                                    <span style={{ fontWeight: "800", fontSize: "14.5px", color: "#0f172a" }}>
+                                                        {ord.productName}
+                                                    </span>
+                                                    {ord.productLink && (
+                                                        <a
+                                                            href={ord.productLink.startsWith("http") ? ord.productLink : `https://${ord.productLink}`}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            style={{ fontSize: "12px", color: "#2563eb", fontWeight: "700", textDecoration: "none" }}
+                                                        >
+                                                            Listing ↗
+                                                        </a>
+                                                    )}
+                                                </div>
+                                                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", fontSize: "12px", color: "#475569", alignItems: "center" }}>
+                                                    <span style={{ background: "#f1f5f9", padding: "2px 8px", borderRadius: "6px", fontWeight: "700" }}>
+                                                        {ord.orderPlatform}
+                                                    </span>
+                                                    <span>Qty: <b>{qty}</b> • Price: <b>₹{ord.price}</b></span>
+                                                    <span>🏷️ Season: <b>{ord.season || "General"}</b></span>
+                                                    {ord.initialRating !== null && ord.initialRating !== undefined && (
+                                                        <span style={{ background: "#fef3c7", color: "#92400e", padding: "2px 8px", borderRadius: "6px", fontWeight: "800" }}>
+                                                            ⭐ Initial: {Number(ord.initialRating).toFixed(1)} / 5
+                                                        </span>
+                                                    )}
+                                                    <span style={{ color: "#0f766e", fontWeight: "700" }}>
+                                                        Progress: {comp}/{qty} Completed
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            {/* Status Badges & Active/Inactive Toggle */}
+                                            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                                                {approval === "payment_pending" ? (
+                                                    <>
+                                                        <span style={{ background: "#fffbeb", color: "#b45309", border: "1px solid #fcd34d", padding: "4px 10px", borderRadius: "999px", fontSize: "11.5px", fontWeight: "800" }}>
+                                                            💳 Payment Pending
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setPayingBatchOrder(ord)}
+                                                            style={{ padding: "5px 12px", borderRadius: "8px", background: "#059669", color: "#fff", border: "none", fontSize: "12px", fontWeight: "800", cursor: "pointer" }}
+                                                        >
+                                                            💳 Pay & Send to Anuj →
+                                                        </button>
+                                                    </>
+                                                ) : approval === "pending_verification" ? (
+                                                    <span style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", padding: "4px 10px", borderRadius: "999px", fontSize: "11.5px", fontWeight: "800" }}>
+                                                        ⏳ Pending Verification (Anuj Kashyap)
+                                                    </span>
+                                                ) : approval === "rejected" ? (
+                                                    <>
+                                                        <span style={{ background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca", padding: "4px 10px", borderRadius: "999px", fontSize: "11.5px", fontWeight: "800" }}>
+                                                            ❌ Rejected
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setEditingRejectedBatch(ord);
+                                                                setIsAddBatchModalOpen(true);
+                                                            }}
+                                                            style={{ padding: "5px 10px", borderRadius: "7px", background: "#2563eb", color: "#fff", border: "none", fontSize: "11.5px", fontWeight: "700", cursor: "pointer" }}
+                                                        >
+                                                            ✏️ Edit & Resubmit
+                                                        </button>
+                                                    </>
+                                                ) : (
+                                                    <span style={{ background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0", padding: "4px 10px", borderRadius: "999px", fontSize: "11.5px", fontWeight: "800" }}>
+                                                        ✅ Approved
+                                                    </span>
+                                                )}
+
+                                                <button
+                                                    type="button"
+                                                    disabled={togglingBatchId === ord._id}
+                                                    onClick={() => handleToggleCampaignActiveStatus(ord)}
+                                                    style={{
+                                                        padding: "5px 12px",
+                                                        borderRadius: "8px",
+                                                        border: activeState === "active" ? "1px solid #059669" : "1px solid #64748b",
+                                                        background: activeState === "active" ? "#ecfdf5" : "#e2e8f0",
+                                                        color: activeState === "active" ? "#065f46" : "#334155",
+                                                        fontSize: "12px",
+                                                        fontWeight: "800",
+                                                        cursor: "pointer",
+                                                    }}
+                                                    title={
+                                                        activeState === "active"
+                                                            ? isCompleted
+                                                                ? "Batch completed — click to mark Inactive"
+                                                                : "Click to mark batch Inactive"
+                                                            : "Click to re-activate this batch"
+                                                    }
+                                                >
+                                                    {togglingBatchId === ord._id
+                                                        ? "Updating..."
+                                                        : activeState === "active"
+                                                        ? isCompleted
+                                                            ? "🟢 Active (Set Inactive)"
+                                                            : "🟢 Active"
+                                                        : "⚫ Inactive (Set Active)"}
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        {ord.rejectionReason && approval === "rejected" && (
+                                            <div style={{ marginTop: "8px", background: "#fff1f2", border: "1px solid #fecdd3", padding: "6px 10px", borderRadius: "7px", fontSize: "12px", color: "#be123c" }}>
+                                                <b>Rejection Reason:</b> {ord.rejectionReason}
+                                            </div>
+                                        )}
+
+                                        {(pb.totalPayable > 0 || pb.platformFeePerUnit > 0) && (
+                                            <div
+                                                style={{
+                                                    marginTop: "10px",
+                                                    paddingTop: "8px",
+                                                    borderTop: "1px dashed #e2e8f0",
+                                                    display: "flex",
+                                                    gap: "14px",
+                                                    flexWrap: "wrap",
+                                                    fontSize: "12px",
+                                                    color: "#334155",
+                                                    alignItems: "center",
+                                                }}
+                                            >
+                                                <span>Product Subtotal: <b>₹{(pb.productSubtotal || 0).toLocaleString("en-IN")}</b></span>
+                                                <span>{ord.orderPlatform} Fee (₹{pb.platformFeePerUnit || 0}/u): <b>₹{(pb.platformFeeTotal || 0).toLocaleString("en-IN")}</b></span>
+                                                {pb.additionalFee > 0 && <span>Additional Fee: <b>₹{pb.additionalFee.toLocaleString("en-IN")}</b></span>}
+                                                <span>Total Payable: <b style={{ color: "#0f172a" }}>₹{(pb.totalPayable || 0).toLocaleString("en-IN")}</b></span>
+                                                <span>Paid: <b style={{ color: "#059669" }}>₹{(pb.paidAmount || 0).toLocaleString("en-IN")}</b></span>
+                                                {pb.paymentMode && <span>Mode: <b>{pb.paymentMode}</b></span>}
+                                                {pb.transactionId && <span>UTR: <code>{pb.transactionId}</code></span>}
+                                                {pb.paymentScreenshot && (
+                                                    <a href={pb.paymentScreenshot} target="_blank" rel="noreferrer" style={{ color: "#2563eb", fontWeight: "700" }}>
+                                                        🧾 View Payment Proof ↗
+                                                    </a>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                    </div>
+                </div>
+            ) : (
+            /* SIMPLE CLEAN DATA TABLE */
             <div className="simple-table-wrapper">
                 {loading ? (
                     <div className="simple-table-empty">
@@ -1486,6 +1918,43 @@ export default function BrandDashboard() {
                     </table>
                 )}
             </div>
+            )}
+
+            {/* ADD / RESUBMIT BRAND ORDER BATCH MODAL (STEP 1) */}
+            {isAddBatchModalOpen && (
+                <BrandAddOrderModal
+                    isOpen={isAddBatchModalOpen}
+                    brandUser={user}
+                    editOrder={editingRejectedBatch}
+                    onClose={() => {
+                        setIsAddBatchModalOpen(false);
+                        setEditingRejectedBatch(null);
+                    }}
+                    onSuccess={(createdOrder) => {
+                        loadBrandOrders();
+                        setActiveTab("batches");
+                        setBatchFilter(
+                            createdOrder?.approvalStatus === "payment_pending"
+                                ? "payment_pending"
+                                : "pending_verification"
+                        );
+                    }}
+                />
+            )}
+
+            {/* PAYMENT SUBMISSION MODAL (STEP 2: PAYMENT PENDING -> ANUJ VERIFICATION) */}
+            {payingBatchOrder && (
+                <BrandBatchPaymentModal
+                    isOpen={!!payingBatchOrder}
+                    order={payingBatchOrder}
+                    onClose={() => setPayingBatchOrder(null)}
+                    onSuccess={() => {
+                        loadBrandOrders();
+                        setActiveTab("batches");
+                        setBatchFilter("pending_verification");
+                    }}
+                />
+            )}
 
             {/* QUICK UNIT DETAILS MODAL (Address, Proof Screenshot, Complete Info) */}
             {viewDetailsUnit && (

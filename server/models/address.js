@@ -53,6 +53,16 @@ const addressSchema = new mongoose.Schema({
         required: true,
         trim: true,
     },
+    region: {
+        type: String,
+        trim: true,
+        default: "",
+    },
+    reason: {
+        type: String,
+        trim: true,
+        default: "Warehouse",
+    },
     pincode: {
         type: String,
         required: true,

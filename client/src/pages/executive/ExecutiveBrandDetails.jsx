@@ -8,7 +8,9 @@ import {
     exportCompleteBrandExcel,
     exportFilteredUnitsExcel,
     exportSingleCampaignExcel,
+    exportSellerBrandExcel,
 } from "../../utils/brandExcelExport";
+import { exportBrandCompletedOrdersPdf } from "../../utils/brandPdfExport";
 import "../../styles/brandDashboard.css";
 
 export default function ExecutiveBrandDetails() {
@@ -39,6 +41,7 @@ export default function ExecutiveBrandDetails() {
     const [previewProof, setPreviewProof] = useState(null); // { url, title }
     const [copyFeedback, setCopyFeedback] = useState(null);
     const [expandedCampaigns, setExpandedCampaigns] = useState({});
+    const [selectedUnitKeys, setSelectedUnitKeys] = useState(new Set());
 
     useEffect(() => {
         loadBrandOrders();
@@ -361,6 +364,61 @@ export default function ExecutiveBrandDetails() {
         setDatePreset("all");
         setStartDate("");
         setEndDate("");
+        setSelectedUnitKeys(new Set());
+    };
+
+    const getUnitSelectionKey = (item) =>
+        item?.unit?._id?.toString() || `${item?.orderBatchId}__${item?.unitIndex}`;
+
+    const selectedFilteredUnits = useMemo(
+        () => filteredUnits.filter((item) => selectedUnitKeys.has(getUnitSelectionKey(item))),
+        [filteredUnits, selectedUnitKeys]
+    );
+
+    const exportTargetUnits = selectedFilteredUnits.length > 0 ? selectedFilteredUnits : filteredUnits;
+    const isUsingSelection = selectedFilteredUnits.length > 0;
+
+    const allFilteredSelected =
+        filteredUnits.length > 0 && selectedFilteredUnits.length === filteredUnits.length;
+
+    const toggleUnitSelection = (key) => {
+        setSelectedUnitKeys((prev) => {
+            const next = new Set(prev);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
+            return next;
+        });
+    };
+
+    const toggleSelectAllFiltered = () => {
+        if (allFilteredSelected) {
+            setSelectedUnitKeys((prev) => {
+                const next = new Set(prev);
+                filteredUnits.forEach((item) => next.delete(getUnitSelectionKey(item)));
+                return next;
+            });
+        } else {
+            setSelectedUnitKeys((prev) => {
+                const next = new Set(prev);
+                filteredUnits.forEach((item) => next.add(getUnitSelectionKey(item)));
+                return next;
+            });
+        }
+    };
+
+    const toggleCampaignUnitsSelection = (campaignItems) => {
+        if (!campaignItems || campaignItems.length === 0) return;
+        const keys = campaignItems.map(getUnitSelectionKey);
+        const allSelected = keys.every((k) => selectedUnitKeys.has(k));
+        setSelectedUnitKeys((prev) => {
+            const next = new Set(prev);
+            if (allSelected) {
+                keys.forEach((k) => next.delete(k));
+            } else {
+                keys.forEach((k) => next.add(k));
+            }
+            return next;
+        });
     };
 
     const handleDownloadCompleteExcel = () => {
@@ -368,12 +426,33 @@ export default function ExecutiveBrandDetails() {
         exportCompleteBrandExcel(brand?.brand || brand?.name || "Brand", orders);
     };
 
+    const handleDownloadSellerExcel = () => {
+        if (!orders.length) return;
+        exportSellerBrandExcel(brand?.brand || brand?.name || "Brand", orders);
+    };
+
+    const handleDownloadSelectedSellerExcel = () => {
+        if (!exportTargetUnits.length) {
+            alert("No matching or selected units available for Seller Sheet download.");
+            return;
+        }
+        exportSellerBrandExcel(brand?.brand || brand?.name || "Brand", exportTargetUnits, {
+            fileSuffix: isUsingSelection ? "Selected" : "Filtered",
+        });
+    };
+
+    const handleDownloadCompletedPdf = () => {
+        if (!orders.length) return;
+        exportBrandCompletedOrdersPdf(brand?.brand || brand?.name || "Brand", orders, { onlyCompleted: true });
+    };
+
     const handleDownloadFilteredExcel = () => {
-        if (!filteredUnits.length) {
+        if (!exportTargetUnits.length) {
             alert("No units match your current filter settings to export.");
             return;
         }
-        exportFilteredUnitsExcel(brand?.brand || brand?.name || "Brand", filteredUnits, {
+        exportFilteredUnitsExcel(brand?.brand || brand?.name || "Brand", exportTargetUnits, {
+            Selection: isUsingSelection ? `${selectedFilteredUnits.length} manually selected` : "All matching units",
             Search: searchQuery || "None",
             Platform: filterPlatform,
             Status: filterStatus,
@@ -481,10 +560,34 @@ export default function ExecutiveBrandDetails() {
                         onClick={handleDownloadCompleteExcel}
                         className="saas-btn saas-btn-emerald"
                         disabled={!orders.length}
-                        title="Exports 41 granular columns including all screenshot URLs and order IDs"
+                        title="Exports granular columns including all screenshot URLs, profile links and order IDs"
                     >
                         <span>📥</span>
                         <span>Complete Brand Master Excel</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={handleDownloadSellerExcel}
+                        className="saas-btn"
+                        disabled={!orders.length}
+                        style={{ background: "#f5f3ff", color: "#6d28d9", border: "1px solid #ddd6fe", fontWeight: 700 }}
+                        title="Download Seller Report matching the exact reference sheet columns"
+                    >
+                        <span>📄</span>
+                        <span>Seller Excel</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={handleDownloadCompletedPdf}
+                        className="saas-btn"
+                        disabled={!orders.length}
+                        style={{ background: "#fff1f2", color: "#be123c", border: "1px solid #fecdd3", fontWeight: 700 }}
+                        title="Download Completed Orders PDF with active clickable proof & product links"
+                    >
+                        <span>📑</span>
+                        <span>Completed Orders PDF</span>
                     </button>
                 </div>
             </div>
@@ -838,12 +941,73 @@ export default function ExecutiveBrandDetails() {
                         </div>
                     </div>
 
-                    {/* Active Match Stats & Export Filtered Button */}
-                    <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                    {/* Active Match Stats & Filtered/Selected Download Buttons */}
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                         <span className="brand-filter-stats-text">
                             Showing <b>{filteredUnits.length}</b> of {totalUnitsCount} units
                             {isFiltered && ` (${filteredCampaigns.length} campaigns)`}
                         </span>
+
+                        {isUsingSelection && (
+                            <span
+                                style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "6px",
+                                    background: "#eff6ff",
+                                    border: "1px solid #bfdbfe",
+                                    color: "#1d4ed8",
+                                    padding: "4px 10px",
+                                    borderRadius: "999px",
+                                    fontSize: "12px",
+                                    fontWeight: "700",
+                                }}
+                            >
+                                ✓ {selectedFilteredUnits.length} selected
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedUnitKeys(new Set())}
+                                    style={{
+                                        background: "none",
+                                        border: "none",
+                                        color: "#1d4ed8",
+                                        fontWeight: "800",
+                                        cursor: "pointer",
+                                        padding: "0 2px",
+                                        textDecoration: "underline",
+                                        fontSize: "11.5px",
+                                    }}
+                                >
+                                    Clear
+                                </button>
+                            </span>
+                        )}
+
+                        <button
+                            type="button"
+                            onClick={handleDownloadSelectedSellerExcel}
+                            className="saas-btn"
+                            style={{
+                                background: "#eef2ff",
+                                color: "#4338ca",
+                                border: "1px solid #c7d2fe",
+                                padding: "7px 14px",
+                                fontSize: "12.5px",
+                                borderRadius: "7px",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "6px",
+                                fontWeight: "700",
+                                cursor: exportTargetUnits.length === 0 ? "not-allowed" : "pointer",
+                            }}
+                            disabled={exportTargetUnits.length === 0}
+                            title="Download Seller Sheet (exact 17 reference fields) for selected or filtered orders"
+                        >
+                            <span>📄</span>
+                            <span>
+                                Seller Sheet ({exportTargetUnits.length} {isUsingSelection ? "Selected" : "Filtered"})
+                            </span>
+                        </button>
 
                         <button
                             type="button"
@@ -860,13 +1024,15 @@ export default function ExecutiveBrandDetails() {
                                 gap: "6px",
                                 fontWeight: "700",
                                 border: "none",
-                                cursor: "pointer",
+                                cursor: exportTargetUnits.length === 0 ? "not-allowed" : "pointer",
                             }}
-                            disabled={filteredUnits.length === 0}
-                            title="Download Excel for currently filtered units with all proof links and order IDs"
+                            disabled={exportTargetUnits.length === 0}
+                            title="Download full Filtered Units Excel with all active clickable proof links and order IDs"
                         >
                             <span>📑</span>
-                            <span>Export Filtered ({filteredUnits.length} Units)</span>
+                            <span>
+                                Export Filtered ({exportTargetUnits.length} {isUsingSelection ? "Selected" : "Units"})
+                            </span>
                         </button>
                     </div>
                 </div>
@@ -935,6 +1101,15 @@ export default function ExecutiveBrandDetails() {
                         <table className="master-ledger-table">
                             <thead>
                                 <tr>
+                                    <th style={{ width: "36px", textAlign: "center" }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={allFilteredSelected}
+                                            onChange={toggleSelectAllFiltered}
+                                            title={allFilteredSelected ? "Deselect all filtered orders" : "Select all filtered orders"}
+                                            style={{ width: "15px", height: "15px", cursor: "pointer", accentColor: "#2563eb" }}
+                                        />
+                                    </th>
                                     <th style={{ width: "45px", textAlign: "center" }}>#</th>
                                     <th>Marketplace Order ID</th>
                                     <th>Product & Platform</th>
@@ -954,9 +1129,24 @@ export default function ExecutiveBrandDetails() {
                                     const isHiked = item.isHiked;
                                     const hikeAmount = item.hikeAmount;
                                     const hikePercent = item.hikePercent;
+                                    const selKey = getUnitSelectionKey(item);
+                                    const isRowSelected = selectedUnitKeys.has(selKey);
 
                                     return (
-                                        <tr key={u._id || `unit-${idx}`}>
+                                        <tr
+                                            key={u._id || `unit-${idx}`}
+                                            style={isRowSelected ? { backgroundColor: "#eff6ff" } : undefined}
+                                        >
+                                            {/* Selection Checkbox */}
+                                            <td style={{ textAlign: "center" }}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isRowSelected}
+                                                    onChange={() => toggleUnitSelection(selKey)}
+                                                    title="Select this order unit for Seller / Filtered Excel download"
+                                                    style={{ width: "15px", height: "15px", cursor: "pointer", accentColor: "#2563eb" }}
+                                                />
+                                            </td>
                                             {/* SL # */}
                                             <td style={{ textAlign: "center", color: "#94a3b8", fontWeight: "700", fontSize: "12px" }}>
                                                 {idx + 1}
@@ -1302,9 +1492,23 @@ export default function ExecutiveBrandDetails() {
                                         <tr key={order._id}>
                                             <td>
                                                 <div className="product-cell">
-                                                    <span className="product-name" style={{ fontSize: "14px", fontWeight: "800", color: "#0f172a" }}>
-                                                        {order.productName}
-                                                    </span>
+                                                    <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={
+                                                                campaignMatchingItems.length > 0 &&
+                                                                campaignMatchingItems.every((it) =>
+                                                                    selectedUnitKeys.has(getUnitSelectionKey(it))
+                                                                )
+                                                            }
+                                                            onChange={() => toggleCampaignUnitsSelection(campaignMatchingItems)}
+                                                            title="Select all matching units in this campaign"
+                                                            style={{ width: "15px", height: "15px", marginTop: "3px", cursor: "pointer", accentColor: "#2563eb" }}
+                                                        />
+                                                        <span className="product-name" style={{ fontSize: "14px", fontWeight: "800", color: "#0f172a" }}>
+                                                            {order.productName}
+                                                        </span>
+                                                    </div>
                                                     <div style={{ display: "flex", gap: "6px", alignItems: "center", marginTop: "4px", flexWrap: "wrap" }}>
                                                         {allCampaignUnits.filter((u) => u.unitType === "warehouse").length > 0 && (
                                                             <span className="unit-spec-chip warehouse" style={{ fontSize: "11px" }}>

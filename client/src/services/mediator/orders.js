@@ -124,3 +124,17 @@ export const deleteMediatorPlatformId = async (id) => {
 export const fetchMediatorTrackedOrders = (params) => {
     return cachedGet("/mediator/tracker", { params });
 };
+
+// Step 7: Pending Review Verification & Review Resubmission
+export const FetchAllPendingReviewOrders = () => {
+    return cachedGet("/mediator/orders/pending_review_verification");
+};
+
+export const resubmitMediatorUnitReview = async (id, formData) => {
+    clearMediatorCache();
+    return api.post(`/mediator/review/resubmit/${id}`, formData, {
+        headers: {
+            "Content-Type": "multipart/form-data",
+        },
+    });
+};

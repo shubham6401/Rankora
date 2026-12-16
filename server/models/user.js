@@ -87,10 +87,19 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false,
     },
+    isVerifierExecutive: {
+        type: Boolean,
+        default: false,
+    },
     createdBy: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "User",
         default: null,
+    },
+    commissionPerOrder: {
+        type: Number,
+        default: 30,
+        min: 0,
     },
     platformIds: [platformIdSchema],
 }, {

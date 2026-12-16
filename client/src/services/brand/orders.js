@@ -27,3 +27,31 @@ export const resolveBrandUnitIssue = (orderId, unitId) => {
 export const clearBrandUnitIssue = (orderId, unitId) => {
     return api.patch(`/brand/order/${orderId}/unit/${unitId}/clear-issue`);
 };
+
+export const createBrandOrder = (formData) => {
+    return api.post("/brand/orders", formData, {
+        headers: {
+            "Content-Type": "multipart/form-data",
+        },
+    });
+};
+
+export const submitBrandBatchPayment = (orderId, formData) => {
+    return api.post(`/brand/order/${orderId}/submit-payment`, formData, {
+        headers: {
+            "Content-Type": "multipart/form-data",
+        },
+    });
+};
+
+export const resubmitBrandOrder = (orderId, formData) => {
+    return api.put(`/brand/order/${orderId}/resubmit`, formData, {
+        headers: {
+            "Content-Type": "multipart/form-data",
+        },
+    });
+};
+
+export const toggleBrandCampaignStatus = (orderId, status) => {
+    return api.patch(`/brand/order/${orderId}/campaign-status`, { status });
+};

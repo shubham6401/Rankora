@@ -1,6 +1,76 @@
 import * as XLSX from "xlsx";
 
 /**
+ * Normalizes a candidate URL string for Excel/PDF exports.
+ * Rejects placeholders (".", "None", "N/A", "—") and prepends https:// when needed.
+ */
+export const normalizeExcelUrl = (raw) => {
+    if (!raw || typeof raw !== "string") return "";
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    const lower = trimmed.toLowerCase();
+    if ([".", "-", "—", "none", "n/a", "na", "null", "undefined", "not uploaded", "not placed yet"].includes(lower)) {
+        return "";
+    }
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    if (/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(\/|\?|$)/.test(trimmed)) return `https://${trimmed}`;
+    return "";
+};
+
+/**
+ * Resolves a unit's best Live Review / Buyer Profile URL with platformIds fallback.
+ */
+export const resolveUnitLiveReviewUrl = (u = {}) => {
+    const direct = normalizeExcelUrl(u.liveReviewUrl || u.reviewerProfileUrl);
+    if (direct) return direct;
+    const platformIds = u.mediatorId?.platformIds;
+    if (Array.isArray(platformIds) && platformIds.length > 0) {
+        const matched = platformIds.find(
+            (p) =>
+                (u.platformId && p._id?.toString() === u.platformId.toString()) ||
+                (u.reviewerName && p.profileName?.toLowerCase().trim() === u.reviewerName.toLowerCase().trim())
+        );
+        const fromProfile = normalizeExcelUrl(matched?.profileUrl);
+        if (fromProfile) return fromProfile;
+    }
+    return "";
+};
+
+/**
+ * Converts URL cells on a worksheet to active Excel hyperlinks without exceeding
+ * Excel's 255-character formula literal limit (uses native <hyperlink> for longer URLs).
+ */
+export const applyExcelHyperlinks = (ws, rows = [], targetHeaders = null) => {
+    if (!ws || !rows || rows.length === 0) return ws;
+    const headers = Object.keys(rows[0]);
+    const headerSet = targetHeaders ? new Set(targetHeaders) : null;
+
+    rows.forEach((rowObj, idx) => {
+        const r = idx + 1;
+        headers.forEach((h, c) => {
+            if (headerSet && !headerSet.has(h)) return;
+            const cleanUrl = normalizeExcelUrl(rowObj[h]);
+            if (!cleanUrl) return;
+
+            const ref = XLSX.utils.encode_cell({ c, r });
+            const escaped = cleanUrl.replace(/"/g, '""');
+            const cell = {
+                t: "s",
+                v: cleanUrl,
+                l: { Target: cleanUrl, Tooltip: `Open ${h}` },
+            };
+            // Excel HYPERLINK() formula string literals cap at 255 characters; above that causes #VALUE!
+            if (escaped.length <= 240) {
+                cell.f = `HYPERLINK("${escaped}", "${escaped}")`;
+            }
+            ws[ref] = cell;
+        });
+    });
+
+    return ws;
+};
+
+/**
  * Generates and downloads an exhaustive, professional Excel spreadsheet
  * containing every single data field available for a brand.
  */
@@ -55,7 +125,9 @@ export const exportCompleteBrandExcel = (brandName, orders = []) => {
                 "Product Name": order.productName || "—",
                 "Brand": order.brand || brandName || "—",
                 "Platform": order.orderPlatform || "—",
-                "Product Link": order.productLink || "—",
+                "Product Link": normalizeExcelUrl(order.productLink) || "—",
+                "Live Review / Profile Link": resolveUnitLiveReviewUrl(u) || "—",
+                "Review Lived": u.reviewLived ? "TRUE" : "FALSE",
                 "Base Fixed Price (₹)": basePrice,
                 "Actual Purchase Price (₹)": purchasePrice,
                 "Price Hike (₹)": hikeAmount,
@@ -87,22 +159,25 @@ export const exportCompleteBrandExcel = (brandName, orders = []) => {
                 "Order Received Date": u.orderReceivedOn
                     ? new Date(u.orderReceivedOn).toLocaleDateString("en-IN")
                     : "—",
-                "Order Proof Screenshot Link": u.orderedScreenshot || "None",
+                "Order Proof Screenshot Link": normalizeExcelUrl(u.orderedScreenshot) || "None",
                 "Product Review Proof Link":
-                    u.postDeliveryDetails?.productReviewScreenshot || "None",
+                    normalizeExcelUrl(u.postDeliveryDetails?.productReviewScreenshot) || "None",
                 "Seller Feedback Proof Link":
-                    u.postDeliveryDetails?.sellerFeedbackScreenShot || "None",
+                    normalizeExcelUrl(
+                        u.postDeliveryDetails?.sellerFeedbackScreenShot ||
+                            u.postDeliveryDetails?.sellerFeedbackScreenshot
+                    ) || "None",
                 "Invoice Proof Link":
-                    u.postDeliveryDetails?.invoiceScreenshot || "None",
+                    normalizeExcelUrl(u.postDeliveryDetails?.invoiceScreenshot) || "None",
                 "Advance Payment Sent Date": u.paymentSentAt
                     ? new Date(u.paymentSentAt).toLocaleString("en-IN")
                     : "—",
-                "Advance Payment Proof Link": u.paymentScreenshot || "None",
+                "Advance Payment Proof Link": normalizeExcelUrl(u.paymentScreenshot) || "None",
                 "Advance Payment Note": u.paymentMessage || "—",
                 "Settlement Status": (u.settlementStatus || "unsettled").toUpperCase(),
                 "Settlement Payout (₹)": Number(u.settlementAmount) || 0,
                 "Settlement Batch ID": u.settlementBatchId || "—",
-                "Settlement Proof Link": u.settlementScreenshot || "None",
+                "Settlement Proof Link": normalizeExcelUrl(u.settlementScreenshot) || "None",
                 "Settlement Reference Note": u.settlementMessage || "—",
                 "Settlement Paid At": u.settledAt
                     ? new Date(u.settledAt).toLocaleString("en-IN")
@@ -119,6 +194,8 @@ export const exportCompleteBrandExcel = (brandName, orders = []) => {
 
     // Sheet 1: All Units
     const wsUnits = XLSX.utils.json_to_sheet(unitRows);
+    // Make URL cells clickable hyperlinks
+    applyExcelHyperlinks(wsUnits, unitRows);
     // Set column widths
     const colWidths = [
         { wch: 26 }, // Batch Order ID
@@ -128,7 +205,9 @@ export const exportCompleteBrandExcel = (brandName, orders = []) => {
         { wch: 30 }, // Product Name
         { wch: 18 }, // Brand
         { wch: 14 }, // Platform
-        { wch: 32 }, // Product Link
+        { wch: 34 }, // Product Link
+        { wch: 36 }, // Live Review / Profile Link
+        { wch: 14 }, // Review Lived
         { wch: 18 }, // Base Price
         { wch: 22 }, // Actual Purchase Price
         { wch: 16 }, // Hike
@@ -226,7 +305,9 @@ export const exportFilteredUnitsExcel = (brandName, unitsWithOrder = [], filterS
             "Product Name": order.productName || item.productName || "—",
             "Brand": order.brand || brandName || "—",
             "Platform": order.orderPlatform || item.orderPlatform || "—",
-            "Product Link": order.productLink || item.productLink || "—",
+            "Product Link": normalizeExcelUrl(order.productLink || item.productLink) || "—",
+            "Live Review / Profile Link": resolveUnitLiveReviewUrl(u) || "—",
+            "Review Lived": u.reviewLived ? "TRUE" : "FALSE",
             "Base Fixed Price (₹)": basePrice,
             "Actual Purchase Price (₹)": purchasePrice,
             "Price Hike (₹)": hikeAmount,
@@ -255,21 +336,24 @@ export const exportFilteredUnitsExcel = (brandName, unitsWithOrder = [], filterS
             "Order Received Date": u.orderReceivedOn
                 ? new Date(u.orderReceivedOn).toLocaleDateString("en-IN")
                 : "—",
-            "Order Proof Screenshot Link": u.orderedScreenshot || "None",
+            "Order Proof Screenshot Link": normalizeExcelUrl(u.orderedScreenshot) || "None",
             "Product Review Proof Link":
-                u.postDeliveryDetails?.productReviewScreenshot || "None",
+                normalizeExcelUrl(u.postDeliveryDetails?.productReviewScreenshot) || "None",
             "Seller Feedback Proof Link":
-                u.postDeliveryDetails?.sellerFeedbackScreenShot || "None",
+                normalizeExcelUrl(
+                    u.postDeliveryDetails?.sellerFeedbackScreenShot ||
+                        u.postDeliveryDetails?.sellerFeedbackScreenshot
+                ) || "None",
             "Invoice Proof Link":
-                u.postDeliveryDetails?.invoiceScreenshot || "None",
+                normalizeExcelUrl(u.postDeliveryDetails?.invoiceScreenshot) || "None",
             "Advance Payment Sent Date": u.paymentSentAt
                 ? new Date(u.paymentSentAt).toLocaleString("en-IN")
                 : "—",
-            "Advance Payment Proof Link": u.paymentScreenshot || "None",
+            "Advance Payment Proof Link": normalizeExcelUrl(u.paymentScreenshot) || "None",
             "Advance Payment Note": u.paymentMessage || "—",
             "Settlement Status": (u.settlementStatus || "unsettled").toUpperCase(),
             "Settlement Payout (₹)": Number(u.settlementAmount) || 0,
-            "Settlement Proof Link": u.settlementScreenshot || "None",
+            "Settlement Proof Link": normalizeExcelUrl(u.settlementScreenshot) || "None",
             "Settlement Reference Note": u.settlementMessage || "—",
             "Settlement Paid At": u.settledAt
                 ? new Date(u.settledAt).toLocaleString("en-IN")
@@ -281,15 +365,18 @@ export const exportFilteredUnitsExcel = (brandName, unitsWithOrder = [], filterS
     const wb = XLSX.utils.book_new();
 
     const wsUnits = XLSX.utils.json_to_sheet(unitRows);
+    applyExcelHyperlinks(wsUnits, unitRows);
     wsUnits["!cols"] = [
         { wch: 6 },  // SL #
-        { wch: 22 }, // Marketplace Order ID
+        { wch: 24 }, // Marketplace Order ID
         { wch: 26 }, // Batch Order ID
         { wch: 26 }, // Unit ID
-        { wch: 30 }, // Product Name
+        { wch: 44 }, // Product Name
         { wch: 18 }, // Brand
         { wch: 14 }, // Platform
-        { wch: 32 }, // Product Link
+        { wch: 44 }, // Product Link
+        { wch: 48 }, // Live Review / Profile Link
+        { wch: 14 }, // Review Lived
         { wch: 18 }, // Base Price
         { wch: 22 }, // Actual Purchase Price
         { wch: 16 }, // Hike
@@ -299,27 +386,27 @@ export const exportFilteredUnitsExcel = (brandName, unitsWithOrder = [], filterS
         { wch: 22 }, // Mediator
         { wch: 16 }, // Mediator Code
         { wch: 16 }, // Team Code
-        { wch: 20 }, // Reviewer
-        { wch: 32 }, // Address
+        { wch: 22 }, // Reviewer
+        { wch: 36 }, // Address
         { wch: 16 }, // Address Type
-        { wch: 16 }, // Unit Type
-        { wch: 20 }, // Status
+        { wch: 18 }, // Unit Type
+        { wch: 22 }, // Status
         { wch: 22 }, // Placed Date
         { wch: 18 }, // Expected Arrival
         { wch: 18 }, // Order Received
-        { wch: 35 }, // Order Proof
-        { wch: 35 }, // Review Proof
-        { wch: 35 }, // Seller Feedback
-        { wch: 35 }, // Invoice Proof
+        { wch: 46 }, // Order Proof
+        { wch: 46 }, // Review Proof
+        { wch: 46 }, // Seller Feedback
+        { wch: 46 }, // Invoice Proof
         { wch: 22 }, // Advance Date
-        { wch: 35 }, // Advance Proof
+        { wch: 46 }, // Advance Proof
         { wch: 24 }, // Advance Note
         { wch: 18 }, // Settlement Status
         { wch: 18 }, // Settlement Payout
-        { wch: 35 }, // Settlement Proof
+        { wch: 46 }, // Settlement Proof
         { wch: 24 }, // Settlement Note
         { wch: 22 }, // Settlement Paid At
-        { wch: 25 }, // Flagged Issue
+        { wch: 26 }, // Flagged Issue
     ];
     XLSX.utils.book_append_sheet(wb, wsUnits, "Filtered Units Ledger");
 
@@ -345,9 +432,108 @@ export const exportFilteredUnitsExcel = (brandName, unitsWithOrder = [], filterS
  */
 export const exportSingleCampaignExcel = (order, brandName) => {
     if (!order) return;
-    const cleanBrandName = (brandName || order.brand || "Brand").replace(/[^a-zA-Z0-9_-]/g, "_");
-    const productName = (order.productName || "Product").slice(0, 20).replace(/[^a-zA-Z0-9_-]/g, "_");
-    const today = new Date().toISOString().split("T")[0];
     exportCompleteBrandExcel(brandName || order.brand, [order]);
+};
+
+/**
+ * Generates and downloads the EXACT Seller Sheet for a Brand matching the 17-column
+ * Google Sheet reference (no extra columns). Accepts either batch `orders` or
+ * flat `{ unit, order }` items (for selected/filtered downloads).
+ */
+export const exportSellerBrandExcel = (brandName, ordersOrUnitItems = [], options = {}) => {
+    if (!ordersOrUnitItems || ordersOrUnitItems.length === 0) {
+        alert(`No order data available to export Seller Sheet for ${brandName || "this brand"}.`);
+        return;
+    }
+
+    const cleanBrandName = (brandName || "Brand").replace(/[^a-zA-Z0-9_-]/g, "_");
+    const today = new Date().toISOString().split("T")[0];
+
+    const appendUnitRow = (rows, order, u) => {
+        const basePrice = Number(order?.price) || 0;
+        const purchasePrice =
+            u.purchasePrice !== undefined && u.purchasePrice !== null
+                ? Number(u.purchasePrice)
+                : basePrice;
+        const deliveryFee = Number(u.deliveryFee) || 0;
+        const totalAmountPaid = Number(u.totalPurchasedAmount) || (purchasePrice + deliveryFee);
+
+        rows.push({
+            "S.No.": rows.length + 1,
+            "Marketplace Order ID": (u.orderId || "").trim() || "—",
+            "Total Amount Paid (₹)": totalAmountPaid,
+            "Product Name": (order?.productName || "").trim() || "—",
+            "Order Proof Screenshot Link": normalizeExcelUrl(u.orderedScreenshot) || "—",
+            "Product Review Proof Link":
+                normalizeExcelUrl(u.postDeliveryDetails?.productReviewScreenshot) || "—",
+            "Seller Feedback Proof Link":
+                normalizeExcelUrl(
+                    u.postDeliveryDetails?.sellerFeedbackScreenShot ||
+                        u.postDeliveryDetails?.sellerFeedbackScreenshot
+                ) || "—",
+            "Invoice Proof Link":
+                normalizeExcelUrl(u.postDeliveryDetails?.invoiceScreenshot) || "—",
+            "Product Link": normalizeExcelUrl(order?.productLink) || "—",
+            "Live Review Link": resolveUnitLiveReviewUrl(u) || "—",
+            "Review Lived": u.reviewLived ? "TRUE" : "FALSE",
+            "Reviewer Account": (u.reviewerName || "").trim() || "—",
+            "Assigned Mediator": (u.mediatorId?.name || "").trim() || "—",
+            "Mediator Code": (u.mediatorId?.mediatorCode || "").trim() || "—",
+            "Team Code": (u.mediatorId?.teamCode || order?.teamCode || "").trim() || "—",
+            "Brand": (order?.brand || brandName || "").trim() || "—",
+            "Platform": (order?.orderPlatform || "").trim() || "—",
+        });
+    };
+
+    const rows = [];
+    ordersOrUnitItems.forEach((entry) => {
+        if (entry?.unit) {
+            appendUnitRow(rows, entry.order || entry.campaignOrder || entry, entry.unit);
+        } else {
+            (entry?.orderUnits || []).forEach((u) => appendUnitRow(rows, entry, u));
+        }
+    });
+
+    if (rows.length === 0) {
+        alert(`No units available to export Seller Sheet for ${brandName || "this brand"}.`);
+        return;
+    }
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(rows);
+
+    // Make the 6 URL columns clickable hyperlinks (no spillover, handles >255 char URLs safely)
+    applyExcelHyperlinks(ws, rows, [
+        "Order Proof Screenshot Link",
+        "Product Review Proof Link",
+        "Seller Feedback Proof Link",
+        "Invoice Proof Link",
+        "Product Link",
+        "Live Review Link",
+    ]);
+
+    ws["!cols"] = [
+        { wch: 7 },  // S.No.
+        { wch: 24 }, // Marketplace Order ID
+        { wch: 22 }, // Total Amount Paid (₹)
+        { wch: 48 }, // Product Name
+        { wch: 46 }, // Order Proof Screenshot Link
+        { wch: 46 }, // Product Review Proof Link
+        { wch: 46 }, // Seller Feedback Proof Link
+        { wch: 46 }, // Invoice Proof Link
+        { wch: 42 }, // Product Link
+        { wch: 50 }, // Live Review Link
+        { wch: 14 }, // Review Lived
+        { wch: 22 }, // Reviewer Account
+        { wch: 22 }, // Assigned Mediator
+        { wch: 15 }, // Mediator Code
+        { wch: 13 }, // Team Code
+        { wch: 18 }, // Brand
+        { wch: 14 }, // Platform
+    ];
+
+    const fileSuffix = options?.fileSuffix ? `_${options.fileSuffix}` : "";
+    XLSX.utils.book_append_sheet(wb, ws, "Seller Report");
+    XLSX.writeFile(wb, `${cleanBrandName}_Seller_Sheet${fileSuffix}_${today}.xlsx`);
 };
 

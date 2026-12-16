@@ -408,12 +408,14 @@ export default function SuperAdminUnitEditorModal({
 
                             <div className="sa-form-field">
                                 <label className="sa-form-label">
-                                    Season / Campaign Label:
+                                    Season (Number):
                                 </label>
                                 <input
-                                    type="text"
+                                    type="number"
+                                    min="1"
+                                    step="1"
                                     className="sa-form-input"
-                                    placeholder="e.g. Diwali Fest, Summer 2026"
+                                    placeholder="e.g. 1, 2, 3"
                                     value={formData.season}
                                     onChange={(e) => handleInputChange("season", e.target.value)}
                                 />
