@@ -3,7 +3,11 @@ const Order = require("../models/order");
 const User = require("../models/user");
 const Address = require("../models/address");
 const BalanceTransaction = require("../models/balanceTransaction");
-const { buildPaymentBreakdown } = require("../utils/platformFees");
+const {
+    buildPaymentBreakdown,
+    isUnitReviewVerified,
+    resolveInclusiveUnitPrice,
+} = require("../utils/platformFees");
 
 // High-performance index-compatible teamCode query filter
 const getTeamCodeFilter = (code) => {
@@ -241,6 +245,7 @@ const addOrder = async (req, res, next) => {
             season,
             initialRating,
             platformFeePerUnit,
+            additionalFeePerUnit,
             additionalFee,
         } = req.body;
 
@@ -291,11 +296,13 @@ const addOrder = async (req, res, next) => {
         const finalExecutiveName = executiveName || req.user?.name || "Executive";
         const finalTeamCode = teamCode || req.user?.teamCode;
         const brandName = brandUser.brand || brandUser.name;
+        const basePriceNum = Math.max(0, Number(price) || 0);
         const paymentBreakdown = buildPaymentBreakdown({
             orderPlatform,
-            unitPrice: Number(price) || 0,
+            unitPrice: basePriceNum,
             quantity: qtyNum,
             platformFeePerUnit,
+            additionalFeePerUnit,
             additionalFee,
             paymentStatus: "verified",
             submittedAt: new Date(),
@@ -309,7 +316,8 @@ const addOrder = async (req, res, next) => {
             brand: brandName,
             productName,
             productLink,
-            price: String(price),
+            basePrice: basePriceNum,
+            price: String(paymentBreakdown.inclusiveUnitPrice),
             quantity: qtyNum,
             orderPlatform,
             season: finalSeason,
@@ -764,10 +772,21 @@ const getPendingRefundOrders = async (req, res, next) => {
 };
 
 /**
- * Enrich order units missing `liveReviewUrl` from `reviewerProfileUrl` or mediator `platformIds`.
+ * Enrich order units missing `liveReviewUrl` from `reviewerProfileUrl` or mediator `platformIds`,
+ * and normalize verified review flags & inclusive price for consistent exports/UI.
  */
 const enrichUnitsReviewUrls = (orders = []) => {
     orders.forEach((ord) => {
+        const inclusive = resolveInclusiveUnitPrice(ord);
+        if (inclusive > 0 && ord.paymentBreakdown && (ord.paymentBreakdown.platformFeePerUnit > 0 || ord.paymentBreakdown.additionalFee > 0)) {
+            if (ord.basePrice === undefined || ord.basePrice === null) {
+                ord.basePrice = Number(ord.paymentBreakdown.unitPrice ?? ord.price) || 0;
+            }
+            ord.paymentBreakdown.inclusiveUnitPrice = inclusive;
+            ord.price = String(inclusive);
+        } else if (ord.paymentBreakdown && (!ord.paymentBreakdown.inclusiveUnitPrice || ord.paymentBreakdown.inclusiveUnitPrice <= 0)) {
+            ord.paymentBreakdown.inclusiveUnitPrice = inclusive;
+        }
         (ord.orderUnits || []).forEach((u) => {
             if (!u.liveReviewUrl && u.reviewerProfileUrl) {
                 u.liveReviewUrl = u.reviewerProfileUrl;
@@ -781,6 +800,12 @@ const enrichUnitsReviewUrls = (orders = []) => {
                 if (matched?.profileUrl) {
                     u.liveReviewUrl = matched.profileUrl;
                     u.reviewerProfileUrl = u.reviewerProfileUrl || matched.profileUrl;
+                }
+            }
+            if (isUnitReviewVerified(u)) {
+                u.reviewLived = true;
+                if (!u.reviewStatus || u.reviewStatus === "pending") {
+                    u.reviewStatus = "active";
                 }
             }
         });
@@ -1200,6 +1225,23 @@ const verifyUnitReview = async (req, res, next) => {
         }
 
         if (unit.status === "completed") {
+            let synced = false;
+            if (!unit.reviewLived) {
+                unit.reviewLived = true;
+                synced = true;
+            }
+            if (unit.reviewStatus !== "active") {
+                unit.reviewStatus = "active";
+                synced = true;
+            }
+            if (!unit.reviewVerifiedAt) {
+                unit.reviewVerifiedAt = unit.completedAt || new Date();
+                synced = true;
+            }
+            if (synced) {
+                order.recalculateSummary();
+                await order.save();
+            }
             return res.status(200).json({
                 success: true,
                 message: "Review already verified and unit marked completed",
@@ -2198,6 +2240,70 @@ const getExecutiveMasterAnalytics = async (req, res, next) => {
             });
         }
 
+        const txTeamQuery = teamCode
+            ? {
+                  $or: [
+                      { teamCode: getTeamCodeFilter(teamCode) },
+                      { sender: req.user.id },
+                      { receiver: req.user.id },
+                  ],
+              }
+            : {};
+        const balanceTxs = await BalanceTransaction.find(txTeamQuery)
+            .populate("sender", "name mediatorCode teamCode role")
+            .populate("receiver", "name mediatorCode teamCode role")
+            .sort({ createdAt: -1 })
+            .lean();
+
+        const mediatorTxMap = {};
+        const ensureMedTxEntry = (mId) => {
+            if (!mediatorTxMap[mId]) {
+                mediatorTxMap[mId] = {
+                    balanceSent: 0,
+                    balanceReturned: 0,
+                    events: [],
+                };
+            }
+            return mediatorTxMap[mId];
+        };
+
+        balanceTxs.forEach((tx) => {
+            const sId = (tx.sender?._id || tx.sender)?.toString();
+            const rId = (tx.receiver?._id || tx.receiver)?.toString();
+            if (tx.direction === "executive_to_mediator" && rId) {
+                const entry = ensureMedTxEntry(rId);
+                if (tx.status === "verified") entry.balanceSent += Number(tx.amount) || 0;
+                entry.events.push({
+                    id: tx._id?.toString(),
+                    type: "balance_sent",
+                    direction: "to_mediator",
+                    label: tx.reason || "Direct Balance Sent",
+                    amount: Number(tx.amount) || 0,
+                    status: tx.status,
+                    date: tx.verifiedAt || tx.createdAt,
+                    note: tx.message || "",
+                    screenshot: tx.paymentScreenshot || null,
+                    counterparty: tx.sender?.name || "Executive",
+                });
+            }
+            if (tx.direction === "mediator_to_executive" && sId) {
+                const entry = ensureMedTxEntry(sId);
+                if (tx.status === "verified") entry.balanceReturned += Number(tx.amount) || 0;
+                entry.events.push({
+                    id: tx._id?.toString(),
+                    type: "balance_returned",
+                    direction: "from_mediator",
+                    label: tx.reason || "Balance Returned by Mediator",
+                    amount: Number(tx.amount) || 0,
+                    status: tx.status,
+                    date: tx.verifiedAt || tx.createdAt,
+                    note: tx.message || "",
+                    screenshot: tx.paymentScreenshot || null,
+                    counterparty: tx.receiver?.name || "Executive",
+                });
+            }
+        });
+
         const brandStats = {};
         const mediatorStats = {};
         const dateStats = {};
@@ -2210,6 +2316,44 @@ const getExecutiveMasterAnalytics = async (req, res, next) => {
         let totalPendingVerification = 0;
         let totalPendingReviewVerification = 0;
         let totalUnassigned = 0;
+
+        const initMediatorStat = (medId, medName, medCode) => ({
+            id: medId,
+            name: medName,
+            mediatorCode: medCode,
+            totalUnits: 0,
+            completed: 0,
+            inProgress: 0,
+            pendingRefund: 0,
+            pendingPayment: 0,
+            pendingVerification: 0,
+            pendingReviewVerification: 0,
+            assigned: 0,
+            unassigned: 0,
+            amountTotal: 0,
+            amountCompleted: 0,
+            amountLeft: 0,
+            totalAdvancePaid: 0,
+            balanceSentToMediator: mediatorTxMap[medId]?.balanceSent || 0,
+            totalPaidToMediator: mediatorTxMap[medId]?.balanceSent || 0,
+            totalPaidForProduct: 0,
+            refundReturnedVerified: 0,
+            refundReturnPending: 0,
+            balanceReturnedByMediator: mediatorTxMap[medId]?.balanceReturned || 0,
+            totalRefundDeducted: mediatorTxMap[medId]?.balanceReturned || 0,
+            actualCashLeft: 0,
+            settledCommission: 0,
+            paymentHistory: [...(mediatorTxMap[medId]?.events || [])],
+            amountLeftByStep: {
+                unassigned: 0,
+                pendingPayment: 0,
+                assigned: 0,
+                inProgress: 0,
+                pendingRefund: 0,
+                pendingVerification: 0,
+                pendingReviewVerification: 0,
+            },
+        });
 
         // Financial breakdown across every single pipeline step ("Amount Left" divided by step)
         const amountLeftByStep = {
@@ -2282,49 +2426,109 @@ const getExecutiveMasterAnalytics = async (req, res, next) => {
             dateStats[dateKey].totalOrders++;
 
             const units = ord.orderUnits || [];
+            const ordMediatorSet = new Set();
+            let ordPaidForProduct = 0;
+            let ordAmountLeft = 0;
+            const inclusiveOrdPrice = resolveInclusiveUnitPrice(ord);
+
             units.forEach((u) => {
                 totalUnits++;
                 brandStats[bKey].totalUnits++;
                 dateStats[dateKey].totalUnits++;
 
                 const medId = u.mediatorId?._id ? u.mediatorId._id.toString() : (u.mediatorId ? u.mediatorId.toString() : "Unassigned");
+                const refundMedId = u.refundedByMediatorId?._id ? u.refundedByMediatorId._id.toString() : (u.refundedByMediatorId ? u.refundedByMediatorId.toString() : null);
                 const medName = u.mediatorId?.name || (medId === "Unassigned" ? "Unassigned" : "Mediator");
                 const medCode = u.mediatorId?.mediatorCode || "";
-                const unitPrice = parseFloat(u.purchasePrice !== undefined && u.purchasePrice !== null ? u.purchasePrice : (u.totalPurchasedAmount !== undefined && u.totalPurchasedAmount !== null ? u.totalPurchasedAmount : (ord.price || 0))) || 0;
+                if (medId !== "Unassigned") ordMediatorSet.add(medCode ? `${medName} (${medCode})` : medName);
+
+                const effectiveOrdPrice = inclusiveOrdPrice || parseFloat(ord.price) || 0;
+                const unitPrice = parseFloat(u.purchasePrice !== undefined && u.purchasePrice !== null ? u.purchasePrice : (u.totalPurchasedAmount !== undefined && u.totalPurchasedAmount !== null ? u.totalPurchasedAmount : effectiveOrdPrice)) || 0;
+                const advanceVal = effectiveOrdPrice || unitPrice;
 
                 totalAmountValue += unitPrice;
                 brandStats[bKey].amountTotal += unitPrice;
 
                 if (!mediatorStats[medId]) {
-                    mediatorStats[medId] = {
-                        id: medId,
-                        name: medName,
-                        mediatorCode: medCode,
-                        totalUnits: 0,
-                        completed: 0,
-                        inProgress: 0,
-                        pendingRefund: 0,
-                        pendingPayment: 0,
-                        pendingVerification: 0,
-                        pendingReviewVerification: 0,
-                        assigned: 0,
-                        unassigned: 0,
-                        amountTotal: 0,
-                        amountCompleted: 0,
-                        amountLeft: 0,
-                        amountLeftByStep: {
-                            unassigned: 0,
-                            pendingPayment: 0,
-                            assigned: 0,
-                            inProgress: 0,
-                            pendingRefund: 0,
-                            pendingVerification: 0,
-                            pendingReviewVerification: 0,
-                        },
-                    };
+                    mediatorStats[medId] = initMediatorStat(medId, medName, medCode);
                 }
                 mediatorStats[medId].totalUnits++;
                 mediatorStats[medId].amountTotal += unitPrice;
+
+                // Track cash advanced to mediator for this unit
+                const hadAdvance =
+                    medId !== "Unassigned" &&
+                    (Boolean(u.paymentScreenshot) || ["assigned", "in_progress", "pending_refund", "pending_verification", "pending_review_verification", "completed", "pending_payment"].includes(u.status));
+                if (hadAdvance) {
+                    mediatorStats[medId].totalAdvancePaid += advanceVal;
+                    mediatorStats[medId].totalPaidToMediator += advanceVal;
+                    mediatorStats[medId].paymentHistory.push({
+                        id: `${ord._id}-${u._id}-adv`,
+                        type: "order_advance",
+                        direction: "to_mediator",
+                        label: `Advance Sent • ${ord.productName}`,
+                        amount: advanceVal,
+                        status: "verified",
+                        date: u.paymentSentAt || u.assignedAt || ord.createdAt,
+                        note: u.paymentMessage || `Order ${u.orderId || ord.brand}`,
+                        screenshot: u.paymentScreenshot || null,
+                        counterparty: medName,
+                    });
+                }
+
+                // Track actual money paid for purchased products (placed units)
+                if (["in_progress", "pending_refund", "pending_verification", "pending_review_verification", "completed"].includes(u.status)) {
+                    ordPaidForProduct += unitPrice;
+                    if (medId !== "Unassigned") {
+                        mediatorStats[medId].totalPaidForProduct += unitPrice;
+                    }
+                }
+
+                // Attribute verified return-refunds to refunding mediator cleanly
+                if (refundMedId && u.mediatorPaymentStatus === "verified") {
+                    if (!mediatorStats[refundMedId]) {
+                        mediatorStats[refundMedId] = initMediatorStat(refundMedId, "Mediator", "");
+                    }
+                    const refVal = Number(u.actualRefundAmount ?? advanceVal) || 0;
+                    mediatorStats[refundMedId].refundReturnedVerified += refVal;
+                    mediatorStats[refundMedId].totalRefundDeducted += refVal;
+                    mediatorStats[refundMedId].totalAdvancePaid += advanceVal;
+                    mediatorStats[refundMedId].totalPaidToMediator += advanceVal;
+                    mediatorStats[refundMedId].paymentHistory.push({
+                        id: `${ord._id}-${u._id}-refv`,
+                        type: "refund_return",
+                        direction: "from_mediator",
+                        label: `Verified Refund Return • ${ord.productName}`,
+                        amount: refVal,
+                        status: "verified",
+                        date: u.mediatorPaymentSentAt || u.rejectedAt || ord.updatedAt,
+                        note: u.mediatorMessage || u.returnReason || "",
+                        screenshot: u.mediatorPaymentScreenshot || null,
+                        counterparty: ord.executiveName || "Executive",
+                    });
+                } else if (u.status === "pending_payment" && medId !== "Unassigned") {
+                    const pendingRefVal = Number(u.actualRefundAmount ?? advanceVal) || 0;
+                    mediatorStats[medId].refundReturnPending += pendingRefVal;
+                    mediatorStats[medId].totalRefundDeducted += pendingRefVal;
+                    if (u.mediatorPaymentScreenshot || u.mediatorPaymentSentAt) {
+                        mediatorStats[medId].paymentHistory.push({
+                            id: `${ord._id}-${u._id}-refp`,
+                            type: "refund_return",
+                            direction: "from_mediator",
+                            label: `Pending Refund Return • ${ord.productName}`,
+                            amount: pendingRefVal,
+                            status: "pending",
+                            date: u.mediatorPaymentSentAt || u.rejectedAt || ord.updatedAt,
+                            note: u.mediatorMessage || u.returnReason || "",
+                            screenshot: u.mediatorPaymentScreenshot || null,
+                            counterparty: ord.executiveName || "Executive",
+                        });
+                    }
+                }
+
+                if (u.status !== "completed") {
+                    ordAmountLeft += unitPrice;
+                }
 
                 if (u.status === "completed") {
                     totalCompleted++;
@@ -2333,6 +2537,22 @@ const getExecutiveMasterAnalytics = async (req, res, next) => {
                     brandStats[bKey].amountCompleted += unitPrice;
                     mediatorStats[medId].completed++;
                     mediatorStats[medId].amountCompleted += unitPrice;
+                    if (u.settlementStatus === "settled") {
+                        const payoutAmt = Number(u.settlementAmount) || 0;
+                        mediatorStats[medId].settledCommission += payoutAmt;
+                        mediatorStats[medId].paymentHistory.push({
+                            id: `${ord._id}-${u._id}-settle`,
+                            type: "commission_payout",
+                            direction: "commission",
+                            label: `Commission Payout • ${u.orderId || ord.productName}`,
+                            amount: payoutAmt,
+                            status: "verified",
+                            date: u.settledAt || u.completedAt || ord.updatedAt,
+                            note: u.settlementMessage || u.settlementBatchId || "",
+                            screenshot: u.settlementScreenshot || null,
+                            counterparty: medName,
+                        });
+                    }
                     dateStats[dateKey].completed++;
                 } else if (u.status === "in_progress") {
                     totalInProgress++;
@@ -2406,6 +2626,11 @@ const getExecutiveMasterAnalytics = async (req, res, next) => {
                     dateStats[dateKey].unassigned++;
                 }
             });
+
+            ord.mediatorsSummary = Array.from(ordMediatorSet);
+            ord.amountPaidForProduct = Math.round(ordPaidForProduct);
+            ord.amountLeft = Math.round(ordAmountLeft);
+            ord.inclusiveUnitPrice = inclusiveOrdPrice;
         });
 
         const totalAmountLeft = Math.round(
@@ -2435,12 +2660,36 @@ const getExecutiveMasterAnalytics = async (req, res, next) => {
         });
 
         const mediatorBreakdown = Object.values(mediatorStats);
+        let grandTotalPaidToMediators = 0;
+        let grandTotalPaidForProduct = 0;
+        let grandTotalRefundDeducted = 0;
+        let grandActualCashLeft = 0;
+
         mediatorBreakdown.forEach((m) => {
             m.notDone = Math.max(0, (m.totalUnits || 0) - (m.completed || 0));
             m.completionRate = m.totalUnits > 0 ? Math.round((m.completed / m.totalUnits) * 100) : 0;
             m.amountLeft = Math.round(m.amountLeft || 0);
             m.amountTotal = Math.round(m.amountTotal || 0);
             m.amountCompleted = Math.round(m.amountCompleted || 0);
+            m.totalAdvancePaid = Math.round(m.totalAdvancePaid || 0);
+            m.balanceSentToMediator = Math.round(m.balanceSentToMediator || 0);
+            m.totalPaidToMediator = Math.round(m.totalPaidToMediator || 0);
+            m.totalPaidForProduct = Math.round(m.totalPaidForProduct || 0);
+            m.refundReturnedVerified = Math.round(m.refundReturnedVerified || 0);
+            m.refundReturnPending = Math.round(m.refundReturnPending || 0);
+            m.balanceReturnedByMediator = Math.round(m.balanceReturnedByMediator || 0);
+            m.totalRefundDeducted = Math.round(m.totalRefundDeducted || 0);
+            m.settledCommission = Math.round(m.settledCommission || 0);
+            // Reconciled actual cash remaining with mediator = Cash Paid to Mediator - Product Purchased - Refund/Returns
+            m.actualCashLeft = Math.round(m.totalPaidToMediator - m.totalPaidForProduct - m.totalRefundDeducted);
+            m.paymentHistory = (m.paymentHistory || []).sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+
+            if (m.id !== "Unassigned") {
+                grandTotalPaidToMediators += m.totalPaidToMediator;
+                grandTotalPaidForProduct += m.totalPaidForProduct;
+                grandTotalRefundDeducted += m.totalRefundDeducted;
+                grandActualCashLeft += m.actualCashLeft;
+            }
             Object.keys(m.amountLeftByStep).forEach((k) => {
                 m.amountLeftByStep[k] = Math.round(m.amountLeftByStep[k] || 0);
             });
@@ -2471,6 +2720,10 @@ const getExecutiveMasterAnalytics = async (req, res, next) => {
                 totalAmountValue: Math.round(totalAmountValue),
                 totalCompletedValue: Math.round(totalCompletedValue),
                 totalAmountLeft,
+                grandTotalPaidToMediators: Math.round(grandTotalPaidToMediators),
+                grandTotalPaidForProduct: Math.round(grandTotalPaidForProduct),
+                grandTotalRefundDeducted: Math.round(grandTotalRefundDeducted),
+                grandActualCashLeft: Math.round(grandActualCashLeft),
                 amountLeftByStep,
             },
             brandBreakdown,
@@ -2562,6 +2815,7 @@ const getExecutiveMediatorEarnings = async (req, res, next) => {
                 pendingBalanceCount: 0,
                 completedUnitsList: [],
                 recentTransactions: [],
+                paymentHistory: [],
             };
         });
 
@@ -2591,6 +2845,18 @@ const getExecutiveMediatorEarnings = async (req, res, next) => {
 
                     if (hadAdvancePayment) {
                         data.totalAdvanceSentForOrders += basePrice;
+                        data.paymentHistory.push({
+                            id: `${order._id}-${unit._id}-adv`,
+                            type: "order_advance",
+                            direction: "to_mediator",
+                            label: `Order Advance Sent • ${order.productName}`,
+                            amount: basePrice,
+                            status: "verified",
+                            date: unit.paymentSentAt || unit.assignedAt || order.createdAt,
+                            note: unit.paymentMessage || `Order ${unit.orderId || order.brand}`,
+                            screenshot: unit.paymentScreenshot || null,
+                            counterparty: data.mediator.name,
+                        });
                     }
 
                     const isCancelledOrReturned =
@@ -2600,14 +2866,41 @@ const getExecutiveMediatorEarnings = async (req, res, next) => {
                         (Boolean(unit.rejectedAt) && unit.status !== "completed" && unit.status !== "pending_review_verification" && unit.status !== "pending_verification" && unit.status !== "pending_refund" && unit.status !== "in_progress");
 
                     if (isCancelledOrReturned && unit.status !== "completed") {
+                        const refVal = Number(unit.actualRefundAmount ?? basePrice) || 0;
                         data.cancelledReturnedUnits++;
-                        data.cancelledReturnedValue += basePrice;
+                        data.cancelledReturnedValue += refVal;
                         if (unit.mediatorPaymentStatus === "verified") {
                             data.refundReturnedVerifiedUnits++;
-                            data.refundReturnedVerifiedValue += basePrice;
+                            data.refundReturnedVerifiedValue += refVal;
+                            data.paymentHistory.push({
+                                id: `${order._id}-${unit._id}-refv`,
+                                type: "refund_return",
+                                direction: "from_mediator",
+                                label: `Verified Refund Return • ${order.productName}`,
+                                amount: refVal,
+                                status: "verified",
+                                date: unit.mediatorPaymentSentAt || unit.rejectedAt || order.updatedAt,
+                                note: unit.mediatorMessage || unit.returnReason || "",
+                                screenshot: unit.mediatorPaymentScreenshot || null,
+                                counterparty: order.executiveName || "Executive",
+                            });
                         } else if (unit.status === "pending_payment") {
                             data.refundReturnPendingUnits++;
-                            data.refundReturnPendingValue += basePrice;
+                            data.refundReturnPendingValue += refVal;
+                            if (unit.mediatorPaymentScreenshot || unit.mediatorPaymentSentAt) {
+                                data.paymentHistory.push({
+                                    id: `${order._id}-${unit._id}-refp`,
+                                    type: "refund_return",
+                                    direction: "from_mediator",
+                                    label: `Pending Refund Return • ${order.productName}`,
+                                    amount: refVal,
+                                    status: "pending",
+                                    date: unit.mediatorPaymentSentAt || unit.rejectedAt || order.updatedAt,
+                                    note: unit.mediatorMessage || unit.returnReason || "",
+                                    screenshot: unit.mediatorPaymentScreenshot || null,
+                                    counterparty: order.executiveName || "Executive",
+                                });
+                            }
                         }
                     } else if (unit.status === "assigned") {
                         data.assignedPendingAcceptUnits++;
@@ -2671,10 +2964,36 @@ const getExecutiveMediatorEarnings = async (req, res, next) => {
 
                         if (unit.settlementStatus === "settled") {
                             data.settledUnits++;
-                            data.totalSettledPayout += parseFloat(unit.settlementAmount || 0);
+                            const settledAmt = parseFloat(unit.settlementAmount || 0);
+                            data.totalSettledPayout += settledAmt;
+                            data.paymentHistory.push({
+                                id: `${order._id}-${unit._id}-settle`,
+                                type: "commission_payout",
+                                direction: "commission",
+                                label: `Commission Paid • ${unit.orderId || order.productName}`,
+                                amount: settledAmt,
+                                status: "verified",
+                                date: unit.settledAt || unit.completedAt || order.updatedAt,
+                                note: unit.settlementMessage || unit.settlementBatchId || "",
+                                screenshot: unit.settlementScreenshot || null,
+                                counterparty: data.mediator.name,
+                            });
                         } else if (unit.settlementStatus === "pending_confirmation") {
                             data.pendingConfirmationUnits++;
-                            data.totalPendingConfirmationPayout += parseFloat(unit.settlementAmount || 0);
+                            const pendAmt = parseFloat(unit.settlementAmount || 0);
+                            data.totalPendingConfirmationPayout += pendAmt;
+                            data.paymentHistory.push({
+                                id: `${order._id}-${unit._id}-settlep`,
+                                type: "commission_payout",
+                                direction: "commission",
+                                label: `Commission Payout Sent (Awaiting Confirm) • ${unit.orderId || order.productName}`,
+                                amount: pendAmt,
+                                status: "pending",
+                                date: unit.settledAt || unit.completedAt || order.updatedAt,
+                                note: unit.settlementMessage || unit.settlementBatchId || "",
+                                screenshot: unit.settlementScreenshot || null,
+                                counterparty: data.mediator.name,
+                            });
                         } else {
                             data.unsettledUnits++;
                             data.estimatedUnsettledPayout += defaultRate;
@@ -2692,6 +3011,18 @@ const getExecutiveMediatorEarnings = async (req, res, next) => {
             // Executive sent to mediator
             if (mediatorDataMap[receiverId]) {
                 mediatorDataMap[receiverId].recentTransactions.push(tx);
+                mediatorDataMap[receiverId].paymentHistory.push({
+                    id: tx._id?.toString(),
+                    type: "balance_sent",
+                    direction: "to_mediator",
+                    label: tx.reason || "Direct Balance Transfer",
+                    amount: Number(tx.amount) || 0,
+                    status: tx.status,
+                    date: tx.verifiedAt || tx.createdAt,
+                    note: tx.message || "",
+                    screenshot: tx.paymentScreenshot || null,
+                    counterparty: tx.sender?.name || "Executive",
+                });
                 if (tx.status === "verified") {
                     mediatorDataMap[receiverId].totalBalanceSentToMediator += tx.amount;
                 } else if (tx.status === "pending") {
@@ -2701,6 +3032,18 @@ const getExecutiveMediatorEarnings = async (req, res, next) => {
             // Mediator sent to executive
             if (mediatorDataMap[senderId]) {
                 mediatorDataMap[senderId].recentTransactions.push(tx);
+                mediatorDataMap[senderId].paymentHistory.push({
+                    id: tx._id?.toString(),
+                    type: "balance_returned",
+                    direction: "from_mediator",
+                    label: tx.reason || "Balance Returned by Mediator",
+                    amount: Number(tx.amount) || 0,
+                    status: tx.status,
+                    date: tx.verifiedAt || tx.createdAt,
+                    note: tx.message || "",
+                    screenshot: tx.paymentScreenshot || null,
+                    counterparty: tx.receiver?.name || "Executive",
+                });
                 if (tx.status === "verified") {
                     mediatorDataMap[senderId].totalBalanceReceivedFromMediator += tx.amount;
                 } else if (tx.status === "pending") {
@@ -2758,6 +3101,7 @@ const getExecutiveMediatorEarnings = async (req, res, next) => {
             };
 
             item.recentTransactions = item.recentTransactions.slice(0, 15);
+            item.paymentHistory = item.paymentHistory.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 
             teamTotalCompletedUnits += item.completedUnits;
             teamTotalSettledPayouts += item.totalSettledPayout;
@@ -3298,41 +3642,120 @@ const verifyBrandOrderBatch = async (req, res, next) => {
         }
 
         const { orderId } = req.params;
-        const { platformFeePerUnit, additionalFee, paidAmount, paymentNotes } = req.body || {};
+        const {
+            platformFeePerUnit,
+            additionalFeePerUnit,
+            additionalFee,
+            paidAmount,
+            paymentNotes,
+            stage,
+            verifyGroup = true,
+        } = req.body || {};
 
         const order = await Order.findById(orderId);
         if (!order) {
             return res.status(404).json({ success: false, message: "Order batch not found" });
         }
 
-        if (order.paymentBreakdown) {
-            const unitPriceNum = Number(order.price) || order.paymentBreakdown.unitPrice || 0;
-            const qtyNum = order.quantity || order.paymentBreakdown.quantity || (order.orderUnits || []).length || 1;
-            const feePerUnit =
-                platformFeePerUnit !== undefined && platformFeePerUnit !== ""
-                    ? Math.max(0, Number(platformFeePerUnit) || 0)
-                    : order.paymentBreakdown.platformFeePerUnit || 0;
-            const addFee =
-                additionalFee !== undefined && additionalFee !== ""
-                    ? Math.max(0, Number(additionalFee) || 0)
-                    : order.paymentBreakdown.additionalFee || 0;
-            const productSubtotal = Math.round(unitPriceNum * qtyNum);
-            const platformFeeTotal = Math.round(feePerUnit * qtyNum);
-            const totalPayable = productSubtotal + platformFeeTotal + addFee;
+        const applyFeeRecalculation = (targetOrder, overrides = {}) => {
+            const pb = targetOrder.paymentBreakdown || {};
+            const baseUnit =
+                targetOrder.basePrice !== undefined && targetOrder.basePrice !== null
+                    ? Number(targetOrder.basePrice)
+                    : pb.unitPrice > 0
+                    ? Number(pb.unitPrice)
+                    : Number(targetOrder.price) || 0;
+            const qtyNum = targetOrder.quantity || pb.quantity || (targetOrder.orderUnits || []).length || 1;
+            const hasAddPerUnitOverride =
+                overrides.additionalFeePerUnit !== undefined && overrides.additionalFeePerUnit !== "";
+            const hasAddOverride = overrides.additionalFee !== undefined && overrides.additionalFee !== "";
 
-            order.paymentBreakdown.platformFeePerUnit = feePerUnit;
-            order.paymentBreakdown.platformFeeTotal = platformFeeTotal;
-            order.paymentBreakdown.additionalFee = addFee;
-            order.paymentBreakdown.totalPayable = totalPayable;
-            if (paidAmount !== undefined && paidAmount !== "") {
-                order.paymentBreakdown.paidAmount = Math.max(0, Number(paidAmount) || 0);
+            const recalculated = buildPaymentBreakdown({
+                orderPlatform: targetOrder.orderPlatform,
+                unitPrice: baseUnit,
+                quantity: qtyNum,
+                platformFeePerUnit:
+                    overrides.platformFeePerUnit !== undefined && overrides.platformFeePerUnit !== ""
+                        ? overrides.platformFeePerUnit
+                        : pb.platformFeePerUnit,
+                additionalFeePerUnit: hasAddPerUnitOverride
+                    ? overrides.additionalFeePerUnit
+                    : hasAddOverride
+                    ? overrides.additionalFee
+                    : pb.additionalFeePerUnit > 0
+                    ? pb.additionalFeePerUnit
+                    : undefined,
+                additionalFee:
+                    !hasAddPerUnitOverride && !hasAddOverride ? pb.additionalFee : undefined,
+                additionalFeeIsTotal: !hasAddPerUnitOverride && !hasAddOverride && !(pb.additionalFeePerUnit > 0),
+                paidAmount:
+                    overrides.paidAmount !== undefined && overrides.paidAmount !== ""
+                        ? overrides.paidAmount
+                        : pb.paidAmount || 0,
+                paymentMode: pb.paymentMode,
+                transactionId: pb.transactionId,
+                paymentScreenshot: pb.paymentScreenshot,
+                paymentNotes:
+                    overrides.paymentNotes !== undefined ? overrides.paymentNotes : pb.paymentNotes,
+                paymentStatus: pb.paymentStatus || "pending",
+                submittedAt: pb.submittedAt,
+                combinedPaymentGroupId: pb.combinedPaymentGroupId || null,
+                combinedOrderIds: pb.combinedOrderIds || [],
+                specVerifiedBy: pb.specVerifiedBy || null,
+                specVerifiedAt: pb.specVerifiedAt || null,
+            });
+
+            targetOrder.basePrice = baseUnit;
+            targetOrder.price = String(recalculated.inclusiveUnitPrice);
+            targetOrder.paymentBreakdown = recalculated;
+        };
+
+        // Gate 1: Brand submitted new batch specs -> Anuj verifies Quantity/Price/Fees BEFORE Brand pays
+        const isSpecStage =
+            stage === "verify_specs" || order.approvalStatus === "pending_spec_verification";
+
+        if (isSpecStage) {
+            applyFeeRecalculation(order, {
+                platformFeePerUnit,
+                additionalFeePerUnit,
+                additionalFee,
+                paymentNotes,
+            });
+            order.paymentBreakdown.specVerifiedBy = req.user.id;
+            order.paymentBreakdown.specVerifiedAt = new Date();
+            order.paymentBreakdown.paymentStatus = "pending";
+            order.approvalStatus = "payment_pending";
+            order.verifiedByExecutiveId = req.user.id;
+            order.verifiedAt = new Date();
+            order.rejectionReason = null;
+            if (!order.routedToExecutiveId) {
+                order.routedToExecutiveId = req.user.id;
             }
-            if (paymentNotes !== undefined) {
-                order.paymentBreakdown.paymentNotes = String(paymentNotes).trim();
-            }
-            order.paymentBreakdown.paymentStatus = "verified";
+            await order.save();
+
+            const populatedSpec = await Order.findById(order._id)
+                .populate("brandUserId", "name brand role")
+                .populate("createdBy", "name brand")
+                .populate("routedToExecutiveId", "name teamCode")
+                .populate("verifiedByExecutiveId", "name teamCode")
+                .lean();
+
+            return res.status(200).json({
+                success: true,
+                message: "Batch quantities & fees verified! Unlocked in Brand's Payment Pending tab.",
+                order: populatedSpec,
+            });
         }
 
+        // Gate 2: Brand completed Single or Combined Payment -> Anuj confirms payment -> Unassigned
+        applyFeeRecalculation(order, {
+            platformFeePerUnit,
+            additionalFeePerUnit,
+            additionalFee,
+            paidAmount,
+            paymentNotes,
+        });
+        order.paymentBreakdown.paymentStatus = "verified";
         order.approvalStatus = "approved";
         order.verifiedByExecutiveId = req.user.id;
         order.verifiedAt = new Date();
@@ -3340,8 +3763,29 @@ const verifyBrandOrderBatch = async (req, res, next) => {
         if (!order.routedToExecutiveId) {
             order.routedToExecutiveId = req.user.id;
         }
-
         await order.save();
+
+        // If part of a "Select & Pay Together" combined group, verify all sibling batches together
+        const groupId = order.paymentBreakdown?.combinedPaymentGroupId;
+        let siblingCount = 0;
+        if (verifyGroup && groupId) {
+            const siblings = await Order.find({
+                _id: { $ne: order._id },
+                "paymentBreakdown.combinedPaymentGroupId": groupId,
+                approvalStatus: { $ne: "approved" },
+            });
+            for (const sib of siblings) {
+                applyFeeRecalculation(sib);
+                sib.paymentBreakdown.paymentStatus = "verified";
+                sib.approvalStatus = "approved";
+                sib.verifiedByExecutiveId = req.user.id;
+                sib.verifiedAt = new Date();
+                sib.rejectionReason = null;
+                if (!sib.routedToExecutiveId) sib.routedToExecutiveId = req.user.id;
+                await sib.save();
+                siblingCount++;
+            }
+        }
 
         const populated = await Order.findById(order._id)
             .populate("brandUserId", "name brand role")
@@ -3352,8 +3796,12 @@ const verifyBrandOrderBatch = async (req, res, next) => {
 
         return res.status(200).json({
             success: true,
-            message: "Brand order batch verified and approved! Units are now unlocked for Executive/Mediator allocation.",
+            message:
+                siblingCount > 0
+                    ? `Combined payment verified (${siblingCount + 1} batches)! Units are now unlocked in Unassigned.`
+                    : "Brand order batch verified and approved! Units are now unlocked in Unassigned.",
             order: populated,
+            verifiedGroupCount: siblingCount + 1,
         });
     } catch (err) {
         next(err);

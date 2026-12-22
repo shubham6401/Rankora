@@ -1,6 +1,12 @@
 const Order = require("../models/order");
 const User = require("../models/user");
-const { resolvePlatformFeePerUnit, buildPaymentBreakdown, resolveNumericSeason } = require("../utils/platformFees");
+const {
+    resolvePlatformFeePerUnit,
+    buildPaymentBreakdown,
+    isUnitReviewVerified,
+    resolveInclusiveUnitPrice,
+    resolveNumericSeason,
+} = require("../utils/platformFees");
 
 const findVerifierExecutive = async () => {
     let verifier = await User.findOne({ role: "executive", isVerifierExecutive: true }).lean();
@@ -39,6 +45,16 @@ const getBrandOrders = async (req, res, next) => {
             .lean();
 
         orders.forEach((ord) => {
+            const inclusive = resolveInclusiveUnitPrice(ord);
+            if (inclusive > 0 && ord.paymentBreakdown && (ord.paymentBreakdown.platformFeePerUnit > 0 || ord.paymentBreakdown.additionalFee > 0)) {
+                if (ord.basePrice === undefined || ord.basePrice === null) {
+                    ord.basePrice = Number(ord.paymentBreakdown.unitPrice ?? ord.price) || 0;
+                }
+                ord.paymentBreakdown.inclusiveUnitPrice = inclusive;
+                ord.price = String(inclusive);
+            } else if (ord.paymentBreakdown && (!ord.paymentBreakdown.inclusiveUnitPrice || ord.paymentBreakdown.inclusiveUnitPrice <= 0)) {
+                ord.paymentBreakdown.inclusiveUnitPrice = inclusive;
+            }
             (ord.orderUnits || []).forEach((u) => {
                 if (!u.liveReviewUrl && u.reviewerProfileUrl) {
                     u.liveReviewUrl = u.reviewerProfileUrl;
@@ -52,6 +68,12 @@ const getBrandOrders = async (req, res, next) => {
                     if (matched?.profileUrl) {
                         u.liveReviewUrl = matched.profileUrl;
                         u.reviewerProfileUrl = u.reviewerProfileUrl || matched.profileUrl;
+                    }
+                }
+                if (isUnitReviewVerified(u)) {
+                    u.reviewLived = true;
+                    if (!u.reviewStatus || u.reviewStatus === "pending") {
+                        u.reviewStatus = "active";
                     }
                 }
             });
@@ -324,11 +346,8 @@ const createBrandOrder = async (req, res, next) => {
             season,
             initialRating,
             platformFeePerUnit,
+            additionalFeePerUnit,
             additionalFee,
-            paidAmount,
-            paymentMode,
-            transactionId,
-            paymentNotes,
         } = req.body || {};
 
         if (!productName || !productLink || price === undefined || !quantity || !orderPlatform) {
@@ -381,30 +400,18 @@ const createBrandOrder = async (req, res, next) => {
             });
         }
         const finalSeason = seasonResult.value;
-        const paidAmt = paidAmount !== undefined && paidAmount !== null && paidAmount !== ""
-            ? Math.max(0, Number(paidAmount) || 0)
-            : 0;
-        const paymentScreenshot = req.file?.path || req.body?.paymentScreenshot || null;
-        const hasSubmittedPaymentNow = Boolean(
-            paymentScreenshot ||
-            (transactionId && String(transactionId).trim()) ||
-            paidAmt > 0
-        );
-
-        const initialApprovalStatus = hasSubmittedPaymentNow ? "pending_verification" : "payment_pending";
+        // Gate 1: Every new Brand batch enters Admin/Anuj Spec & Fee Verification BEFORE payment
         const paymentBreakdown = buildPaymentBreakdown({
             orderPlatform,
             unitPrice: unitPriceNum,
             quantity: qtyNum,
             platformFeePerUnit,
+            additionalFeePerUnit,
             additionalFee,
-            paidAmount: paidAmt,
-            paymentMode: paymentMode || (hasSubmittedPaymentNow ? "UPI" : "Payment Pending"),
-            transactionId,
-            paymentScreenshot,
-            paymentNotes,
-            paymentStatus: hasSubmittedPaymentNow ? "submitted" : "pending",
-            submittedAt: hasSubmittedPaymentNow ? new Date() : null,
+            paidAmount: 0,
+            paymentMode: "Awaiting Spec Verification",
+            paymentStatus: "pending",
+            submittedAt: null,
         });
 
         const orderUnits = Array.from({ length: qtyNum }, () => ({
@@ -423,13 +430,14 @@ const createBrandOrder = async (req, res, next) => {
             brand: brandDisplayName,
             productName: String(productName).trim(),
             productLink: String(productLink).trim(),
-            price: String(unitPriceNum),
+            basePrice: unitPriceNum,
+            price: String(paymentBreakdown.inclusiveUnitPrice),
             quantity: qtyNum,
             orderPlatform: String(orderPlatform).trim(),
             season: finalSeason,
             initialRating: parsedRating,
             source: "brand",
-            approvalStatus: initialApprovalStatus,
+            approvalStatus: "pending_spec_verification",
             routedToExecutiveId: verifierExec._id,
             brandCampaignStatus: "active",
             paymentBreakdown,
@@ -450,9 +458,7 @@ const createBrandOrder = async (req, res, next) => {
 
         return res.status(201).json({
             success: true,
-            message: hasSubmittedPaymentNow
-                ? `Order batch submitted and sent to ${verifierExec.name} (${verifierExec.teamCode}) for verification.`
-                : "Order batch created! Next step: complete payment in Payment Pending.",
+            message: `Order batch created and sent to ${verifierExec.name} (${verifierExec.teamCode}) for pre-payment verification.`,
             order,
         });
     } catch (err) {
@@ -484,9 +490,16 @@ const submitBrandBatchPayment = async (req, res, next) => {
                 message: "This batch is already verified & approved.",
             });
         }
+        if (order.approvalStatus === "pending_spec_verification") {
+            return res.status(400).json({
+                success: false,
+                message: "This batch is still awaiting Anuj Kashyap (Am11) / Admin spec & fee verification before payment.",
+            });
+        }
 
         const {
             platformFeePerUnit,
+            additionalFeePerUnit,
             additionalFee,
             paidAmount,
             paymentMode,
@@ -508,12 +521,31 @@ const submitBrandBatchPayment = async (req, res, next) => {
             });
         }
 
+        const baseUnitPrice =
+            order.basePrice !== undefined && order.basePrice !== null
+                ? Number(order.basePrice)
+                : order.paymentBreakdown?.unitPrice > 0
+                ? Number(order.paymentBreakdown.unitPrice)
+                : Number(order.price) || 0;
+
+        const hasAddPerUnit = additionalFeePerUnit !== undefined && additionalFeePerUnit !== "";
+        const hasAddLegacy = additionalFee !== undefined && additionalFee !== "";
         order.paymentBreakdown = buildPaymentBreakdown({
             orderPlatform: order.orderPlatform,
-            unitPrice: Number(order.price) || order.paymentBreakdown?.unitPrice || 0,
+            unitPrice: baseUnitPrice,
             quantity: order.quantity || (order.orderUnits || []).length || 1,
             platformFeePerUnit: platformFeePerUnit ?? order.paymentBreakdown?.platformFeePerUnit,
-            additionalFee: additionalFee ?? order.paymentBreakdown?.additionalFee ?? 0,
+            additionalFeePerUnit: hasAddPerUnit
+                ? additionalFeePerUnit
+                : hasAddLegacy
+                ? additionalFee
+                : order.paymentBreakdown?.additionalFeePerUnit > 0
+                ? order.paymentBreakdown.additionalFeePerUnit
+                : undefined,
+            additionalFee:
+                !hasAddPerUnit && !hasAddLegacy ? order.paymentBreakdown?.additionalFee : undefined,
+            additionalFeeIsTotal:
+                !hasAddPerUnit && !hasAddLegacy && !(order.paymentBreakdown?.additionalFeePerUnit > 0),
             paidAmount: paidAmt,
             paymentMode: paymentMode || order.paymentBreakdown?.paymentMode || "UPI",
             transactionId: transactionId !== undefined ? transactionId : order.paymentBreakdown?.transactionId,
@@ -521,17 +553,339 @@ const submitBrandBatchPayment = async (req, res, next) => {
             paymentNotes: paymentNotes !== undefined ? paymentNotes : order.paymentBreakdown?.paymentNotes,
             paymentStatus: "submitted",
             submittedAt: new Date(),
+            specVerifiedBy: order.paymentBreakdown?.specVerifiedBy || null,
+            specVerifiedAt: order.paymentBreakdown?.specVerifiedAt || null,
         });
 
+        order.basePrice = baseUnitPrice;
+        order.price = String(order.paymentBreakdown.inclusiveUnitPrice);
         order.approvalStatus = "pending_verification";
         order.rejectionReason = null;
         await order.save();
 
         return res.status(200).json({
             success: true,
-            message: "Payment submitted! Batch sent to Anuj Kashyap (Am11) for verification before transfer.",
+            message: "Payment submitted! Batch sent to Anuj Kashyap (Am11) for payment confirmation before Unassigned release.",
             order,
         });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// ==========================================
+// COMBINED PAYMENT: SELECT MULTIPLE PAYMENT-PENDING BATCHES & PAY TOGETHER -> ANUJ VERIFICATION
+// ==========================================
+const submitCombinedBrandBatchPayment = async (req, res, next) => {
+    try {
+        let rawIds = req.body?.orderIds;
+        if (typeof rawIds === "string") {
+            try {
+                rawIds = JSON.parse(rawIds);
+            } catch {
+                rawIds = rawIds.split(",").map((s) => s.trim()).filter(Boolean);
+            }
+        }
+        if (!Array.isArray(rawIds) || rawIds.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Please select at least one order batch for combined payment.",
+            });
+        }
+
+        const {
+            paidAmount,
+            paymentMode,
+            transactionId,
+            paymentNotes,
+        } = req.body || {};
+        const paymentScreenshot = req.file?.path || req.body?.paymentScreenshot || null;
+        const totalPaidInput = Number(paidAmount) || 0;
+
+        if (totalPaidInput <= 0 && !paymentScreenshot && !(transactionId && String(transactionId).trim())) {
+            return res.status(400).json({
+                success: false,
+                message: "Please enter combined paid amount, UTR/transaction ID, or upload a payment proof screenshot.",
+            });
+        }
+
+        const orders = await Order.find({ _id: { $in: rawIds } });
+        if (orders.length === 0) {
+            return res.status(404).json({ success: false, message: "No matching batches found." });
+        }
+
+        for (const ord of orders) {
+            const isOwner =
+                ord.brandUserId?.toString() === req.user.id.toString() ||
+                (req.user.brand && ord.brand === req.user.brand);
+            if (!isOwner && !req.user?.isSuperAdmin) {
+                return res.status(403).json({ success: false, message: "Access denied for one or more selected batches." });
+            }
+            if (ord.approvalStatus === "pending_spec_verification") {
+                return res.status(400).json({
+                    success: false,
+                    message: `"${ord.productName}" is still awaiting Anuj/Admin pre-payment verification.`,
+                });
+            }
+            if (ord.approvalStatus === "approved") {
+                return res.status(400).json({
+                    success: false,
+                    message: `"${ord.productName}" is already verified and approved.`,
+                });
+            }
+        }
+
+        const combinedGroupId = `CMB-${Date.now().toString(36).toUpperCase()}`;
+        const combinedOrderIds = orders.map((o) => o._id);
+        const totalPayableSum = orders.reduce((acc, o) => acc + (Number(o.paymentBreakdown?.totalPayable) || (Number(o.price || 0) * (o.quantity || 1))), 0);
+        const effectivePaidTotal = totalPaidInput > 0 ? totalPaidInput : totalPayableSum;
+
+        let remainingToAllocate = effectivePaidTotal;
+        const updatedOrders = [];
+        for (let i = 0; i < orders.length; i++) {
+            const ord = orders[i];
+            const pb = ord.paymentBreakdown || {};
+            const batchPayable = Number(pb.totalPayable) || (Number(ord.price || 0) * (ord.quantity || 1));
+            const sharePaid =
+                i === orders.length - 1
+                    ? Math.max(0, Math.round(remainingToAllocate))
+                    : totalPayableSum > 0
+                    ? Math.round((batchPayable / totalPayableSum) * effectivePaidTotal)
+                    : Math.round(effectivePaidTotal / orders.length);
+            remainingToAllocate -= sharePaid;
+
+            ord.paymentBreakdown = {
+                ...(pb || {}),
+                paidAmount: sharePaid,
+                paymentMode: paymentMode || pb.paymentMode || "UPI",
+                transactionId: transactionId !== undefined ? String(transactionId).trim() : pb.transactionId,
+                paymentScreenshot: paymentScreenshot || pb.paymentScreenshot || null,
+                paymentNotes: paymentNotes !== undefined ? String(paymentNotes).trim() : `Combined payment (${orders.length} batches)`,
+                paymentStatus: "submitted",
+                submittedAt: new Date(),
+                combinedPaymentGroupId: combinedGroupId,
+                combinedOrderIds,
+            };
+            ord.approvalStatus = "pending_verification";
+            ord.rejectionReason = null;
+            await ord.save();
+            updatedOrders.push(ord);
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: `Combined payment submitted for ${updatedOrders.length} batches (${combinedGroupId})! Sent to Anuj Kashyap (Am11) for confirmation.`,
+            combinedPaymentGroupId: combinedGroupId,
+            orders: updatedOrders,
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// ==========================================
+// UPLOAD BRAND REFERENCE PRODUCT PHOTO(S) FOR PENDING_REFUND UNITS -> DOWNLOADABLE BY MEDIATORS
+// ==========================================
+const uploadUnitReferenceImage = async (req, res, next) => {
+    try {
+        const { orderId, unitId } = req.params;
+        const { replace } = req.body || {};
+
+        const imagePaths = [];
+        if (req.file?.path) imagePaths.push(req.file.path);
+        if (Array.isArray(req.files)) {
+            req.files.forEach((f) => {
+                if (f?.path) imagePaths.push(f.path);
+            });
+        }
+        if (req.body?.imageUrl && String(req.body.imageUrl).trim()) {
+            imagePaths.push(String(req.body.imageUrl).trim());
+        }
+
+        if (imagePaths.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Please attach at least one product photo to upload.",
+            });
+        }
+
+        const order = await Order.findById(orderId);
+        if (!order) {
+            return res.status(404).json({ success: false, message: "Order not found" });
+        }
+
+        const isOwner =
+            order.brandUserId?.toString() === req.user.id.toString() ||
+            (req.user.brand && order.brand === req.user.brand);
+        if (!isOwner && !req.user?.isSuperAdmin && !["executive", "admin"].includes(req.user?.role)) {
+            return res.status(403).json({ success: false, message: "Access denied" });
+        }
+
+        const unit = order.orderUnits.id(unitId) || order.orderUnits.find((u) => u._id.toString() === unitId);
+        if (!unit) {
+            return res.status(404).json({ success: false, message: "Order unit not found" });
+        }
+
+        const existing = replace === "true" || replace === true ? [] : (unit.reviewReferenceImages || []);
+        const merged = Array.from(new Set([...existing, ...imagePaths]));
+        unit.reviewReferenceImages = merged;
+        unit.reviewReferenceImage = merged[0] || null;
+        unit.reviewReferenceImageUploadedAt = new Date();
+
+        await order.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Reference product photo uploaded! Mediator can now view and download it for Amazon review.",
+            unit,
+            order,
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+const bulkUploadUnitReferenceImages = async (req, res, next) => {
+    try {
+        let items = req.body?.items;
+        if (typeof items === "string") {
+            try {
+                items = JSON.parse(items);
+            } catch {
+                items = [];
+            }
+        }
+        if (!Array.isArray(items) || items.length === 0) {
+            return res.status(400).json({ success: false, message: "No units selected for photo upload." });
+        }
+
+        const imagePaths = [];
+        if (req.file?.path) imagePaths.push(req.file.path);
+        if (Array.isArray(req.files)) {
+            req.files.forEach((f) => {
+                if (f?.path) imagePaths.push(f.path);
+            });
+        }
+        if (imagePaths.length === 0) {
+            return res.status(400).json({ success: false, message: "Please attach at least one image file." });
+        }
+
+        const groupedByOrder = {};
+        items.forEach(({ orderId, unitId }) => {
+            if (!orderId || !unitId) return;
+            if (!groupedByOrder[orderId]) groupedByOrder[orderId] = new Set();
+            groupedByOrder[orderId].add(String(unitId));
+        });
+
+        let updatedCount = 0;
+        const now = new Date();
+        for (const [oId, uIdSet] of Object.entries(groupedByOrder)) {
+            const order = await Order.findById(oId);
+            if (!order) continue;
+            const isOwner =
+                order.brandUserId?.toString() === req.user.id.toString() ||
+                (req.user.brand && order.brand === req.user.brand);
+            if (!isOwner && !req.user?.isSuperAdmin && !["executive", "admin"].includes(req.user?.role)) continue;
+
+            let changed = false;
+            (order.orderUnits || []).forEach((u) => {
+                if (uIdSet.has(u._id.toString())) {
+                    const merged = Array.from(new Set([...(u.reviewReferenceImages || []), ...imagePaths]));
+                    u.reviewReferenceImages = merged;
+                    u.reviewReferenceImage = merged[0] || null;
+                    u.reviewReferenceImageUploadedAt = now;
+                    changed = true;
+                    updatedCount++;
+                }
+            });
+            if (changed) await order.save();
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: `Uploaded reference review photo(s) to ${updatedCount} unit(s).`,
+            updatedCount,
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+const deleteUnitReferenceImage = async (req, res, next) => {
+    try {
+        const { orderId, unitId } = req.params;
+        const { imageUrl } = req.body || {};
+
+        const order = await Order.findById(orderId);
+        if (!order) return res.status(404).json({ success: false, message: "Order not found" });
+
+        const isOwner =
+            order.brandUserId?.toString() === req.user.id.toString() ||
+            (req.user.brand && order.brand === req.user.brand);
+        if (!isOwner && !req.user?.isSuperAdmin && !["executive", "admin"].includes(req.user?.role)) {
+            return res.status(403).json({ success: false, message: "Access denied" });
+        }
+
+        const unit = order.orderUnits.id(unitId) || order.orderUnits.find((u) => u._id.toString() === unitId);
+        if (!unit) return res.status(404).json({ success: false, message: "Unit not found" });
+
+        if (imageUrl) {
+            unit.reviewReferenceImages = (unit.reviewReferenceImages || []).filter((img) => img !== imageUrl);
+            unit.reviewReferenceImage = unit.reviewReferenceImages[0] || null;
+        } else {
+            unit.reviewReferenceImages = [];
+            unit.reviewReferenceImage = null;
+            unit.reviewReferenceImageUploadedAt = null;
+        }
+
+        await order.save();
+        return res.status(200).json({ success: true, message: "Reference photo removed", unit, order });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// ==========================================
+// BRAND PAYMENT HISTORY
+// ==========================================
+const getBrandPaymentHistory = async (req, res, next) => {
+    try {
+        const brandUserId = req.user.id;
+        const brandName = req.user.brand;
+
+        const orders = await Order.find({
+            source: "brand",
+            $or: [{ brandUserId }, ...(brandName ? [{ brand: brandName }] : [])],
+        })
+            .select("productName orderPlatform quantity basePrice price paymentBreakdown approvalStatus createdAt")
+            .sort({ "paymentBreakdown.submittedAt": -1, createdAt: -1 })
+            .lean();
+
+        const history = orders
+            .filter((o) => {
+                const pb = o.paymentBreakdown || {};
+                return pb.submittedAt || pb.paidAmount > 0 || pb.paymentScreenshot || pb.transactionId;
+            })
+            .map((o) => {
+                const pb = o.paymentBreakdown || {};
+                return {
+                    id: o._id.toString(),
+                    type: pb.combinedPaymentGroupId ? "brand_combined_payment" : "brand_batch_payment",
+                    direction: "brand_out",
+                    label: `${o.productName} (${o.quantity} units)`,
+                    amount: Number(pb.paidAmount || pb.totalPayable || 0),
+                    totalPayable: Number(pb.totalPayable || 0),
+                    status: pb.paymentStatus || (o.approvalStatus === "approved" ? "verified" : "submitted"),
+                    approvalStatus: o.approvalStatus,
+                    date: pb.submittedAt || o.createdAt,
+                    note: [pb.paymentMode, pb.transactionId ? `UTR: ${pb.transactionId}` : "", pb.paymentNotes].filter(Boolean).join(" • "),
+                    screenshot: pb.paymentScreenshot || null,
+                    combinedPaymentGroupId: pb.combinedPaymentGroupId || null,
+                    counterparty: "Rankora Operations / Anuj Kashyap",
+                };
+            });
+
+        return res.status(200).json({ success: true, history });
     } catch (err) {
         next(err);
     }
@@ -564,6 +918,7 @@ const resubmitBrandOrder = async (req, res, next) => {
             season,
             initialRating,
             platformFeePerUnit,
+            additionalFeePerUnit,
             additionalFee,
             paidAmount,
             paymentMode,
@@ -576,9 +931,9 @@ const resubmitBrandOrder = async (req, res, next) => {
         if (orderPlatform) order.orderPlatform = String(orderPlatform).trim();
 
         const qtyNum = quantity !== undefined ? Number(quantity) : order.quantity;
-        const unitPriceNum = price !== undefined ? Number(price) : Number(order.price);
+        const unitPriceNum = price !== undefined ? Number(price) : (order.basePrice ?? order.paymentBreakdown?.unitPrice ?? Number(order.price));
         if (!isNaN(unitPriceNum) && unitPriceNum >= 0) {
-            order.price = String(unitPriceNum);
+            order.basePrice = unitPriceNum;
         }
 
         const seasonResult = resolveNumericSeason(season, { defaultVal: order.season || "1", required: false });
@@ -613,35 +968,38 @@ const resubmitBrandOrder = async (req, res, next) => {
             });
         }
 
-        const feePerUnit = resolvePlatformFeePerUnit(
-            order.orderPlatform,
-            platformFeePerUnit ?? order.paymentBreakdown?.platformFeePerUnit
-        );
-        const addFee = additionalFee !== undefined ? Math.max(0, Number(additionalFee) || 0) : (order.paymentBreakdown?.additionalFee || 0);
-        const finalPrice = Number(order.price) || 0;
+        const finalPrice = !isNaN(unitPriceNum) && unitPriceNum >= 0 ? unitPriceNum : (order.basePrice ?? 0);
         const finalQty = order.quantity || 1;
-        const productSubtotal = Math.round(finalPrice * finalQty);
-        const platformFeeTotal = Math.round(feePerUnit * finalQty);
-        const totalPayable = productSubtotal + platformFeeTotal + addFee;
-
-        order.paymentBreakdown = {
-            ...(order.paymentBreakdown || {}),
+        const hasAddPerUnit = additionalFeePerUnit !== undefined && additionalFeePerUnit !== "";
+        const hasAddLegacy = additionalFee !== undefined && additionalFee !== "";
+        order.paymentBreakdown = buildPaymentBreakdown({
+            orderPlatform: order.orderPlatform,
             unitPrice: finalPrice,
             quantity: finalQty,
-            productSubtotal,
-            platformFeePerUnit: feePerUnit,
-            platformFeeTotal,
-            additionalFee: addFee,
-            totalPayable,
+            platformFeePerUnit: platformFeePerUnit ?? order.paymentBreakdown?.platformFeePerUnit,
+            additionalFeePerUnit: hasAddPerUnit
+                ? additionalFeePerUnit
+                : hasAddLegacy
+                ? additionalFee
+                : order.paymentBreakdown?.additionalFeePerUnit > 0
+                ? order.paymentBreakdown.additionalFeePerUnit
+                : undefined,
+            additionalFee:
+                !hasAddPerUnit && !hasAddLegacy ? order.paymentBreakdown?.additionalFee : undefined,
+            additionalFeeIsTotal:
+                !hasAddPerUnit && !hasAddLegacy && !(order.paymentBreakdown?.additionalFeePerUnit > 0),
             paidAmount: paidAmount !== undefined ? Math.max(0, Number(paidAmount) || 0) : (order.paymentBreakdown?.paidAmount || 0),
-            paymentMode: paymentMode ? String(paymentMode).trim() : (order.paymentBreakdown?.paymentMode || "Pay Later"),
+            paymentMode: paymentMode ? String(paymentMode).trim() : (order.paymentBreakdown?.paymentMode || "Awaiting Spec Verification"),
             transactionId: transactionId !== undefined ? String(transactionId).trim() : order.paymentBreakdown?.transactionId,
             paymentScreenshot: req.file?.path || req.body?.paymentScreenshot || order.paymentBreakdown?.paymentScreenshot || null,
             paymentNotes: paymentNotes !== undefined ? String(paymentNotes).trim() : order.paymentBreakdown?.paymentNotes,
-            submittedAt: new Date(),
-        };
+            paymentStatus: "pending",
+            submittedAt: order.paymentBreakdown?.submittedAt || null,
+        });
 
-        order.approvalStatus = "pending_verification";
+        order.basePrice = finalPrice;
+        order.price = String(order.paymentBreakdown.inclusiveUnitPrice);
+        order.approvalStatus = "pending_spec_verification";
         order.rejectionReason = null;
         await order.save();
 
@@ -699,6 +1057,11 @@ module.exports = {
     getBrandOrders,
     createBrandOrder,
     submitBrandBatchPayment,
+    submitCombinedBrandBatchPayment,
+    uploadUnitReferenceImage,
+    bulkUploadUnitReferenceImages,
+    deleteUnitReferenceImage,
+    getBrandPaymentHistory,
     resubmitBrandOrder,
     toggleBrandCampaignStatus,
     updateUnitType,

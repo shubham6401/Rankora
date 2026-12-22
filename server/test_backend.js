@@ -1088,37 +1088,34 @@ async function runTests() {
                 orderPlatform: "Amazon",
                 quantity: 5,
                 price: 500,
+                additionalFeePerUnit: 20,
                 initialRating: 2.3,
                 season: 3,
             },
         });
         assert(createAmazonBatch.status === 201, "Brand batch submission returns 201");
         const batchOrder = createAmazonBatch.data.order;
-        assert(batchOrder.approvalStatus === "payment_pending", "New brand batch enters payment_pending stage");
-        assert(batchOrder.paymentBreakdown?.paymentStatus === "pending", "Payment status starts as pending");
+        assert(batchOrder.approvalStatus === "pending_spec_verification", "New brand batch enters pending_spec_verification BEFORE payment");
         assert(batchOrder.routedToExecutiveId?.toString() === anujDoc._id.toString(), "Brand batch routed to Anuj Kashyap");
         assert(batchOrder.initialRating === 2.3, "Initial rating saved as 2.3");
         assert(batchOrder.season === "3", "Numeric season saved on order");
         assert(batchOrder.orderUnits.every((u) => u.season === "3"), "Numeric season propagated to every orderUnit");
         assert(batchOrder.paymentBreakdown?.platformFeePerUnit === 30, "Amazon default platformFeePerUnit = 30");
-        assert(batchOrder.paymentBreakdown?.totalPayable === 2650, "Grand total payable = 5*500 + 5*30 = 2650");
+        assert(batchOrder.paymentBreakdown?.additionalFeePerUnit === 20, "Additional fee per unit saved as 20");
+        assert(batchOrder.paymentBreakdown?.additionalFee === 100, "Additional fee total = 5 * 20 = 100");
+        assert(batchOrder.paymentBreakdown?.inclusiveUnitPrice === 550, "Inclusive unit price = 500 + 30 + 20 = 550");
+        assert(Number(batchOrder.price) === 550, "Displayed order.price equals inclusive unit price (550)");
+        assert(batchOrder.paymentBreakdown?.totalPayable === 2750, "Grand total payable = 5 * 550 = 2750");
 
-        // Step 2: Brand pays for payment_pending batch -> moves to pending_verification
-        const submitPayRes = await request(`/brand/order/${batchOrder._id}/submit-payment`, {
+        // Brand cannot pay BEFORE Anuj verifies specs
+        const earlyPayBlocked = await request(`/brand/order/${batchOrder._id}/submit-payment`, {
             method: "POST",
             headers: brandHeaders2,
-            body: {
-                paidAmount: 2650,
-                paymentMode: "UPI",
-                transactionId: "UTR123456",
-                paymentNotes: "Paid full batch + Amazon fees",
-            },
+            body: { paidAmount: 2750, transactionId: "EARLY123" },
         });
-        assert(submitPayRes.status === 200, "Brand payment submission returns 200");
-        assert(submitPayRes.data.order.approvalStatus === "pending_verification", "Batch moves from payment_pending to pending_verification");
-        assert(submitPayRes.data.order.paymentBreakdown?.paymentStatus === "submitted", "Payment status updated to submitted");
+        assert(earlyPayBlocked.status === 400, "Payment blocked until Anuj verifies specs/fees first (400)");
 
-        // Brand submits Flipkart batch (2 units) -> default platformFeePerUnit = 25
+        // Brand submits second Flipkart batch (2 units) -> also starts at pending_spec_verification
         const createFlipkartBatch = await request("/brand/orders", {
             method: "POST",
             headers: brandHeaders2,
@@ -1128,11 +1125,14 @@ async function runTests() {
                 orderPlatform: "Flipkart",
                 quantity: 2,
                 price: 400,
+                additionalFeePerUnit: 10,
                 season: 2,
             },
         });
         assert(createFlipkartBatch.status === 201, "Flipkart batch created");
-        assert(createFlipkartBatch.data.order.paymentBreakdown?.platformFeePerUnit === 25, "Flipkart default platformFeePerUnit = 25");
+        const fkOrder = createFlipkartBatch.data.order;
+        assert(fkOrder.paymentBreakdown?.platformFeePerUnit === 25, "Flipkart default platformFeePerUnit = 25");
+        assert(fkOrder.paymentBreakdown?.inclusiveUnitPrice === 435, "Flipkart inclusive unit price = 400 + 25 + 10 = 435");
 
         // Non-verifier executive CANNOT see unapproved brand batch in approvals or unassigned queue
         const peerApprovalDenied = await request("/executive/brand-approvals", {
@@ -1158,7 +1158,7 @@ async function runTests() {
         });
         assert(assignUnapproved.status === 400, "Cannot assign unapproved brand batch (400)");
 
-        // Anuj sees batch in Brand Approvals & verifies/approves it
+        // Gate 1: Anuj sees both batches in Brand Approvals & verifies specs BEFORE Brand pays -> unlocks payment_pending
         const anujApprovals = await request("/executive/brand-approvals", {
             method: "GET",
             headers: anujHeaders,
@@ -1169,13 +1169,93 @@ async function runTests() {
             "Pending brand batch visible in Anuj approval queue"
         );
 
+        const verifySpecsAmz = await request(`/executive/brand-approvals/${batchOrder._id}/verify`, {
+            method: "POST",
+            headers: anujHeaders,
+            body: { stage: "verify_specs" },
+        });
+        assert(verifySpecsAmz.status === 200, "Gate 1: Anuj verifies Amazon batch specs (200)");
+        assert(verifySpecsAmz.data.order.approvalStatus === "payment_pending", "Amazon batch unlocked to payment_pending");
+
+        const verifySpecsFk = await request(`/executive/brand-approvals/${fkOrder._id}/verify`, {
+            method: "POST",
+            headers: anujHeaders,
+            body: { stage: "verify_specs" },
+        });
+        assert(verifySpecsFk.status === 200, "Gate 1: Anuj verifies Flipkart batch specs (200)");
+        assert(verifySpecsFk.data.order.approvalStatus === "payment_pending", "Flipkart batch unlocked to payment_pending");
+
+        // Brand uses "Select & Pay Together" for BOTH payment_pending batches (2750 + 870 = 3620)
+        const combinedPayRes = await request("/brand/orders/combined-payment", {
+            method: "POST",
+            headers: brandHeaders2,
+            body: {
+                orderIds: [batchOrder._id, fkOrder._id],
+                paidAmount: 3620,
+                paymentMode: "UPI",
+                transactionId: "CMB_UTR_9988",
+                paymentNotes: "Combined multi-batch settlement",
+            },
+        });
+        assert(combinedPayRes.status === 200, "Combined Select & Pay Together returns 200");
+        assert(Boolean(combinedPayRes.data.combinedPaymentGroupId), "Combined group ID assigned");
+        assert(
+            combinedPayRes.data.orders.every((o) => o.approvalStatus === "pending_verification"),
+            "Both combined batches moved together to pending_verification"
+        );
+
+        // Brand Payment History endpoint returns combined batch payment entries
+        const brandPayHistRes = await request("/brand/payment-history", {
+            method: "GET",
+            headers: brandHeaders2,
+        });
+        assert(brandPayHistRes.status === 200 && (brandPayHistRes.data.history || []).length >= 2, "Brand Payment History logs combined transactions");
+
+        // Gate 2: Anuj confirms combined payment on one batch -> automatically verifies sibling batch too & releases to Unassigned
         const verifyBatchRes = await request(`/executive/brand-approvals/${batchOrder._id}/verify`, {
             method: "POST",
             headers: anujHeaders,
-            body: {},
+            body: { stage: "verify_payment", verifyGroup: true },
         });
-        assert(verifyBatchRes.status === 200, "Anuj verifies brand batch (200)");
-        assert(verifyBatchRes.data.order.approvalStatus === "approved", "Batch marked approved");
+        assert(verifyBatchRes.status === 200, "Gate 2: Anuj confirms combined payment (200)");
+        assert(verifyBatchRes.data.order.approvalStatus === "approved", "Primary batch marked approved / unassigned");
+        assert(verifyBatchRes.data.verifiedGroupCount === 2, `Combined group confirmed both sibling batches (got ${verifyBatchRes.data.verifiedGroupCount})`);
+
+        // Test Brand Reference Photo Upload on pending_refund unit & Mediator Order Tracker Cashflow
+        const firstUnitId = verifyBatchRes.data.order.orderUnits[0]._id;
+        await Order.updateOne(
+            { _id: batchOrder._id, "orderUnits._id": firstUnitId },
+            { $set: { "orderUnits.$.status": "pending_refund", "orderUnits.$.mediatorId": mediatorUserId, "orderUnits.$.orderId": "TEST-REF-PHOTO-1" } }
+        );
+        const refImgRes = await request(`/brand/order/${batchOrder._id}/unit/${firstUnitId}/reference-image`, {
+            method: "POST",
+            headers: brandHeaders2,
+            body: { imageUrl: "https://res.cloudinary.com/demo/image/upload/sample.jpg" },
+        });
+        assert(refImgRes.status === 200, "Brand uploads review reference photo for pending_refund unit (200)");
+
+        const medRefundList = await request("/mediator/orders/refund_pending", {
+            method: "GET",
+            headers: medHeaders,
+        });
+        const foundPendingOrd = (medRefundList.data.orders || []).find((o) => o._id === batchOrder._id);
+        assert(
+            foundPendingOrd?.orderUnits?.some((u) => u.reviewReferenceImage === "https://res.cloudinary.com/demo/image/upload/sample.jpg"),
+            "Mediator receives brand-uploaded review reference photo on pending_refund order"
+        );
+
+        // Reset test unit status back to unassigned before Peer Transfer checks below
+        await Order.updateOne(
+            { _id: batchOrder._id, "orderUnits._id": firstUnitId },
+            { $set: { "orderUnits.$.status": "unassigned", "orderUnits.$.mediatorId": null, "orderUnits.$.orderId": null } }
+        );
+
+        // Verify Analytics & Mediator Order Tracker return new financial fields cleanly
+        const analyticsCheck = await request("/executive/analytics", { method: "GET", headers: anujHeaders });
+        assert(analyticsCheck.status === 200 && analyticsCheck.data.totals?.grandTotalPaidToMediators !== undefined, "Executive Master Analytics exposes Paid to Mediator / Paid for Product / Refund totals");
+
+        const trackerCheck = await request("/mediator/tracker", { method: "GET", headers: medHeaders });
+        assert(trackerCheck.status === 200 && trackerCheck.data.summary?.leftAmount !== undefined && Array.isArray(trackerCheck.data.paymentHistory), "Mediator Order Tracker exposes Paid/Used/Left cashflow & paymentHistory");
 
         // Anuj transfers ONLY 2 units out of 5 to John Executive (execUserId)
         const transferToPeer = await request("/executive/order/transfer-to-executive", {

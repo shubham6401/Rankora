@@ -1,21 +1,50 @@
 import { useState, useEffect } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import Logout from "../Logout";
+import {
+    DashboardIcon,
+    AnalyticsIcon,
+    ShieldCheckIcon,
+    BuildingIcon,
+    MapPinIcon,
+    PackageIcon,
+    CreditCardIcon,
+    SendIcon,
+    RefreshIcon,
+    SearchIcon,
+    StarIcon,
+    CheckCircleIcon,
+    WalletIcon,
+    ScaleIcon,
+    PlusIcon,
+    UsersIcon,
+    UserPlusIcon,
+    TagIcon,
+    TargetIcon,
+    ClockIcon,
+    LayersIcon,
+    ReceiptIcon,
+    XIcon,
+    AvatarInitial,
+} from "../common/Icons";
 import "../../styles/appLayout.css";
 
 export default function AppLayout({ children }) {
     const location = useLocation();
     const navigate = useNavigate();
 
-    // Auto-close sidebar by default to provide full-width dashboard workspace
-    const [sidebarOpen, setSidebarOpen] = useState(false);
+    // Desktop open rail (>= 1024px) for authentic workspace structure; mobile drawer closed by default
+    const [sidebarOpen, setSidebarOpen] = useState(() =>
+        typeof window !== "undefined" ? window.innerWidth >= 1024 : true
+    );
 
-    // Auto-close sidebar whenever route or page changes
+    // Auto-close mobile drawer on route change; keep persistent desktop rail stable
     useEffect(() => {
-        setSidebarOpen(false);
+        if (typeof window !== "undefined" && window.innerWidth < 1024) {
+            setSidebarOpen(false);
+        }
     }, [location.pathname]);
 
-    // Track super admin backup session (strictly active when Super Admin impersonates an executive or mediator)
     const [adminBackup, setAdminBackup] = useState(() => {
         try {
             const raw = localStorage.getItem("adminBackupSession");
@@ -26,8 +55,8 @@ export default function AppLayout({ children }) {
                 parsed.token &&
                 parsed.user &&
                 (parsed.user.isSuperAdmin === true ||
-                 parsed.user.username === "AdminShubhamsecreate" ||
-                 parsed.user.name === "AdminShubhamsecreate")
+                    parsed.user.username === "AdminShubhamsecreate" ||
+                    parsed.user.name === "AdminShubhamsecreate")
             ) {
                 return parsed;
             }
@@ -52,8 +81,8 @@ export default function AppLayout({ children }) {
                 parsed.token &&
                 parsed.user &&
                 (parsed.user.isSuperAdmin === true ||
-                 parsed.user.username === "AdminShubhamsecreate" ||
-                 parsed.user.name === "AdminShubhamsecreate")
+                    parsed.user.username === "AdminShubhamsecreate" ||
+                    parsed.user.name === "AdminShubhamsecreate")
             ) {
                 setAdminBackup(parsed);
             } else {
@@ -97,7 +126,9 @@ export default function AppLayout({ children }) {
     const isMediator = !isAdmin && !isExecutive && !isBrand;
 
     const userRoleDisplay = isAdmin
-        ? (user.isSuperAdmin ? "Super Admin" : "Admin")
+        ? user.isSuperAdmin
+            ? "Super Admin"
+            : "Admin"
         : isExecutive
         ? "Executive"
         : isBrand
@@ -112,117 +143,113 @@ export default function AppLayout({ children }) {
         ? "brand"
         : "mediator";
 
+    const isVerifierExec = Boolean(
+        user?.isVerifierExecutive ||
+            user?.teamCode === "Am11" ||
+            /^Anuj Kashyap$/i.test(user?.name || "")
+    );
+
     const adminNavSections = [
         {
             title: "Control Console",
-            items: [
-                { title: "Admin Dashboard", path: "/admin/dashboard", icon: "🛡️" },
-            ],
+            items: [{ title: "Admin Dashboard", path: "/admin/dashboard", Icon: ShieldCheckIcon }],
         },
         {
-            title: "Operations Oversight",
+            title: "Operations",
             items: [
-                { title: "Brands Overview", path: "/executive-brands", icon: "🏢" },
-                { title: "Master Analytics", path: "/executive-analytics", icon: "📈" },
+                { title: "Brands Overview", path: "/executive-brands", Icon: BuildingIcon },
+                { title: "Master Analytics", path: "/executive-analytics", Icon: AnalyticsIcon },
             ],
         },
     ];
 
-    const isVerifierExec = Boolean(
-        user?.isVerifierExecutive ||
-        user?.teamCode === "Am11" ||
-        /^Anuj Kashyap$/i.test(user?.name || "")
-    );
-
     const executiveNavSections = [
         {
-            title: "Main",
+            title: "Overview",
             items: [
-                { title: "Dashboard", path: "/dashboard-executive", icon: "📊" },
+                { title: "Dashboard", path: "/dashboard-executive", Icon: DashboardIcon },
                 ...(isVerifierExec
-                    ? [{ title: "Brand Approvals", path: "/executive-brand-approvals", icon: "🛡️" }]
+                    ? [{ title: "Brand Approvals", path: "/executive-brand-approvals", Icon: ShieldCheckIcon }]
                     : []),
-                { title: "Brands Overview", path: "/executive-brands", icon: "🏢" },
-                { title: "Master Analytics", path: "/executive-analytics", icon: "📈" },
-                { title: "Address Book", path: "/executive-addresses", icon: "📍" },
+                { title: "Brands Overview", path: "/executive-brands", Icon: BuildingIcon },
+                { title: "Master Analytics", path: "/executive-analytics", Icon: AnalyticsIcon },
+                { title: "Address Book", path: "/executive-addresses", Icon: MapPinIcon },
             ],
         },
         {
-            title: "Order Pipeline",
+            title: "Fulfillment Pipeline",
             items: [
-                { title: "Unassigned", path: "/executive-pending-order", icon: "📦" },
-                { title: "Advance Payment", path: "/executive-pending-payment", icon: "💳" },
-                { title: "Assigned", path: "/executive-assigned-order", icon: "📤" },
-                { title: "In Progress", path: "/executive-in_progress-order", icon: "🚀" },
-                { title: "Pending Refund", path: "/executive-pending_refund-order", icon: "🔄" },
-                { title: "Verify Deliveries", path: "/executive-verify-orders", icon: "🔍" },
-                { title: "Verify Reviews", path: "/executive-verify-reviews", icon: "⭐" },
-                { title: "Completed", path: "/executive-completed-order", icon: "✅" },
-                { title: "Settled Orders", path: "/executive-settled-orders", icon: "💰" },
+                { title: "Unassigned", path: "/executive-pending-order", Icon: PackageIcon },
+                { title: "Advance Payment", path: "/executive-pending-payment", Icon: CreditCardIcon },
+                { title: "Assigned", path: "/executive-assigned-order", Icon: SendIcon },
+                { title: "In Progress", path: "/executive-in_progress-order", Icon: ClockIcon },
+                { title: "Pending Refund", path: "/executive-pending_refund-order", Icon: RefreshIcon },
+                { title: "Verify Deliveries", path: "/executive-verify-orders", Icon: SearchIcon },
+                { title: "Verify Reviews", path: "/executive-verify-reviews", Icon: StarIcon },
+                { title: "Completed", path: "/executive-completed-order", Icon: CheckCircleIcon },
+                { title: "Settled Orders", path: "/executive-settled-orders", Icon: ReceiptIcon },
             ],
         },
         {
             title: "Finance",
             items: [
-                { title: "Verify Refunds", path: "/executive-mediator-sent-payment", icon: "📥" },
-                { title: "Balance Settlement", path: "/executive-balance", icon: "⚖️" },
-                { title: "Mediator Earnings", path: "/executive-mediator-earnings", icon: "📊" },
+                { title: "Verify Refunds", path: "/executive-mediator-sent-payment", Icon: RefreshIcon },
+                { title: "Balance Settlement", path: "/executive-balance", Icon: ScaleIcon },
+                { title: "Mediator Earnings", path: "/executive-mediator-earnings", Icon: WalletIcon },
             ],
         },
         {
-            title: "Team",
+            title: "Team & Setup",
             items: [
-                { title: "New Order", path: "/executive-add-order", icon: "➕" },
-                { title: "Mediators", path: "/executive-mediators", icon: "👥" },
-                { title: "Add Mediator", path: "/signup-mediator", icon: "👤" },
-                { title: "Add Brand", path: "/signup-brand", icon: "🏷️" },
+                { title: "New Order", path: "/executive-add-order", Icon: PlusIcon },
+                { title: "Mediators", path: "/executive-mediators", Icon: UsersIcon },
+                { title: "Add Mediator", path: "/signup-mediator", Icon: UserPlusIcon },
+                { title: "Add Brand", path: "/signup-brand", Icon: TagIcon },
             ],
         },
     ];
 
     const mediatorNavSections = [
         {
-            title: "Command Center",
+            title: "Workspace",
             items: [
-                { title: "Order Tracker", path: "/mediator-tracker", icon: "🎯" },
-                { title: "Buyer Platform IDs", path: "/mediator-ids", icon: "💳" },
+                { title: "Order Tracker", path: "/mediator-tracker", Icon: TargetIcon },
+                { title: "Buyer Platform IDs", path: "/mediator-ids", Icon: CreditCardIcon },
             ],
         },
         {
-            title: "Campaign Operations",
+            title: "Pipeline",
             items: [
-                { title: "New Offers", path: "/mediator-neworders", icon: "📥" },
-                { title: "In Progress", path: "/mediator-pending-orders", icon: "🚀" },
-                { title: "Pending Refund", path: "/mediator-refund_pending-orders", icon: "🔄" },
-                { title: "Pending Verification", path: "/mediator-pending-verification", icon: "⏳" },
-                { title: "Completed", path: "/mediator-completed-orders", icon: "✅" },
-                { title: "Settled Orders", path: "/mediator-settled-orders", icon: "💰" },
+                { title: "New Offers", path: "/mediator-neworders", Icon: PackageIcon },
+                { title: "In Progress", path: "/mediator-pending-orders", Icon: ClockIcon },
+                { title: "Pending Refund", path: "/mediator-refund_pending-orders", Icon: RefreshIcon },
+                { title: "Verification", path: "/mediator-pending-verification", Icon: ShieldCheckIcon },
+                { title: "Completed", path: "/mediator-completed-orders", Icon: CheckCircleIcon },
+                { title: "Settled Orders", path: "/mediator-settled-orders", Icon: ReceiptIcon },
             ],
         },
         {
             title: "Finance & Returns",
             items: [
-                { title: "Return Refunds", path: "/mediator-pending-payment", icon: "💳" },
-                { title: "Balance Overview", path: "/mediator-balance", icon: "⚖️" },
-                { title: "Earnings", path: "/mediator-earnings", icon: "💰" },
+                { title: "Return Refunds", path: "/mediator-pending-payment", Icon: RefreshIcon },
+                { title: "Balance Settlement", path: "/mediator-balance", Icon: ScaleIcon },
+                { title: "Earnings", path: "/mediator-earnings", Icon: WalletIcon },
             ],
         },
     ];
 
     const brandNavSections = [
         {
-            title: "Brand Overview",
-            items: [
-                { title: "Master Orders", path: "/brand-dashboard", icon: "🏢" },
-            ],
+            title: "Workspace",
+            items: [{ title: "Master Orders", path: "/brand-dashboard", Icon: LayersIcon }],
         },
         {
-            title: "Order Batch Pipeline",
+            title: "Batch Operations",
             items: [
-                { title: "Add New Order Batch", path: "/brand-add-order", icon: "➕" },
-                { title: "Payment Pending", path: "/brand-payment-pending", icon: "💳" },
-                { title: "Anuj Verification", path: "/brand-verification", icon: "🛡️" },
-                { title: "All Order Batches", path: "/brand-batches", icon: "🗂️" },
+                { title: "New Order Batch", path: "/brand-add-order", Icon: PlusIcon },
+                { title: "Payment Pending", path: "/brand-payment-pending", Icon: CreditCardIcon },
+                { title: "Verification Queue", path: "/brand-verification", Icon: ShieldCheckIcon },
+                { title: "All Batches", path: "/brand-batches", Icon: ReceiptIcon },
             ],
         },
     ];
@@ -241,16 +268,13 @@ export default function AppLayout({ children }) {
                 if (item.path === path) return item.title;
             }
         }
-        return "Dashboard";
+        return "Overview";
     };
 
     const currentBreadcrumb = findBreadcrumb(location.pathname);
 
-    const initial = (user.name || user.brand || (isAdmin ? "Admin" : "U")).charAt(0).toUpperCase();
-
     return (
-        <div className="app-shell" style={{ paddingTop: adminBackup ? "46px" : "0" }}>
-            {/* TOP HEADING: SUPER ADMIN OVERRIDE MODE (STRICTLY DISPLAYED ONLY FOR SUPER ADMIN IMPERSONATION) */}
+        <div className="app-shell" style={{ paddingTop: adminBackup ? "40px" : "0" }}>
             {adminBackup && (
                 <header
                     id="super-admin-return-header"
@@ -259,47 +283,38 @@ export default function AppLayout({ children }) {
                         top: 0,
                         left: 0,
                         right: 0,
-                        height: "46px",
+                        height: "40px",
                         zIndex: 99999,
-                        background: "linear-gradient(90deg, #3b0764 0%, #581c87 40%, #7e22ce 100%)",
+                        background: "#1e1b4b",
+                        borderBottom: "1px solid rgba(255,255,255,0.12)",
                         color: "#ffffff",
                         padding: "0 20px",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "space-between",
-                        boxShadow: "0 4px 16px rgba(0, 0, 0, 0.4)",
-                        boxSizing: "border-box"
+                        boxSizing: "border-box",
                     }}
                 >
                     <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                        <span style={{ fontSize: "18px" }}>👑</span>
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                            <span style={{
-                                fontSize: "12.5px",
-                                fontWeight: "800",
-                                color: "#f5d0fe",
-                                letterSpacing: "0.4px",
-                            }}>
-                                SUPER ADMIN OVERRIDE MODE:
-                            </span>
-                            <span style={{
-                                fontSize: "12.5px",
-                                fontWeight: "700",
-                                color: "#ffffff",
-                            }}>
-                                Logged in as {user.name || "User"} ({userRoleDisplay})
-                            </span>
-                        </div>
-                        <span style={{
-                            fontSize: "11px",
-                            background: "rgba(255, 255, 255, 0.18)",
-                            border: "1px solid rgba(255, 255, 255, 0.3)",
-                            padding: "2px 8px",
-                            borderRadius: "10px",
-                            color: "#ffffff",
-                            fontWeight: "700",
-                        }}>
-                            ⚡ Full Field &amp; Proof Editing Active
+                        <ShieldCheckIcon size={15} style={{ color: "#c4b5fd" }} />
+                        <span style={{ fontSize: "12px", fontWeight: 700, color: "#e0e7ff", letterSpacing: "0.02em" }}>
+                            SUPER ADMIN OVERRIDE
+                        </span>
+                        <span style={{ fontSize: "12px", color: "#c7d2fe" }}>
+                            Acting as <b style={{ color: "#fff" }}>{user.name || user.brand || "User"}</b> ({userRoleDisplay})
+                        </span>
+                        <span
+                            style={{
+                                fontSize: "10.5px",
+                                background: "rgba(255, 255, 255, 0.1)",
+                                border: "1px solid rgba(255, 255, 255, 0.18)",
+                                padding: "2px 8px",
+                                borderRadius: "999px",
+                                color: "#e0e7ff",
+                                fontWeight: 600,
+                            }}
+                        >
+                            Full Field Access
                         </span>
                     </div>
 
@@ -309,39 +324,47 @@ export default function AppLayout({ children }) {
                         onClick={handleReturnToSuperAdmin}
                         style={{
                             background: "#ffffff",
-                            color: "#581c87",
+                            color: "#1e1b4b",
                             border: "none",
                             borderRadius: "6px",
-                            padding: "6px 16px",
-                            fontWeight: "800",
-                            fontSize: "12.5px",
+                            padding: "4px 12px",
+                            fontWeight: 700,
+                            fontSize: "12px",
                             cursor: "pointer",
-                            boxShadow: "0 2px 6px rgba(0,0,0,0.25)",
                             display: "inline-flex",
                             alignItems: "center",
-                            gap: "6px",
+                            gap: "5px",
                             whiteSpace: "nowrap",
-                            transition: "all 0.15s ease"
                         }}
                     >
-                        <span>↩</span>
-                        <span>Exit to Super Admin Console</span>
+                        <span>Exit to Admin Console</span>
                     </button>
                 </header>
             )}
 
             {sidebarOpen && (
-                <div
-                    className="sidebar-overlay"
-                    onClick={() => setSidebarOpen(false)}
-                />
+                <div className="sidebar-overlay" onClick={() => setSidebarOpen(false)} />
             )}
 
-            {/* SIDEBAR */}
-            <aside className={`app-sidebar ${sidebarOpen ? "open" : "collapsed"}`} style={{ top: adminBackup ? "44px" : "0", height: adminBackup ? "calc(100vh - 44px)" : "100vh" }}>
+            {/* SIDEBAR RAIL */}
+            <aside
+                className={`app-sidebar ${sidebarOpen ? "open" : "collapsed"}`}
+                style={{
+                    top: adminBackup ? "40px" : "0",
+                    height: adminBackup ? "calc(100vh - 40px)" : "100vh",
+                }}
+            >
                 <div className="app-sidebar-header">
                     <Link
-                        to={isAdmin ? "/admin/dashboard" : isExecutive ? "/dashboard-executive" : isBrand ? "/dashboard-brand" : "/panel-mediator"}
+                        to={
+                            isAdmin
+                                ? "/admin/dashboard"
+                                : isExecutive
+                                ? "/dashboard-executive"
+                                : isBrand
+                                ? "/dashboard-brand"
+                                : "/panel-mediator"
+                        }
                         className="app-brand"
                     >
                         <div className="app-brand-icon">R</div>
@@ -351,15 +374,16 @@ export default function AppLayout({ children }) {
                         type="button"
                         className="sidebar-close-btn"
                         onClick={() => setSidebarOpen(false)}
-                        title="Close Sidebar"
-                        aria-label="Close Sidebar"
+                        title="Collapse Sidebar"
+                        aria-label="Collapse Sidebar"
                     >
-                        ✕
+                        <XIcon size={14} />
                     </button>
                 </div>
 
                 <div className={`app-sidebar-role-badge ${roleBadgeClass}`}>
-                    {userRoleDisplay}
+                    <span className="role-dot" />
+                    <span>{userRoleDisplay} Workspace</span>
                 </div>
 
                 <nav className="app-sidebar-nav">
@@ -368,16 +392,21 @@ export default function AppLayout({ children }) {
                             <div className="nav-section-title">{sec.title}</div>
                             {sec.items.map((item) => {
                                 const isActive = location.pathname === item.path;
+                                const NavIcon = item.Icon;
                                 return (
                                     <Link
                                         key={item.path}
                                         to={item.path}
                                         onClick={() => {
-                                            setSidebarOpen(false);
+                                            if (typeof window !== "undefined" && window.innerWidth < 1024) {
+                                                setSidebarOpen(false);
+                                            }
                                         }}
                                         className={`nav-item ${isActive ? "active" : ""}`}
                                     >
-                                        <span className="nav-item-icon">{item.icon}</span>
+                                        <span className="nav-item-icon">
+                                            <NavIcon size={15} />
+                                        </span>
                                         <span className="nav-item-text">{item.title}</span>
                                     </Link>
                                 );
@@ -388,11 +417,17 @@ export default function AppLayout({ children }) {
 
                 <div className="app-sidebar-footer">
                     <div className="sidebar-user-info">
-                        <div className="sidebar-avatar">{initial}</div>
+                        <AvatarInitial name={user.name || user.brand || (isAdmin ? "Admin" : "U")} size={30} />
                         <div className="sidebar-user-details">
-                            <div className="sidebar-user-name">{user.name || (isAdmin ? "System Admin" : "User")}</div>
+                            <div className="sidebar-user-name">
+                                {user.name || user.brand || (isAdmin ? "System Admin" : "User")}
+                            </div>
                             <div className="sidebar-user-meta">
-                                {user.teamCode ? `Team: ${user.teamCode}` : userRoleDisplay}
+                                {user.teamCode
+                                    ? `Team ${user.teamCode}`
+                                    : user.mediatorCode
+                                    ? `Code ${user.mediatorCode}`
+                                    : userRoleDisplay}
                             </div>
                         </div>
                     </div>
@@ -412,13 +447,13 @@ export default function AppLayout({ children }) {
                                 title={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
                                 aria-label="Toggle navigation sidebar"
                             >
-                                <span className="hamburger-bar"></span>
-                                <span className="hamburger-bar"></span>
-                                <span className="hamburger-bar"></span>
+                                <span className="hamburger-bar" />
+                                <span className="hamburger-bar" />
+                                <span className="hamburger-bar" />
                             </button>
 
                             <div className="app-breadcrumbs">
-                                <span className="breadcrumb-root">Rankora</span>
+                                <span className="breadcrumb-root">{userRoleDisplay}</span>
                                 <span className="breadcrumb-sep">/</span>
                                 <span className="breadcrumb-current">{currentBreadcrumb}</span>
                             </div>
@@ -426,23 +461,23 @@ export default function AppLayout({ children }) {
 
                         <div className="app-topbar-right">
                             {isAdmin && (
-                                <div className="app-meta-pill" style={{ background: "rgba(124, 58, 237, 0.08)", border: "1px solid rgba(124, 58, 237, 0.25)" }}>
-                                    <span style={{ color: "#7c3aed" }}>Console:</span>
-                                    <b style={{ color: "#7c3aed" }}>Root Admin</b>
+                                <div className="app-meta-pill">
+                                    <span>Console</span>
+                                    <b>Root Admin</b>
                                 </div>
                             )}
 
                             {user.teamCode && (
                                 <div className="app-meta-pill">
-                                    <span>Team:</span>
-                                    <b>{user.teamCode}</b>
+                                    <span>Team</span>
+                                    <b style={{ fontFamily: "var(--mono)" }}>{user.teamCode}</b>
                                 </div>
                             )}
 
                             {user.mediatorCode && (
                                 <div className="app-meta-pill">
-                                    <span>Code:</span>
-                                    <b style={{ color: "#2563eb" }}>{user.mediatorCode}</b>
+                                    <span>ID</span>
+                                    <b style={{ fontFamily: "var(--mono)" }}>{user.mediatorCode}</b>
                                 </div>
                             )}
 
@@ -452,7 +487,8 @@ export default function AppLayout({ children }) {
                                     onClick={() => navigate("/executive-add-order")}
                                     className="app-btn app-btn-primary app-btn-sm"
                                 >
-                                    ➕ New Order
+                                    <PlusIcon size={13} />
+                                    <span>New Order</span>
                                 </button>
                             )}
 
@@ -462,19 +498,17 @@ export default function AppLayout({ children }) {
                                     onClick={() => navigate("/mediator-earnings")}
                                     className="app-btn app-btn-primary app-btn-sm"
                                 >
-                                    💰 Earnings
+                                    <WalletIcon size={13} />
+                                    <span>Earnings</span>
                                 </button>
                             )}
 
-                            {/* LOGOUT BUTTON PERMANENTLY IN TOP TITLE BAR */}
                             <Logout className="topbar-logout-btn" />
                         </div>
                     </div>
                 </header>
 
-                <main className="app-content">
-                    {children}
-                </main>
+                <main className="app-content">{children}</main>
             </div>
         </div>
     );

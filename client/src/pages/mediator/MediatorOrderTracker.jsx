@@ -1,8 +1,14 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchMediatorTrackedOrders } from "../../services/mediator/orders";
+import { sendBalancePayment } from "../../services/balance";
 import ProofThumbnail from "../../component/common/ProofThumbnail";
 import ProofPreviewModal from "../../component/common/ProofPreviewModal";
+import PaymentHistoryModal from "../../component/common/PaymentHistoryModal";
+import {
+    HistoryIcon,
+    ArrowUpRightIcon,
+} from "../../component/common/Icons";
 import "../../styles/ordersTable.css";
 
 const DATE_CHIPS = [
@@ -36,9 +42,28 @@ export default function MediatorOrderTracker() {
         pendingUnits: 0,
         totalEarnings: 0,
         activeCapital: 0,
+        totalAmountPaid: 0,
+        usedAmount: 0,
+        returnedAmount: 0,
+        leftAmount: 0,
+        filteredPaidAmount: 0,
+        filteredUsedAmount: 0,
+        filteredLeftAmount: 0,
     });
     const [brandsList, setBrandsList] = useState([]);
     const [brandStats, setBrandStats] = useState({});
+    const [paymentHistory, setPaymentHistory] = useState([]);
+    const [executivesList, setExecutivesList] = useState([]);
+    const [showHistoryModal, setShowHistoryModal] = useState(false);
+
+    // Inline "Pay Left Amount to Executive" Modal
+    const [showPayLeftModal, setShowPayLeftModal] = useState(false);
+    const [payExecId, setPayExecId] = useState("");
+    const [payAmount, setPayAmount] = useState("");
+    const [payNote, setPayNote] = useState("Returning left capital balance");
+    const [payFile, setPayFile] = useState(null);
+    const [paySubmitting, setPaySubmitting] = useState(false);
+    const [payError, setPayError] = useState("");
 
     // Filter states
     const [dateFilter, setDateFilter] = useState("all");
@@ -75,6 +100,12 @@ export default function MediatorOrderTracker() {
                 setSummary(res.data.summary || {});
                 setBrandsList(res.data.brandsList || []);
                 setBrandStats(res.data.brandStats || {});
+                setPaymentHistory(res.data.paymentHistory || []);
+                const execs = res.data.executives || [];
+                setExecutivesList(execs);
+                if (!payExecId && execs.length > 0) {
+                    setPayExecId(execs[0]._id);
+                }
             }
         } catch (err) {
             console.error("Failed to load mediator tracked orders:", err);
@@ -117,6 +148,52 @@ export default function MediatorOrderTracker() {
         loadData({ brand: brandName });
     };
 
+    const handleOpenPayLeftModal = () => {
+        setPayAmount(String(Math.max(0, Number(summary.leftAmount) || 0)));
+        setPayNote("Returning unused/left balance to executive");
+        setPayFile(null);
+        setPayError("");
+        setShowPayLeftModal(true);
+    };
+
+    const handlePayLeftSubmit = async (e) => {
+        e.preventDefault();
+        setPayError("");
+        const amt = Number(payAmount) || 0;
+        if (!payExecId) {
+            setPayError("Please select the receiving Executive.");
+            return;
+        }
+        if (amt <= 0) {
+            setPayError("Please enter a valid amount greater than ₹0.");
+            return;
+        }
+        if (!payFile) {
+            setPayError("Payment proof screenshot is required.");
+            return;
+        }
+        try {
+            setPaySubmitting(true);
+            const fd = new FormData();
+            fd.append("receiverId", payExecId);
+            fd.append("amount", String(amt));
+            fd.append("reason", "Left Amount Settlement");
+            fd.append("message", payNote.trim() || "Left capital returned from Order Tracker");
+            fd.append("paymentScreenshot", payFile);
+
+            const res = await sendBalancePayment(fd);
+            if (res.data?.success) {
+                setShowPayLeftModal(false);
+                await loadData();
+                alert("✓ Left amount payment sent to Executive for verification!");
+            }
+        } catch (err) {
+            setPayError(err.response?.data?.message || "Failed to send payment.");
+        } finally {
+            setPaySubmitting(false);
+        }
+    };
+
     const getStatusBadge = (status) => {
         switch (status) {
             case "in_progress":
@@ -139,155 +216,143 @@ export default function MediatorOrderTracker() {
     return (
         <div className="table-page-container">
             {/* Top Workspace Header */}
-            <div style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "flex-start",
-                flexWrap: "wrap",
-                gap: "16px",
-                marginBottom: "24px"
-            }}>
-                <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "6px" }}>
-                        <span style={{ fontSize: "28px" }}>🎯</span>
-                        <h1 style={{ fontSize: "24px", fontWeight: 800, color: "#0f172a", margin: 0 }}>
-                            Order Command Center & Tracker
-                        </h1>
-                        <span style={{
-                            fontSize: "12px",
-                            fontWeight: 700,
-                            padding: "3px 10px",
-                            borderRadius: "12px",
-                            backgroundColor: "#ecfdf5",
-                            color: "#059669",
-                            border: "1px solid #a7f3d0"
-                        }}>
-                            Unified Workspace
-                        </span>
-                    </div>
-                    <p style={{ margin: 0, fontSize: "14px", color: "#64748b", maxWidth: "720px" }}>
-                        Monitor, filter by date or brand, search by e-commerce Order ID, and take direct action across all your assigned orders.
+            <div className="table-page-header">
+                <div className="table-header-info">
+                    <span className="table-page-badge">Mediator Command Center</span>
+                    <h1 className="table-page-title">Order Tracker &amp; Cashflow</h1>
+                    <p className="table-page-subtitle">
+                        Filter assigned campaigns by date or brand, monitor capital utilization, and return leftover advances.
                     </p>
                 </div>
 
-                {/* View Switcher Tabs */}
-                <div style={{
-                    display: "flex",
-                    background: "#e2e8f0",
-                    padding: "4px",
-                    borderRadius: "10px",
-                    gap: "4px"
-                }}>
+                <div className="table-header-actions">
                     <button
                         type="button"
-                        onClick={() => setActiveView("table")}
-                        style={{
-                            padding: "8px 16px",
-                            borderRadius: "7px",
-                            fontSize: "13px",
-                            fontWeight: 700,
-                            border: "none",
-                            cursor: "pointer",
-                            background: activeView === "table" ? "#ffffff" : "transparent",
-                            color: activeView === "table" ? "#0f172a" : "#64748b",
-                            boxShadow: activeView === "table" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "6px"
-                        }}
+                        onClick={() => setShowHistoryModal(true)}
+                        className="nav-btn nav-btn-outline"
                     >
-                        <span>📋</span>
-                        <span>Orders Workspace ({orders.length})</span>
+                        <HistoryIcon size={14} />
+                        <span>Payment History ({paymentHistory.length})</span>
                     </button>
                     <button
                         type="button"
-                        onClick={() => setActiveView("brand_intel")}
-                        style={{
-                            padding: "8px 16px",
-                            borderRadius: "7px",
-                            fontSize: "13px",
-                            fontWeight: 700,
-                            border: "none",
-                            cursor: "pointer",
-                            background: activeView === "brand_intel" ? "#ffffff" : "transparent",
-                            color: activeView === "brand_intel" ? "#0f172a" : "#64748b",
-                            boxShadow: activeView === "brand_intel" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "6px"
-                        }}
+                        onClick={handleOpenPayLeftModal}
+                        className="nav-btn nav-btn-primary"
                     >
-                        <span>🏢</span>
-                        <span>Brand Intelligence ({Object.keys(brandStats).length})</span>
+                        <span>Pay Left Amount (₹{Math.max(0, summary.leftAmount || 0).toLocaleString("en-IN")})</span>
+                        <ArrowUpRightIcon size={13} />
                     </button>
                 </div>
             </div>
 
-            {/* Quick Metrics Bar */}
-            <div style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-                gap: "16px",
-                marginBottom: "24px"
-            }}>
-                <div style={{
-                    background: "#ffffff",
-                    padding: "16px 20px",
-                    borderRadius: "12px",
-                    border: "1px solid #e2e8f0",
-                    boxShadow: "0 1px 3px rgba(0,0,0,0.03)"
-                }}>
-                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>
-                        Total Tracked Units
+            <div className="studio-tabs-bar">
+                <button
+                    type="button"
+                    onClick={() => setActiveView("table")}
+                    className={`studio-tab-btn ${activeView === "table" ? "active" : ""}`}
+                >
+                    <span>Orders</span>
+                    <span className="studio-tab-count">{orders.length}</span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setActiveView("brand_intel")}
+                    className={`studio-tab-btn ${activeView === "brand_intel" ? "active" : ""}`}
+                >
+                    <span>Brand Intelligence</span>
+                    <span className="studio-tab-count">{Object.keys(brandStats).length}</span>
+                </button>
+            </div>
+
+            {/* Dribbble #2 Finance Management Primary 3-Card Bento + Operational Micro-Bar */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: "12px", marginBottom: "12px" }}>
+                <div className="saas-card" style={{ padding: "16px 18px" }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "11px", fontWeight: 600, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                        <span>Total Paid by Executive</span>
+                        <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: "#3b82f6" }} />
                     </div>
-                    <div style={{ fontSize: "26px", fontWeight: 800, color: "#0f172a", marginTop: "4px" }}>
-                        {summary.totalUnits || 0}
+                    <div style={{ fontSize: "24px", fontWeight: 700, color: "#111827", marginTop: "5px", letterSpacing: "-0.02em" }}>
+                        ₹{(summary.totalAmountPaid || 0).toLocaleString("en-IN")}
+                    </div>
+                    <div style={{ fontSize: "11.5px", color: "#6b7280", marginTop: "4px" }}>
+                        Filtered View: ₹{(summary.filteredPaidAmount || 0).toLocaleString("en-IN")}
                     </div>
                 </div>
 
-                <div style={{
-                    background: "#ffffff",
-                    padding: "16px 20px",
-                    borderRadius: "12px",
-                    border: "1px solid #fde68a",
-                    boxShadow: "0 1px 3px rgba(0,0,0,0.03)"
-                }}>
-                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#b45309", textTransform: "uppercase" }}>
-                        Pending Action Units
+                <div className="saas-card" style={{ padding: "16px 18px" }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "11px", fontWeight: 600, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                        <span>Used Amount (Placed)</span>
+                        <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: "#111827" }} />
                     </div>
-                    <div style={{ fontSize: "26px", fontWeight: 800, color: "#d97706", marginTop: "4px" }}>
-                        {summary.pendingUnits || 0}
+                    <div style={{ fontSize: "24px", fontWeight: 700, color: "#111827", marginTop: "5px", letterSpacing: "-0.02em" }}>
+                        ₹{(summary.usedAmount || 0).toLocaleString("en-IN")}
                     </div>
-                </div>
-
-                <div style={{
-                    background: "#ffffff",
-                    padding: "16px 20px",
-                    borderRadius: "12px",
-                    border: "1px solid #bbf7d0",
-                    boxShadow: "0 1px 3px rgba(0,0,0,0.03)"
-                }}>
-                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#15803d", textTransform: "uppercase" }}>
-                        Completed Units
+                    <div style={{ marginTop: "6px", height: "4px", borderRadius: "999px", background: "#f3f4f6", overflow: "hidden" }}>
+                        <div
+                            style={{
+                                width: `${summary.totalAmountPaid > 0 ? Math.min(100, Math.round(((summary.usedAmount || 0) / summary.totalAmountPaid) * 100)) : 0}%`,
+                                height: "100%",
+                                background: "#111827",
+                            }}
+                        />
                     </div>
-                    <div style={{ fontSize: "26px", fontWeight: 800, color: "#16a34a", marginTop: "4px" }}>
-                        {summary.completedUnits || 0}
+                    <div style={{ fontSize: "11.5px", color: "#6b7280", marginTop: "4px" }}>
+                        Filtered View: ₹{(summary.filteredUsedAmount || 0).toLocaleString("en-IN")}
                     </div>
                 </div>
 
-                <div style={{
-                    background: "#ffffff",
-                    padding: "16px 20px",
-                    borderRadius: "12px",
-                    border: "1px solid #bfdbfe",
-                    boxShadow: "0 1px 3px rgba(0,0,0,0.03)"
-                }}>
-                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#1d4ed8", textTransform: "uppercase" }}>
-                        Earned Commission
+                <div className="saas-card" style={{ padding: "16px 18px" }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "11px", fontWeight: 600, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                        <span>Left Amount (Net Balance)</span>
+                        <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: (summary.leftAmount || 0) > 0 ? "#d97706" : "#059669" }} />
                     </div>
-                    <div style={{ fontSize: "26px", fontWeight: 800, color: "#2563eb", marginTop: "4px" }}>
-                        ₹{(summary.totalEarnings || 0).toLocaleString()}
+                    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "8px", marginTop: "5px" }}>
+                        <span style={{ fontSize: "24px", fontWeight: 700, color: (summary.leftAmount || 0) > 0 ? "#b45309" : "#059669", letterSpacing: "-0.02em" }}>
+                            ₹{(summary.leftAmount || 0).toLocaleString("en-IN")}
+                        </span>
+                        {(summary.leftAmount || 0) > 0 && (
+                            <button
+                                type="button"
+                                onClick={handleOpenPayLeftModal}
+                                className="table-btn table-btn-primary"
+                                style={{ padding: "4px 9px", fontSize: "11px" }}
+                            >
+                                Return Left
+                            </button>
+                        )}
                     </div>
+                    <div style={{ fontSize: "11.5px", color: "#6b7280", marginTop: "4px" }}>
+                        Returned: ₹{(summary.returnedAmount || 0).toLocaleString("en-IN")} · Filtered: ₹{(summary.filteredLeftAmount || 0).toLocaleString("en-IN")}
+                    </div>
+                </div>
+            </div>
+
+            {/* Clean Segmented Operational Strip (Replaces 4 mismatched colored boxes) */}
+            <div
+                className="saas-card"
+                style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                    padding: "12px 18px",
+                    marginBottom: "18px",
+                    gap: "12px",
+                }}
+            >
+                <div>
+                    <div style={{ fontSize: "11px", fontWeight: 600, color: "#6b7280", textTransform: "uppercase" }}>Tracked Units</div>
+                    <div style={{ fontSize: "18px", fontWeight: 700, color: "#111827" }}>{summary.totalUnits || 0}</div>
+                </div>
+                <div>
+                    <div style={{ fontSize: "11px", fontWeight: 600, color: "#6b7280", textTransform: "uppercase" }}>Pending Action</div>
+                    <div style={{ fontSize: "18px", fontWeight: 700, color: "#b45309" }}>{summary.pendingUnits || 0}</div>
+                </div>
+                <div>
+                    <div style={{ fontSize: "11px", fontWeight: 600, color: "#6b7280", textTransform: "uppercase" }}>Completed</div>
+                    <div style={{ fontSize: "18px", fontWeight: 700, color: "#059669" }}>{summary.completedUnits || 0}</div>
+                </div>
+                <div>
+                    <div style={{ fontSize: "11px", fontWeight: 600, color: "#6b7280", textTransform: "uppercase" }}>Earned Commission</div>
+                    <div style={{ fontSize: "18px", fontWeight: 700, color: "#111827" }}>₹{(summary.totalEarnings || 0).toLocaleString("en-IN")}</div>
                 </div>
             </div>
 
@@ -935,6 +1000,120 @@ export default function MediatorOrderTracker() {
                     fileUrl={previewModalUrl}
                     title="Order / Review Proof Preview"
                 />
+            )}
+
+            {/* Payment History Modal */}
+            <PaymentHistoryModal
+                isOpen={showHistoryModal}
+                onClose={() => setShowHistoryModal(false)}
+                title="Mediator Payment History & Cash Reconciliation"
+                subtitle="Advances received, balance transfers, refunds returned, and commission payouts"
+                events={paymentHistory}
+            />
+
+            {/* Inline Pay Left Amount to Executive Modal */}
+            {showPayLeftModal && (
+                <div
+                    style={{
+                        position: "fixed",
+                        inset: 0,
+                        background: "rgba(15, 23, 42, 0.55)",
+                        backdropFilter: "blur(3px)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        zIndex: 1250,
+                        padding: "16px",
+                    }}
+                    onClick={() => setShowPayLeftModal(false)}
+                >
+                    <div
+                        style={{
+                            background: "#ffffff",
+                            borderRadius: "14px",
+                            width: "100%",
+                            maxWidth: "460px",
+                            padding: "20px",
+                            border: "1px solid #e2e8f0",
+                            boxShadow: "0 20px 45px rgba(15, 23, 42, 0.25)",
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                            <div>
+                                <span style={{ fontSize: "11px", fontWeight: "700", color: "#2563eb", textTransform: "uppercase" }}>Direct Settlement</span>
+                                <h3 style={{ margin: "2px 0 0", fontSize: "17px", fontWeight: "800", color: "#0f172a" }}>Pay Left Amount to Executive</h3>
+                            </div>
+                            <button type="button" onClick={() => setShowPayLeftModal(false)} style={{ border: "1px solid #e2e8f0", background: "#f8fafc", width: "30px", height: "30px", borderRadius: "8px", cursor: "pointer" }}>✕</button>
+                        </div>
+
+                        <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "10px 12px", fontSize: "12.5px", marginBottom: "14px", display: "flex", justifyContent: "space-between" }}>
+                            <span>Current Reconciled Left Amount:</span>
+                            <b style={{ color: "#b45309" }}>₹{Math.max(0, summary.leftAmount || 0).toLocaleString("en-IN")}</b>
+                        </div>
+
+                        {payError && (
+                            <div style={{ background: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c", padding: "8px 10px", borderRadius: "8px", fontSize: "12.5px", marginBottom: "10px" }}>
+                                {payError}
+                            </div>
+                        )}
+
+                        <form onSubmit={handlePayLeftSubmit} style={{ display: "grid", gap: "10px" }}>
+                            <div>
+                                <label style={{ display: "block", fontSize: "12px", fontWeight: "700", color: "#334155", marginBottom: "4px" }}>Select Executive *</label>
+                                <select
+                                    value={payExecId}
+                                    onChange={(e) => setPayExecId(e.target.value)}
+                                    required
+                                    style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13px", background: "#fff" }}
+                                >
+                                    <option value="">Choose Executive...</option>
+                                    {executivesList.map((ex) => (
+                                        <option key={ex._id} value={ex._id}>{ex.name} ({ex.teamCode || "Team"})</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label style={{ display: "block", fontSize: "12px", fontWeight: "700", color: "#334155", marginBottom: "4px" }}>Amount Paying (₹) *</label>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    value={payAmount}
+                                    onChange={(e) => setPayAmount(e.target.value)}
+                                    required
+                                    style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13px" }}
+                                />
+                            </div>
+                            <div>
+                                <label style={{ display: "block", fontSize: "12px", fontWeight: "700", color: "#334155", marginBottom: "4px" }}>Payment Proof Screenshot *</label>
+                                <input
+                                    type="file"
+                                    accept="image/*,.pdf"
+                                    onChange={(e) => setPayFile(e.target.files?.[0] || null)}
+                                    required
+                                    style={{ width: "100%", fontSize: "12.5px" }}
+                                />
+                            </div>
+                            <div>
+                                <label style={{ display: "block", fontSize: "12px", fontWeight: "700", color: "#334155", marginBottom: "4px" }}>UTR / Note</label>
+                                <input
+                                    type="text"
+                                    value={payNote}
+                                    onChange={(e) => setPayNote(e.target.value)}
+                                    style={{ width: "100%", padding: "8px 10px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "13px" }}
+                                />
+                            </div>
+                            <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "6px" }}>
+                                <button type="button" onClick={() => setShowPayLeftModal(false)} style={{ padding: "8px 14px", borderRadius: "8px", border: "1px solid #cbd5e1", background: "#fff", fontWeight: "700", cursor: "pointer" }}>
+                                    Cancel
+                                </button>
+                                <button type="submit" disabled={paySubmitting} style={{ padding: "8px 16px", borderRadius: "8px", border: "none", background: "#0f172a", color: "#fff", fontWeight: "700", cursor: "pointer" }}>
+                                    {paySubmitting ? "Sending..." : "Submit Payment to Executive"}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
             )}
         </div>
     );

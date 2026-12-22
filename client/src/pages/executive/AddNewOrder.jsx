@@ -6,7 +6,7 @@ import "../../styles/orderForm.css";
 
 export default function AddNewOrder() {
     const navigate = useNavigate();
-    const [formData, setFormData] = useState({ season: "", orderPlatform: "Amazon", platformFeePerUnit: getDefaultPlatformFee("Amazon"), additionalFee: 0 });
+    const [formData, setFormData] = useState({ season: "", orderPlatform: "Amazon", platformFeePerUnit: getDefaultPlatformFee("Amazon"), additionalFeePerUnit: 0, additionalFee: 0 });
     const [brands, setBrands] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
@@ -39,8 +39,12 @@ export default function AddNewOrder() {
                 return;
             }
 
+            const qty = Math.max(1, Number(formData.quantity) || 1);
+            const addPerUnit = Math.max(0, Number(formData.additionalFeePerUnit ?? formData.additionalFee) || 0);
             const data = {
                 ...formData,
+                additionalFeePerUnit: addPerUnit,
+                additionalFee: addPerUnit,
                 season: String(seasonNum),
                 teamCode: user["teamCode"],
                 executiveName: user["name"],
@@ -257,28 +261,37 @@ export default function AddNewOrder() {
                             </div>
                             <div className="form-field" style={{ marginBottom: 0 }}>
                                 <label className="form-field-label">
-                                    Additional / Handling Fee (₹)
+                                    Additional / Handling Fee / Unit (₹)
                                 </label>
                                 <input
                                     type="number"
                                     className="form-input-text"
                                     min="0"
-                                    value={formData.additionalFee ?? 0}
-                                    onChange={(e) => setFormData({ ...formData, additionalFee: e.target.value })}
+                                    value={formData.additionalFeePerUnit ?? 0}
+                                    onChange={(e) => setFormData({ ...formData, additionalFeePerUnit: e.target.value, additionalFee: e.target.value })}
                                 />
                             </div>
                         </div>
-                        <div style={{ fontSize: "12.5px", color: "#334155", display: "flex", gap: "14px", flexWrap: "wrap", paddingTop: "6px", borderTop: "1px dashed #cbd5e1" }}>
-                            <span>
-                                Product Subtotal: <b>₹{Math.round((Number(formData.quantity) || 0) * (Number(formData.price) || 0)).toLocaleString("en-IN")}</b>
-                            </span>
-                            <span>
-                                Platform Fees: <b>₹{Math.round((Number(formData.quantity) || 0) * (Number(formData.platformFeePerUnit) || 0)).toLocaleString("en-IN")}</b>
-                            </span>
-                            <span>
-                                Total Payable: <b style={{ color: "#0f172a" }}>₹{(Math.round((Number(formData.quantity) || 0) * (Number(formData.price) || 0)) + Math.round((Number(formData.quantity) || 0) * (Number(formData.platformFeePerUnit) || 0)) + (Number(formData.additionalFee) || 0)).toLocaleString("en-IN")}</b>
-                            </span>
-                        </div>
+                        {(() => {
+                            const q = Math.max(0, Number(formData.quantity) || 0);
+                            const baseU = Math.max(0, Number(formData.price) || 0);
+                            const platU = Math.max(0, Number(formData.platformFeePerUnit) || 0);
+                            const addU = Math.max(0, Number(formData.additionalFeePerUnit ?? formData.additionalFee) || 0);
+                            const inclusiveU = baseU + platU + addU;
+                            const sub = Math.round(q * baseU);
+                            const platTot = Math.round(q * platU);
+                            const addTot = Math.round(q * addU);
+                            const grandTot = sub + platTot + addTot;
+                            return (
+                                <div style={{ fontSize: "12.5px", color: "#334155", display: "flex", gap: "14px", flexWrap: "wrap", paddingTop: "8px", borderTop: "1px dashed #cbd5e1", fontVariantNumeric: "tabular-nums" }}>
+                                    <span>Base Subtotal: <b>₹{sub.toLocaleString("en-IN")}</b></span>
+                                    <span>Platform Fees: <b>₹{platTot.toLocaleString("en-IN")}</b></span>
+                                    <span>Additional Fees ({q} × ₹{addU}): <b>₹{addTot.toLocaleString("en-IN")}</b></span>
+                                    <span>Inclusive Price / Product: <b style={{ color: "#2563eb" }}>₹{inclusiveU.toLocaleString("en-IN")}</b></span>
+                                    <span>Total Payable: <b style={{ color: "#0f172a" }}>₹{grandTot.toLocaleString("en-IN")}</b></span>
+                                </div>
+                            );
+                        })()}
                     </div>
 
                     <div className="form-submit-row">

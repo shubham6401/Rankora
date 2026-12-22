@@ -6,6 +6,11 @@ const {
     getBrandOrders,
     createBrandOrder,
     submitBrandBatchPayment,
+    submitCombinedBrandBatchPayment,
+    uploadUnitReferenceImage,
+    bulkUploadUnitReferenceImages,
+    deleteUnitReferenceImage,
+    getBrandPaymentHistory,
     resubmitBrandOrder,
     toggleBrandCampaignStatus,
     updateUnitType,
@@ -21,9 +26,14 @@ router.use(verifyToken);
 
 router.get("/order", getBrandOrders);
 router.get("/orders", getBrandOrders);
+router.get("/payment-history", getBrandPaymentHistory);
 router.post("/order", upload.single("paymentScreenshot"), createBrandOrder);
 router.post("/orders", upload.single("paymentScreenshot"), createBrandOrder);
 router.post("/order/:orderId/submit-payment", upload.single("paymentScreenshot"), submitBrandBatchPayment);
+router.post("/orders/combined-payment", upload.single("paymentScreenshot"), submitCombinedBrandBatchPayment);
+router.post("/order/:orderId/unit/:unitId/reference-image", upload.array("images", 5), uploadUnitReferenceImage);
+router.post("/units/bulk-reference-image", upload.array("images", 5), bulkUploadUnitReferenceImages);
+router.delete("/order/:orderId/unit/:unitId/reference-image", deleteUnitReferenceImage);
 router.put("/order/:orderId/resubmit", upload.single("paymentScreenshot"), resubmitBrandOrder);
 router.patch("/order/:orderId/status", toggleBrandCampaignStatus);
 router.patch("/order/:orderId/campaign-status", toggleBrandCampaignStatus);

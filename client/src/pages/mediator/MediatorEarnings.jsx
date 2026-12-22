@@ -3,6 +3,15 @@ import { useNavigate } from "react-router-dom";
 import { fetchMediatorEarnings } from "../../services/mediator/orders";
 import ProofThumbnail from "../../component/common/ProofThumbnail";
 import ProofPreviewModal from "../../component/common/ProofPreviewModal";
+import PaymentHistoryModal from "../../component/common/PaymentHistoryModal";
+import {
+    HistoryIcon,
+    RefreshIcon,
+    ClockIcon,
+    SearchIcon,
+    ArrowUpRightIcon,
+    ArrowDownLeftIcon,
+} from "../../component/common/Icons";
 import "../../styles/ordersTable.css";
 
 export default function MediatorEarnings() {
@@ -13,6 +22,7 @@ export default function MediatorEarnings() {
     const [statusFilter, setStatusFilter] = useState("all"); // "all" | "settled" | "pending_confirmation" | "unsettled"
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedProof, setSelectedProof] = useState(null);
+    const [showHistoryModal, setShowHistoryModal] = useState(false);
 
     useEffect(() => {
         loadEarnings();
@@ -36,9 +46,9 @@ export default function MediatorEarnings() {
         return (
             <div className="table-page-container">
                 <div className="empty-state-card">
-                    <div className="empty-state-icon">⏳</div>
+                    <div className="empty-state-icon"><ClockIcon size={20} /></div>
                     <h2 className="empty-state-title">Loading Financial &amp; Earnings Ledger...</h2>
-                    <p className="empty-state-text">Reconciling Executive advances, order capital utilization, returns, and ₹30/order commissions.</p>
+                    <p className="empty-state-text">Reconciling Executive advances, order capital utilization, returns, and commissions.</p>
                 </div>
             </div>
         );
@@ -49,6 +59,7 @@ export default function MediatorEarnings() {
     const ratePerOrder = s.commissionPerOrder ?? mediator.commissionPerOrder ?? 30;
     const payoutUnits = data?.payoutUnits || [];
     const transactions = data?.recentBalanceTransactions || [];
+    const paymentHistory = data?.paymentHistory || [];
 
     const totalCashIn = s.totalCashInFromExecutive || 0;
     const placedVal = s.placedOrdersValue || 0;
@@ -68,280 +79,232 @@ export default function MediatorEarnings() {
     });
 
     const stageRows = [
-        { label: "📤 Assigned (Awaiting Your Accept)", count: s.assignedPendingAcceptCount || 0, amount: s.assignedPendingAcceptValue || 0, color: "#0284c7", bg: "#f0f9ff" },
-        { label: "🚀 In Progress (To Place Order)", count: s.inProgressCount || 0, amount: s.inProgressValue || 0, color: "#d97706", bg: "#fffbeb" },
-        { label: "🔄 Pending Refund (Placed / Awaiting Proofs)", count: s.pendingRefundCount || 0, amount: s.pendingRefundValue || 0, color: "#7c3aed", bg: "#f5f3ff" },
-        { label: "🔍 Verifying Delivery Proofs", count: s.pendingVerificationCount || 0, amount: s.pendingVerificationValue || 0, color: "#4338ca", bg: "#eef2ff" },
-        { label: "⭐ Verifying Live Review", count: s.pendingReviewVerificationCount || 0, amount: s.pendingReviewVerificationValue || 0, color: "#9333ea", bg: "#faf5ff" },
-        { label: "✅ Completed & Verified", count: s.completedUnitsCount || 0, amount: s.completedValue || 0, color: "#059669", bg: "#ecfdf5" },
-        { label: "❌ Cancelled / Returned (To Return)", count: s.cancelledCount || 0, amount: s.cancelledValue || 0, color: "#dc2626", bg: "#fef2f2" },
+        { label: "Assigned (Awaiting Accept)", count: s.assignedPendingAcceptCount || 0, amount: s.assignedPendingAcceptValue || 0, dot: "#3b82f6" },
+        { label: "In Progress (To Place Order)", count: s.inProgressCount || 0, amount: s.inProgressValue || 0, dot: "#d97706" },
+        { label: "Pending Refund (Placed)", count: s.pendingRefundCount || 0, amount: s.pendingRefundValue || 0, dot: "#7c3aed" },
+        { label: "Verifying Delivery Proofs", count: s.pendingVerificationCount || 0, amount: s.pendingVerificationValue || 0, dot: "#4338ca" },
+        { label: "Verifying Live Review", count: s.pendingReviewVerificationCount || 0, amount: s.pendingReviewVerificationValue || 0, dot: "#9333ea" },
+        { label: "Completed & Verified", count: s.completedUnitsCount || 0, amount: s.completedValue || 0, dot: "#059669" },
+        { label: "Cancelled / Returned", count: s.cancelledCount || 0, amount: s.cancelledValue || 0, dot: "#dc2626" },
     ];
+
+    const maxStageVal = Math.max(1, ...stageRows.map((r) => r.amount || 0));
 
     return (
         <div className="table-page-container">
-            {/* Header */}
+            {/* Clean Editorial Header */}
             <div className="table-page-header">
                 <div className="table-header-info">
-                    <span className="table-page-badge" style={{ background: "#ecfdf5", color: "#047857", borderColor: "#a7f3d0" }}>
-                        💰 Financial Cashflow &amp; Commission Ledger
-                    </span>
-                    <h1 className="table-page-title">Mediator Earnings &amp; Capital Reconciliation</h1>
+                    <span className="table-page-badge">Financial Cashflow &amp; Commission</span>
+                    <h1 className="table-page-title">Earnings &amp; Capital Reconciliation</h1>
                     <p className="table-page-subtitle">
-                        Mediator: <b>{mediator.name || "N/A"}</b> ({mediator.mediatorCode || "—"}) • Commission Rate: <b>₹{ratePerOrder} / completed order</b> <span style={{ color: "#64748b" }}>(Set by Executive)</span>
+                        <b style={{ color: "#111827" }}>{mediator.name || "N/A"}</b> ({mediator.mediatorCode || "—"}) · Rate: <b style={{ color: "#111827" }}>₹{ratePerOrder}/order</b> (Executive controlled)
                     </p>
                 </div>
                 <div className="table-header-actions">
-                    <button type="button" onClick={() => navigate("/panel-mediator")} className="nav-btn nav-btn-default">
-                        ← Dashboard
+                    <button type="button" onClick={() => setShowHistoryModal(true)} className="nav-btn nav-btn-outline">
+                        <HistoryIcon size={14} />
+                        <span>Payment History ({paymentHistory.length})</span>
                     </button>
                     <button type="button" onClick={() => navigate("/mediator-balance")} className="nav-btn nav-btn-outline">
-                        ⚖️ Balance Transfers
+                        Balance Transfers
                     </button>
                     <button type="button" onClick={() => navigate("/mediator-pending-payment")} className="nav-btn nav-btn-outline">
-                        🔄 Return Refunds
+                        Return Refunds
                     </button>
-                    <button
-                        type="button"
-                        onClick={loadEarnings}
-                        className="nav-btn nav-btn-primary"
-                        style={{ backgroundColor: "#059669", borderColor: "#059669" }}
-                    >
-                        ↻ Refresh
+                    <button type="button" onClick={loadEarnings} className="nav-btn nav-btn-primary">
+                        <RefreshIcon size={13} />
+                        <span>Refresh</span>
                     </button>
                 </div>
             </div>
 
-            {/* TOP FINANCIAL KPI RIBBON */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "14px", marginBottom: "22px" }}>
-                <div className="saas-card" style={{ padding: "18px 20px", borderLeft: "4px solid #2563eb" }}>
-                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>MONEY GIVEN BY EXECUTIVE</div>
-                    <div style={{ fontSize: "24px", fontWeight: 800, color: "#1d4ed8", marginTop: "4px" }}>
-                        ₹{totalCashIn.toLocaleString("en-IN")}
-                    </div>
-                    <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "4px" }}>
-                        Orders Advance: ₹{(s.totalAdvanceSentForOrders || 0).toLocaleString("en-IN")} + Top-ups: ₹{(s.totalBalanceReceived || 0).toLocaleString("en-IN")}
-                    </div>
+            {/* Clean Uniform Dribbble #2 Finance KPI Row */}
+            <div className="table-metrics-bar" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(195px, 1fr))" }}>
+                <div className="metric-card">
+                    <span className="metric-label">Paid by Executive</span>
+                    <span className="metric-value">₹{totalCashIn.toLocaleString("en-IN")}</span>
+                    <span style={{ fontSize: "11px", color: "#6b7280", marginTop: "2px" }}>
+                        Advances ₹{(s.totalAdvanceSentForOrders || 0).toLocaleString("en-IN")} + Top-ups ₹{(s.totalBalanceReceived || 0).toLocaleString("en-IN")}
+                    </span>
                 </div>
 
-                <div className="saas-card" style={{ padding: "18px 20px", borderLeft: "4px solid #7c3aed" }}>
-                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>ORDERS PLACED VALUE</div>
-                    <div style={{ fontSize: "24px", fontWeight: 800, color: "#6d28d9", marginTop: "4px" }}>
-                        ₹{placedVal.toLocaleString("en-IN")}
-                    </div>
-                    <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "4px" }}>
-                        Across {s.placedOrdersCount || 0} placed / completed units
-                    </div>
+                <div className="metric-card">
+                    <span className="metric-label">Orders Placed Value</span>
+                    <span className="metric-value">₹{placedVal.toLocaleString("en-IN")}</span>
+                    <span style={{ fontSize: "11px", color: "#6b7280", marginTop: "2px" }}>
+                        {s.placedOrdersCount || 0} placed / completed units
+                    </span>
                 </div>
 
-                <div className="saas-card" style={{ padding: "18px 20px", borderLeft: "4px solid #dc2626" }}>
-                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase" }}>CANCELLED / RETURNED BACK</div>
-                    <div style={{ fontSize: "24px", fontWeight: 800, color: "#dc2626", marginTop: "4px" }}>
-                        ₹{totalCashOut.toLocaleString("en-IN")}
-                    </div>
-                    <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "4px" }}>
-                        Verified Refunds: ₹{(s.refundReturnedVerifiedValue || 0).toLocaleString("en-IN")} + Returns: ₹{(s.totalBalanceReturned || 0).toLocaleString("en-IN")}
-                    </div>
+                <div className="metric-card">
+                    <span className="metric-label">Returned Back</span>
+                    <span className="metric-value">₹{totalCashOut.toLocaleString("en-IN")}</span>
+                    <span style={{ fontSize: "11px", color: "#6b7280", marginTop: "2px" }}>
+                        Refunds ₹{(s.refundReturnedVerifiedValue || 0).toLocaleString("en-IN")} + Transfers ₹{(s.totalBalanceReturned || 0).toLocaleString("en-IN")}
+                    </span>
                 </div>
 
-                <div
-                    className="saas-card"
-                    style={{
-                        padding: "18px 20px",
-                        borderLeft: `4px solid ${netCapitalRemaining > 0 ? "#d97706" : netCapitalRemaining < 0 ? "#2563eb" : "#059669"}`,
-                        background: netCapitalRemaining > 0 ? "#fffbeb" : netCapitalRemaining < 0 ? "#eff6ff" : "#ecfdf5",
-                    }}
-                >
-                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#475569", textTransform: "uppercase" }}>
-                        {netCapitalRemaining > 0
-                            ? "CAPITAL HELD / TO RETURN TO EXEC"
-                            : netCapitalRemaining < 0
-                            ? "EXTRA SPENT (OWED BY EXEC)"
-                            : "CAPITAL ACCOUNT BALANCED"}
-                    </div>
-                    <div
-                        style={{
-                            fontSize: "24px",
-                            fontWeight: 800,
-                            color: netCapitalRemaining > 0 ? "#b45309" : netCapitalRemaining < 0 ? "#1d4ed8" : "#047857",
-                            marginTop: "4px",
-                        }}
-                    >
+                <div className="metric-card">
+                    <span className="metric-label">
+                        {netCapitalRemaining > 0 ? "Capital Held (To Return)" : netCapitalRemaining < 0 ? "Extra Spent (Exec Owes)" : "Net Capital Balance"}
+                    </span>
+                    <span className="metric-value" style={{ color: netCapitalRemaining > 0 ? "#b45309" : "#059669" }}>
                         ₹{Math.abs(netCapitalRemaining).toLocaleString("en-IN")}
-                    </div>
-                    <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "4px" }}>
-                        Pending Refund Action: ₹{(s.refundReturnPendingValue || 0).toLocaleString("en-IN")} ({s.refundReturnPendingCount || 0} units)
-                    </div>
+                    </span>
+                    <span style={{ fontSize: "11px", color: "#6b7280", marginTop: "2px" }}>
+                        Pending refunds: ₹{(s.refundReturnPendingValue || 0).toLocaleString("en-IN")} ({s.refundReturnPendingCount || 0})
+                    </span>
                 </div>
 
-                <div className="saas-card" style={{ padding: "18px 20px", borderLeft: "4px solid #059669", background: "#f0fdf4" }}>
-                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#065f46", textTransform: "uppercase" }}>
-                        TOTAL COMMISSION EARNED (₹{ratePerOrder}/ORDER)
-                    </div>
-                    <div style={{ fontSize: "24px", fontWeight: 800, color: "#047857", marginTop: "4px" }}>
+                <div className="metric-card">
+                    <span className="metric-label">Commission Earned (₹{ratePerOrder}/u)</span>
+                    <span className="metric-value" style={{ color: "#059669" }}>
                         ₹{(s.totalCommissionEarned || 0).toLocaleString("en-IN")}
-                    </div>
-                    <div style={{ fontSize: "11.5px", color: "#065f46", marginTop: "4px" }}>
-                        Settled: <b>₹{(s.settledPayoutAmount || 0).toLocaleString("en-IN")}</b> • Pending: <b>₹{(s.pendingPayoutAmount || 0).toLocaleString("en-IN")}</b>
-                    </div>
+                    </span>
+                    <span style={{ fontSize: "11px", color: "#6b7280", marginTop: "2px" }}>
+                        Settled ₹{(s.settledPayoutAmount || 0).toLocaleString("en-IN")} · Pending ₹{(s.pendingPayoutAmount || 0).toLocaleString("en-IN")}
+                    </span>
                 </div>
             </div>
 
-            {/* NAVIGATION TABS */}
-            <div style={{ display: "flex", borderBottom: "2px solid #e2e8f0", marginBottom: "20px", gap: "10px", flexWrap: "wrap" }}>
+            {/* Emitly Underline Tabs */}
+            <div className="studio-tabs-bar">
                 {[
-                    { key: "cashflow", label: "📊 Capital Reconciliation & Stage Flow" },
-                    { key: "payouts", label: `💵 Commission Payouts (${payoutUnits.length} Completed)` },
-                    { key: "transactions", label: `⚖️ Balance Transactions (${transactions.length})` },
+                    { key: "cashflow", label: "Capital Reconciliation" },
+                    { key: "payouts", label: "Commission Payouts", count: payoutUnits.length },
+                    { key: "transactions", label: "Balance Ledger", count: transactions.length },
                 ].map((tab) => (
                     <button
                         key={tab.key}
                         type="button"
                         onClick={() => setActiveTab(tab.key)}
-                        style={{
-                            padding: "10px 18px",
-                            border: "none",
-                            background: "transparent",
-                            borderBottom: activeTab === tab.key ? "3px solid #059669" : "3px solid transparent",
-                            color: activeTab === tab.key ? "#059669" : "#64748b",
-                            fontWeight: 800,
-                            fontSize: "13.5px",
-                            cursor: "pointer",
-                        }}
+                        className={`studio-tab-btn ${activeTab === tab.key ? "active" : ""}`}
                     >
-                        {tab.label}
+                        <span>{tab.label}</span>
+                        {tab.count !== undefined && <span className="studio-tab-count">{tab.count}</span>}
                     </button>
                 ))}
             </div>
 
-            {/* TAB 1: FULL CAPITAL RECONCILIATION & PIPELINE STAGE BREAKDOWN */}
+            {/* TAB 1: ACCOUNTING RECONCILIATION */}
             {activeTab === "cashflow" && (
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "20px" }}>
-                    {/* Equation Card */}
-                    <div className="saas-card" style={{ padding: "22px" }}>
-                        <h3 style={{ margin: "0 0 14px", fontSize: "16px", fontWeight: 800, color: "#0f172a" }}>
-                            ⚖️ Step-by-Step Money Reconciliation
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))", gap: "18px" }}>
+                    <div className="saas-card" style={{ padding: "20px" }}>
+                        <h3 style={{ margin: "0 0 12px", fontSize: "15px", fontWeight: 700, color: "#111827" }}>
+                            Principal Money Statement
                         </h3>
-                        <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "13.5px" }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 12px", background: "#eff6ff", borderRadius: "8px" }}>
-                                <span>1. Order Advances Given by Executive</span>
-                                <b style={{ color: "#1d4ed8" }}>+ ₹{(s.totalAdvanceSentForOrders || 0).toLocaleString("en-IN")}</b>
-                            </div>
-                            <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 12px", background: "#eff6ff", borderRadius: "8px" }}>
-                                <span>2. Extra Balance / Price-Hike Top-ups Received</span>
-                                <b style={{ color: "#1d4ed8" }}>+ ₹{(s.totalBalanceReceived || 0).toLocaleString("en-IN")}</b>
-                            </div>
-                            <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 12px", background: "#f5f3ff", borderRadius: "8px" }}>
-                                <span>3. Less: Orders Placed Successfully ({s.placedOrdersCount || 0} units)</span>
-                                <b style={{ color: "#6d28d9" }}>− ₹{placedVal.toLocaleString("en-IN")}</b>
-                            </div>
-                            <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 12px", background: "#fef2f2", borderRadius: "8px" }}>
-                                <span>4. Less: Order Refunds Verified Returned</span>
-                                <b style={{ color: "#dc2626" }}>− ₹{(s.refundReturnedVerifiedValue || 0).toLocaleString("en-IN")}</b>
-                            </div>
-                            <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 12px", background: "#fef2f2", borderRadius: "8px" }}>
-                                <span>5. Less: Extra Balance Returned to Executive</span>
-                                <b style={{ color: "#dc2626" }}>− ₹{(s.totalBalanceReturned || 0).toLocaleString("en-IN")}</b>
-                            </div>
+                        <div style={{ display: "flex", flexDirection: "column" }}>
+                            {[
+                                { label: "1. Order Advances Sent by Executive", val: s.totalAdvanceSentForOrders || 0, sign: "+", color: "#111827" },
+                                { label: "2. Direct Top-ups & Price Reimbursements", val: s.totalBalanceReceived || 0, sign: "+", color: "#111827" },
+                                { label: `3. Orders Placed (${s.placedOrdersCount || 0} units)`, val: placedVal, sign: "−", color: "#4b5563" },
+                                { label: "4. Order Refunds Verified Returned", val: s.refundReturnedVerifiedValue || 0, sign: "−", color: "#dc2626" },
+                                { label: "5. Extra Balance Returned to Executive", val: s.totalBalanceReturned || 0, sign: "−", color: "#dc2626" },
+                            ].map((row, idx) => (
+                                <div key={idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 4px", borderBottom: "1px solid #f3f4f6", fontSize: "13px" }}>
+                                    <span style={{ color: "#374151" }}>{row.label}</span>
+                                    <span style={{ fontWeight: 700, color: row.color }}>{row.sign} ₹{Number(row.val).toLocaleString("en-IN")}</span>
+                                </div>
+                            ))}
+
                             <div
                                 style={{
                                     display: "flex",
                                     justifyContent: "space-between",
-                                    padding: "14px",
-                                    background: netCapitalRemaining === 0 ? "#ecfdf5" : "#fffbeb",
-                                    border: `1.5px solid ${netCapitalRemaining === 0 ? "#86efac" : "#fde68a"}`,
-                                    borderRadius: "10px",
-                                    fontSize: "15px",
-                                    fontWeight: 800,
+                                    alignItems: "center",
+                                    padding: "13px 12px",
+                                    marginTop: "10px",
+                                    background: "#f9fafb",
+                                    border: "1px solid #e5e7eb",
+                                    borderRadius: "8px",
+                                    fontSize: "14px",
+                                    fontWeight: 700,
                                 }}
                             >
-                                <span>
+                                <span style={{ color: "#111827" }}>
                                     {netCapitalRemaining > 0
-                                        ? "Net Unplaced / Unreturned Capital Held"
+                                        ? "Net Unplaced / Unreturned Held"
                                         : netCapitalRemaining < 0
-                                        ? "Net Excess Paid by Mediator (Exec Owes)"
-                                        : "Net Principal Capital Balanced"}
+                                        ? "Net Excess Paid (Exec Owes)"
+                                        : "Net Principal Balanced"}
                                 </span>
-                                <span style={{ color: netCapitalRemaining === 0 ? "#047857" : "#b45309" }}>
+                                <span style={{ color: netCapitalRemaining === 0 ? "#059669" : "#b45309" }}>
                                     ₹{Math.abs(netCapitalRemaining).toLocaleString("en-IN")}
                                 </span>
                             </div>
                         </div>
 
-                        {/* Commission Breakdown Box */}
-                        <div style={{ marginTop: "20px", padding: "16px", background: "#f0fdf4", border: "1.5px solid #bbf7d0", borderRadius: "10px" }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                                <span style={{ fontSize: "14px", fontWeight: 800, color: "#14532d" }}>
-                                    💎 Commission Earnings Summary
-                                </span>
-                                <span style={{ background: "#dcfce7", color: "#15803d", fontSize: "11.5px", fontWeight: 800, padding: "3px 8px", borderRadius: "6px" }}>
-                                    ₹{ratePerOrder} / Order (Executive Rate)
+                        <div style={{ marginTop: "18px", paddingTop: "16px", borderTop: "1px solid #f3f4f6" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+                                <span style={{ fontSize: "13.5px", fontWeight: 700, color: "#111827" }}>Commission Breakdown</span>
+                                <span className="dot-pill" style={{ background: "#ecfdf5", color: "#065f46", borderColor: "#d1fae5" }}>
+                                    ₹{ratePerOrder}/order
                                 </span>
                             </div>
-                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px", fontSize: "12.5px", marginTop: "10px" }}>
-                                <div style={{ background: "#fff", padding: "10px", borderRadius: "8px", border: "1px solid #dcfce7" }}>
-                                    <div style={{ color: "#64748b", fontSize: "11px" }}>Settled Paid</div>
-                                    <div style={{ fontWeight: 800, fontSize: "16px", color: "#059669" }}>₹{(s.settledPayoutAmount || 0).toLocaleString("en-IN")}</div>
-                                    <div style={{ fontSize: "11px", color: "#64748b" }}>{s.settledUnitsCount || 0} units</div>
+                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" }}>
+                                <div style={{ padding: "10px 12px", background: "#f9fafb", borderRadius: "8px", border: "1px solid #e5e7eb" }}>
+                                    <div style={{ fontSize: "11px", color: "#6b7280", fontWeight: 600 }}>Settled</div>
+                                    <div style={{ fontSize: "16px", fontWeight: 700, color: "#059669", marginTop: "2px" }}>₹{(s.settledPayoutAmount || 0).toLocaleString("en-IN")}</div>
+                                    <div style={{ fontSize: "11px", color: "#6b7280" }}>{s.settledUnitsCount || 0} units</div>
                                 </div>
-                                <div style={{ background: "#fff", padding: "10px", borderRadius: "8px", border: "1px solid #dcfce7" }}>
-                                    <div style={{ color: "#64748b", fontSize: "11px" }}>Awaiting Confirm</div>
-                                    <div style={{ fontWeight: 800, fontSize: "16px", color: "#d97706" }}>₹{(s.pendingConfirmationPayoutAmount || 0).toLocaleString("en-IN")}</div>
-                                    <div style={{ fontSize: "11px", color: "#64748b" }}>{s.pendingConfirmationUnitsCount || 0} units</div>
+                                <div style={{ padding: "10px 12px", background: "#f9fafb", borderRadius: "8px", border: "1px solid #e5e7eb" }}>
+                                    <div style={{ fontSize: "11px", color: "#6b7280", fontWeight: 600 }}>Awaiting Confirm</div>
+                                    <div style={{ fontSize: "16px", fontWeight: 700, color: "#b45309", marginTop: "2px" }}>₹{(s.pendingConfirmationPayoutAmount || 0).toLocaleString("en-IN")}</div>
+                                    <div style={{ fontSize: "11px", color: "#6b7280" }}>{s.pendingConfirmationUnitsCount || 0} units</div>
                                 </div>
-                                <div style={{ background: "#fff", padding: "10px", borderRadius: "8px", border: "1px solid #dcfce7" }}>
-                                    <div style={{ color: "#64748b", fontSize: "11px" }}>Unsettled Due</div>
-                                    <div style={{ fontWeight: 800, fontSize: "16px", color: "#2563eb" }}>₹{(s.estimatedUnsettledPayoutAmount || 0).toLocaleString("en-IN")}</div>
-                                    <div style={{ fontSize: "11px", color: "#64748b" }}>{s.unsettledUnitsCount || 0} units</div>
+                                <div style={{ padding: "10px 12px", background: "#f9fafb", borderRadius: "8px", border: "1px solid #e5e7eb" }}>
+                                    <div style={{ fontSize: "11px", color: "#6b7280", fontWeight: 600 }}>Unsettled Due</div>
+                                    <div style={{ fontSize: "16px", fontWeight: 700, color: "#111827", marginTop: "2px" }}>₹{(s.estimatedUnsettledPayoutAmount || 0).toLocaleString("en-IN")}</div>
+                                    <div style={{ fontSize: "11px", color: "#6b7280" }}>{s.unsettledUnitsCount || 0} units</div>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    {/* Stage-by-Stage Capital Distribution */}
-                    <div className="saas-card" style={{ padding: "22px" }}>
-                        <h3 style={{ margin: "0 0 14px", fontSize: "16px", fontWeight: 800, color: "#0f172a" }}>
-                            📦 Order Capital Distribution by Pipeline Step
+                    <div className="saas-card" style={{ padding: "20px" }}>
+                        <h3 style={{ margin: "0 0 12px", fontSize: "15px", fontWeight: 700, color: "#111827" }}>
+                            Order Capital by Pipeline Stage
                         </h3>
-                        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                            {stageRows.map((row, i) => (
-                                <div
-                                    key={i}
-                                    style={{
-                                        display: "flex",
-                                        justifyContent: "space-between",
-                                        alignItems: "center",
-                                        padding: "11px 14px",
-                                        background: row.bg,
-                                        borderRadius: "9px",
-                                        borderLeft: `4px solid ${row.color}`,
-                                    }}
-                                >
-                                    <div>
-                                        <div style={{ fontWeight: 700, fontSize: "13px", color: "#0f172a" }}>{row.label}</div>
-                                        <div style={{ fontSize: "11.5px", color: "#64748b" }}>{row.count} unit(s)</div>
+                        <div style={{ display: "flex", flexDirection: "column" }}>
+                            {stageRows.map((row, i) => {
+                                const barW = Math.min(100, Math.round(((row.amount || 0) / maxStageVal) * 100));
+                                return (
+                                    <div key={i} style={{ padding: "10px 2px", borderBottom: i < stageRows.length - 1 ? "1px solid #f3f4f6" : "none" }}>
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "13px", marginBottom: "5px" }}>
+                                            <span style={{ display: "inline-flex", alignItems: "center", gap: "7px", color: "#111827", fontWeight: 500 }}>
+                                                <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: row.dot }} />
+                                                <span>{row.label}</span>
+                                                <span style={{ color: "#6b7280", fontSize: "11.5px" }}>({row.count})</span>
+                                            </span>
+                                            <span style={{ fontWeight: 700, color: "#111827" }}>₹{row.amount.toLocaleString("en-IN")}</span>
+                                        </div>
+                                        <div style={{ height: "4px", borderRadius: "999px", background: "#f3f4f6", overflow: "hidden" }}>
+                                            <div style={{ width: `${row.amount > 0 ? Math.max(4, barW) : 0}%`, height: "100%", background: row.dot, borderRadius: "999px" }} />
+                                        </div>
                                     </div>
-                                    <div style={{ fontWeight: 800, fontSize: "16px", color: row.color }}>
-                                        ₹{row.amount.toLocaleString("en-IN")}
-                                    </div>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     </div>
                 </div>
             )}
 
-            {/* TAB 2: COMMISSION PAYOUTS PER COMPLETED UNIT */}
+            {/* TAB 2: COMMISSION PAYOUTS */}
             {activeTab === "payouts" && (
-                <div className="saas-card" style={{ padding: "20px" }}>
-                    <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", marginBottom: "16px" }}>
-                        <input
-                            type="text"
-                            placeholder="🔍 Search Order ID, product, brand, reviewer..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            className="saas-input"
-                            style={{ flex: "2 1 240px" }}
-                        />
+                <div className="data-table-container">
+                    <div style={{ padding: "12px 16px", borderBottom: "1px solid #eaecf0", display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                        <div style={{ position: "relative", flex: "2 1 240px" }}>
+                            <SearchIcon size={13} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#9ca3af" }} />
+                            <input
+                                type="text"
+                                placeholder="Search Order ID, product, brand, reviewer..."
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                className="saas-input"
+                                style={{ paddingLeft: "30px" }}
+                            />
+                        </div>
                         <select
                             value={statusFilter}
                             onChange={(e) => setStatusFilter(e.target.value)}
@@ -356,53 +319,61 @@ export default function MediatorEarnings() {
                     </div>
 
                     {filteredUnits.length === 0 ? (
-                        <div style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>No completed units match your filter.</div>
+                        <div style={{ textAlign: "center", padding: "40px", color: "#6b7280", fontSize: "13px" }}>No completed units match your filter.</div>
                     ) : (
-                        <div style={{ overflowX: "auto" }}>
+                        <div className="data-table-responsive">
                             <table className="data-table">
                                 <thead>
                                     <tr>
-                                        <th>Order ID / Date</th>
+                                        <th>Order ID &amp; Date</th>
                                         <th>Product &amp; Brand</th>
-                                        <th>Order Price</th>
-                                        <th>Commission</th>
-                                        <th>Status</th>
-                                        <th>Settlement Proof</th>
+                                        <th style={{ textAlign: "right" }}>Order Price</th>
+                                        <th style={{ textAlign: "right" }}>Commission</th>
+                                        <th style={{ textAlign: "center" }}>Status</th>
+                                        <th style={{ textAlign: "center" }}>Proof</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {filteredUnits.map((u) => (
                                         <tr key={u._id}>
                                             <td>
-                                                <div style={{ fontWeight: 700 }}>{u.orderId}</div>
-                                                <div style={{ fontSize: "11px", color: "#64748b" }}>
+                                                <div style={{ fontWeight: 600, fontFamily: "var(--mono)", fontSize: "12px", color: "#111827" }}>{u.orderId}</div>
+                                                <div style={{ fontSize: "11px", color: "#6b7280" }}>
                                                     {u.completedAt ? new Date(u.completedAt).toLocaleDateString("en-IN") : "—"}
                                                 </div>
                                             </td>
-                                            <td>
-                                                <div style={{ fontWeight: 700 }}>{u.productName}</div>
-                                                <div style={{ fontSize: "11px", color: "#64748b" }}>{u.brand} • {u.reviewerName}</div>
+                                            <td style={{ maxWidth: "240px" }}>
+                                                <div title={u.productName} style={{ fontWeight: 600, color: "#111827", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                                    {u.productName}
+                                                </div>
+                                                <div style={{ fontSize: "11px", color: "#6b7280" }}>{u.brand} · {u.reviewerName}</div>
                                             </td>
-                                            <td style={{ fontWeight: 700 }}>₹{u.price}</td>
-                                            <td style={{ fontWeight: 800, color: "#059669" }}>₹{u.settlementAmount}</td>
-                                            <td>
-                                                <span style={{
-                                                    padding: "3px 8px",
-                                                    borderRadius: "6px",
-                                                    fontSize: "11px",
-                                                    fontWeight: 700,
-                                                    background: u.settlementStatus === "settled" ? "#ecfdf5" : u.settlementStatus === "pending_confirmation" ? "#fffbeb" : "#f1f5f9",
-                                                    color: u.settlementStatus === "settled" ? "#047857" : u.settlementStatus === "pending_confirmation" ? "#b45309" : "#475569",
-                                                }}>
-                                                    {(u.settlementStatus || "unsettled").replace(/_/g, " ").toUpperCase()}
+                                            <td style={{ textAlign: "right", fontWeight: 600 }}>₹{u.price}</td>
+                                            <td style={{ textAlign: "right", fontWeight: 700, color: "#059669" }}>₹{u.settlementAmount}</td>
+                                            <td style={{ textAlign: "center" }}>
+                                                <span
+                                                    className="dot-pill"
+                                                    style={{
+                                                        background: u.settlementStatus === "settled" ? "#ecfdf5" : u.settlementStatus === "pending_confirmation" ? "#fffbeb" : "#f3f4f6",
+                                                        color: u.settlementStatus === "settled" ? "#065f46" : u.settlementStatus === "pending_confirmation" ? "#92400e" : "#374151",
+                                                        textTransform: "capitalize",
+                                                    }}
+                                                >
+                                                    <span className="dot" style={{ background: u.settlementStatus === "settled" ? "#059669" : u.settlementStatus === "pending_confirmation" ? "#d97706" : "#9ca3af" }} />
+                                                    {(u.settlementStatus || "unsettled").replace(/_/g, " ")}
                                                 </span>
                                             </td>
-                                            <td>
+                                            <td style={{ textAlign: "center" }}>
                                                 {u.settlementScreenshot ? (
-                                                    <div onClick={() => setSelectedProof({ url: u.settlementScreenshot, title: "Settlement Proof" })} style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                                                        <ProofThumbnail url={u.settlementScreenshot} size={28} />
-                                                        <span style={{ fontSize: "11px", color: "#2563eb", fontWeight: 700 }}>View</span>
-                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSelectedProof({ url: u.settlementScreenshot, title: "Settlement Proof" })}
+                                                        className="table-btn table-btn-outline"
+                                                        style={{ padding: "3px 8px", fontSize: "11px" }}
+                                                    >
+                                                        <ProofThumbnail url={u.settlementScreenshot} size={18} />
+                                                        <span>View</span>
+                                                    </button>
                                                 ) : "—"}
                                             </td>
                                         </tr>
@@ -416,48 +387,52 @@ export default function MediatorEarnings() {
 
             {/* TAB 3: BALANCE TRANSACTIONS */}
             {activeTab === "transactions" && (
-                <div className="saas-card" style={{ padding: "20px" }}>
+                <div className="data-table-container">
                     {transactions.length === 0 ? (
-                        <div style={{ textAlign: "center", padding: "40px", color: "#64748b" }}>No direct balance transactions recorded yet.</div>
+                        <div style={{ textAlign: "center", padding: "40px", color: "#6b7280", fontSize: "13px" }}>No direct balance transactions recorded yet.</div>
                     ) : (
-                        <div style={{ overflowX: "auto" }}>
+                        <div className="data-table-responsive">
                             <table className="data-table">
                                 <thead>
                                     <tr>
                                         <th>Date</th>
                                         <th>Direction</th>
-                                        <th>Amount</th>
+                                        <th style={{ textAlign: "right" }}>Amount</th>
                                         <th>Reason / Note</th>
-                                        <th>Status</th>
-                                        <th>Proof</th>
+                                        <th style={{ textAlign: "center" }}>Status</th>
+                                        <th style={{ textAlign: "center" }}>Proof</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {transactions.map((tx) => (
-                                        <tr key={tx._id}>
-                                            <td>{new Date(tx.createdAt).toLocaleString("en-IN")}</td>
-                                            <td>
-                                                <span style={{ fontWeight: 700, color: tx.direction === "executive_to_mediator" ? "#1d4ed8" : "#059669" }}>
-                                                    {tx.direction === "executive_to_mediator" ? "📥 Received from Executive" : "📤 Returned to Executive"}
-                                                </span>
-                                            </td>
-                                            <td style={{ fontWeight: 800 }}>₹{tx.amount?.toLocaleString("en-IN")}</td>
-                                            <td>
-                                                <div><b>{tx.reason}</b></div>
-                                                {tx.message && <div style={{ fontSize: "11px", color: "#64748b" }}>{tx.message}</div>}
-                                            </td>
-                                            <td>
-                                                <span style={{ fontWeight: 700, textTransform: "uppercase", fontSize: "11px" }}>{tx.status}</span>
-                                            </td>
-                                            <td>
-                                                {tx.paymentScreenshot && (
-                                                    <div onClick={() => setSelectedProof({ url: tx.paymentScreenshot, title: "Balance Transfer Proof" })} style={{ cursor: "pointer" }}>
-                                                        <ProofThumbnail url={tx.paymentScreenshot} size={28} />
-                                                    </div>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))}
+                                    {transactions.map((tx) => {
+                                        const isIn = tx.direction === "executive_to_mediator";
+                                        return (
+                                            <tr key={tx._id}>
+                                                <td style={{ color: "#6b7280", fontSize: "12px" }}>{new Date(tx.createdAt).toLocaleString("en-IN")}</td>
+                                                <td>
+                                                    <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontWeight: 600, color: isIn ? "#065f46" : "#374151" }}>
+                                                        {isIn ? <ArrowDownLeftIcon size={13} /> : <ArrowUpRightIcon size={13} />}
+                                                        {isIn ? "Received from Exec" : "Returned to Exec"}
+                                                    </span>
+                                                </td>
+                                                <td style={{ textAlign: "right", fontWeight: 700, color: "#111827" }}>₹{tx.amount?.toLocaleString("en-IN")}</td>
+                                                <td>
+                                                    <div style={{ fontWeight: 500, color: "#111827" }}>{tx.reason}</div>
+                                                    {tx.message && <div style={{ fontSize: "11px", color: "#6b7280" }}>{tx.message}</div>}
+                                                </td>
+                                                <td style={{ textAlign: "center" }}>
+                                                    <span className="dot-pill" style={{ textTransform: "capitalize" }}>{tx.status}</span>
+                                                </td>
+                                                <td style={{ textAlign: "center" }}>
+                                                    {tx.paymentScreenshot ? (
+                                                        <div style={{ display: "inline-flex" }}>
+                                                            <ProofThumbnail url={tx.paymentScreenshot} size={26} onClick={() => setSelectedProof({ url: tx.paymentScreenshot, title: "Balance Transfer Proof" })} />
+                                                        </div>
+                                                    ) : "—"}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         </div>
@@ -466,12 +441,16 @@ export default function MediatorEarnings() {
             )}
 
             {selectedProof && (
-                <ProofPreviewModal
-                    url={selectedProof.url}
-                    title={selectedProof.title}
-                    onClose={() => setSelectedProof(null)}
-                />
+                <ProofPreviewModal url={selectedProof.url} title={selectedProof.title} onClose={() => setSelectedProof(null)} />
             )}
+
+            <PaymentHistoryModal
+                isOpen={showHistoryModal}
+                onClose={() => setShowHistoryModal(false)}
+                title={`Payment History · ${mediator.name || "Mediator"}`}
+                subtitle="Chronological history of Executive advances, direct top-ups, returned refunds, and settled commissions"
+                events={paymentHistory}
+            />
         </div>
     );
 }

@@ -1,4 +1,7 @@
 import * as XLSX from "xlsx";
+import { isUnitReviewVerified as sharedIsUnitReviewVerified, resolveInclusiveUnitPrice } from "./campaignConfig";
+
+export const isUnitReviewVerified = sharedIsUnitReviewVerified;
 
 /**
  * Normalizes a candidate URL string for Excel/PDF exports.
@@ -40,13 +43,13 @@ export const resolveUnitLiveReviewUrl = (u = {}) => {
  * Converts URL cells on a worksheet to active Excel hyperlinks without exceeding
  * Excel's 255-character formula literal limit (uses native <hyperlink> for longer URLs).
  */
-export const applyExcelHyperlinks = (ws, rows = [], targetHeaders = null) => {
+export const applyExcelHyperlinks = (ws, rows = [], targetHeaders = null, headerRowIdx = 0) => {
     if (!ws || !rows || rows.length === 0) return ws;
     const headers = Object.keys(rows[0]);
     const headerSet = targetHeaders ? new Set(targetHeaders) : null;
 
     rows.forEach((rowObj, idx) => {
-        const r = idx + 1;
+        const r = headerRowIdx + idx + 1;
         headers.forEach((h, c) => {
             if (headerSet && !headerSet.has(h)) return;
             const cleanUrl = normalizeExcelUrl(rowObj[h]);
@@ -68,6 +71,150 @@ export const applyExcelHyperlinks = (ws, rows = [], targetHeaders = null) => {
     });
 
     return ws;
+};
+
+/**
+ * Appends a dedicated "Live Reviews Summary" sheet inside the SAME workbook showing
+ * Total Live Reviews count, Total Value with live reviews active, and all active Reviewer IDs/links.
+ */
+export const appendLiveReviewsSummarySheet = (wb, brandName = "Brand", ordersOrUnitItems = []) => {
+    if (!wb) return;
+    const liveRows = [];
+    let totalLiveValue = 0;
+    const uniqueReviewIds = new Set();
+
+    const processUnit = (order, u) => {
+        if (!isUnitReviewVerified(u)) return;
+        const basePrice = resolveInclusiveUnitPrice(order) || Number(order?.price) || 0;
+        const purchasePrice =
+            u.purchasePrice !== undefined && u.purchasePrice !== null
+                ? Number(u.purchasePrice)
+                : basePrice;
+        const deliveryFee = Number(u.deliveryFee) || 0;
+        const totalAmount = Number(u.totalPurchasedAmount) || (purchasePrice + deliveryFee);
+        const liveUrl = resolveUnitLiveReviewUrl(u);
+        const reviewerAcc = (u.reviewerName || "").trim();
+
+        totalLiveValue += totalAmount;
+        if (liveUrl) uniqueReviewIds.add(liveUrl);
+        else if (reviewerAcc) uniqueReviewIds.add(reviewerAcc);
+
+        liveRows.push({
+            "S.No.": liveRows.length + 1,
+            "Marketplace Order ID": (u.orderId || "").trim() || "—",
+            "Product Name": (order?.productName || "").trim() || "—",
+            "Brand": (order?.brand || brandName || "").trim() || "—",
+            "Platform": (order?.orderPlatform || "").trim() || "—",
+            "Price with Live Review (₹)": totalAmount,
+            "Reviewer Account / ID": reviewerAcc || "—",
+            "Assigned Mediator": (u.mediatorId?.name || "").trim() || "—",
+            "Live Review / Profile Link": liveUrl || "—",
+            "Review Verified Date": u.reviewVerifiedAt || u.completedAt
+                ? new Date(u.reviewVerifiedAt || u.completedAt).toLocaleDateString("en-IN")
+                : "Verified",
+        });
+    };
+
+    (ordersOrUnitItems || []).forEach((entry) => {
+        if (entry?.unit) {
+            processUnit(entry.order || entry.campaignOrder || entry, entry.unit);
+        } else {
+            (entry?.orderUnits || []).forEach((u) => processUnit(entry, u));
+        }
+    });
+
+    const kpiRows = [
+        { "Live Reviews KPI Metric": "Brand Name", "Summary Value": brandName || "All Brands" },
+        { "Live Reviews KPI Metric": "Total Number of Live Reviews Active", "Summary Value": liveRows.length },
+        { "Live Reviews KPI Metric": "Total Price / Value with Live Reviews Active (₹)", "Summary Value": `₹${Math.round(totalLiveValue).toLocaleString("en-IN")}` },
+        { "Live Reviews KPI Metric": "Unique Active Reviewer IDs / Profile Links", "Summary Value": uniqueReviewIds.size },
+        { "Live Reviews KPI Metric": "Generated At", "Summary Value": new Date().toLocaleString("en-IN") },
+    ];
+
+    const wsLive = XLSX.utils.json_to_sheet(kpiRows);
+    const headerRowOffset = kpiRows.length + 2; // Row 0 header + 5 rows + 1 blank line -> Table header on Row 7 (index 7)
+
+    if (liveRows.length > 0) {
+        XLSX.utils.sheet_add_json(wsLive, liveRows, { origin: { r: headerRowOffset, c: 0 } });
+        applyExcelHyperlinks(wsLive, liveRows, ["Live Review / Profile Link"], headerRowOffset);
+    } else {
+        XLSX.utils.sheet_add_json(
+            wsLive,
+            [{ "Notice": "No active verified live reviews found in this export scope." }],
+            { origin: { r: headerRowOffset, c: 0 } }
+        );
+    }
+
+    wsLive["!cols"] = [
+        { wch: 46 }, // S.No / KPI label
+        { wch: 28 }, // Order ID / KPI val
+        { wch: 42 }, // Product Name
+        { wch: 18 }, // Brand
+        { wch: 14 }, // Platform
+        { wch: 24 }, // Price with Live Review
+        { wch: 24 }, // Reviewer Account / ID
+        { wch: 22 }, // Assigned Mediator
+        { wch: 52 }, // Live Review / Profile Link
+        { wch: 20 }, // Review Verified Date
+    ];
+
+    XLSX.utils.book_append_sheet(wb, wsLive, "Live Reviews Summary");
+};
+
+/**
+ * Generates Pre-Payment Batch Verification Excel for Anuj Kashyap / Admin to inspect
+ * Total Quantity, Base Price, Platform Fees, Other/Additional Fees, and Total Payable.
+ */
+export const exportBrandSpecVerificationExcel = (ordersOrSingle = [], brandName = "Brand") => {
+    const list = Array.isArray(ordersOrSingle) ? ordersOrSingle : [ordersOrSingle];
+    const valid = list.filter(Boolean);
+    if (valid.length === 0) return;
+
+    const rows = valid.map((ord, idx) => {
+        const pb = ord.paymentBreakdown || {};
+        const qty = ord.quantity || pb.quantity || (ord.orderUnits || []).length || 1;
+        const baseUnit = Number(ord.basePrice ?? pb.unitPrice ?? ord.price) || 0;
+        const feePerUnit = Number(pb.platformFeePerUnit) || 0;
+        const feeTotal = Number(pb.platformFeeTotal) || Math.round(feePerUnit * qty);
+        const addPerUnit = Number(pb.additionalFeePerUnit) || (qty > 0 && pb.additionalFee ? Number((pb.additionalFee / qty).toFixed(2)) : 0);
+        const addTotal = Number(pb.additionalFee) || Math.round(addPerUnit * qty);
+        const inclusiveUnit = resolveInclusiveUnitPrice(ord) || Number((baseUnit + feePerUnit + addPerUnit).toFixed(2));
+        const totalPayable = Number(pb.totalPayable) || Math.round(inclusiveUnit * qty);
+
+        return {
+            "S.No.": idx + 1,
+            "Batch ID": ord._id?.toString() || "—",
+            "Brand": ord.brand || brandName || "—",
+            "Product Name": ord.productName || "—",
+            "Product Link": normalizeExcelUrl(ord.productLink) || "—",
+            "Platform": ord.orderPlatform || "—",
+            "Total Quantity": qty,
+            "Base Product Price / Unit (₹)": baseUnit,
+            "Platform Fee / Unit (₹)": feePerUnit,
+            "Total Platform Fees (₹)": feeTotal,
+            "Additional / Other Fee / Unit (₹)": addPerUnit,
+            "Total Other Fees (₹)": addTotal,
+            "Inclusive Price / Product (₹)": inclusiveUnit,
+            "Total Payable (₹)": totalPayable,
+            "Paid Amount (₹)": Number(pb.paidAmount) || 0,
+            "Season": ord.season || "—",
+            "Initial Rating": ord.initialRating !== null && ord.initialRating !== undefined ? `${ord.initialRating}/5` : "—",
+            "Approval Stage": (ord.approvalStatus || "").replace(/_/g, " ").toUpperCase(),
+        };
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(rows);
+    applyExcelHyperlinks(ws, rows, ["Product Link"]);
+    ws["!cols"] = [
+        { wch: 7 }, { wch: 24 }, { wch: 18 }, { wch: 36 }, { wch: 42 }, { wch: 13 },
+        { wch: 15 }, { wch: 24 }, { wch: 22 }, { wch: 22 }, { wch: 26 }, { wch: 20 },
+        { wch: 25 }, { wch: 18 }, { wch: 16 }, { wch: 10 }, { wch: 14 }, { wch: 26 },
+    ];
+    XLSX.utils.book_append_sheet(wb, ws, "Batch Verification Check");
+    const today = new Date().toISOString().split("T")[0];
+    const cleanName = (valid[0]?.brand || brandName || "Brand").replace(/[^a-zA-Z0-9_-]/g, "_");
+    XLSX.writeFile(wb, `${cleanName}_Batch_Verification_${today}.xlsx`);
 };
 
 /**
@@ -95,7 +242,7 @@ export const exportCompleteBrandExcel = (brandName, orders = []) => {
 
     orders.forEach((order) => {
         const units = order.orderUnits || [];
-        const basePrice = Number(order.price) || 0;
+        const basePrice = resolveInclusiveUnitPrice(order) || Number(order.price) || 0;
 
         units.forEach((u, uIdx) => {
             const purchasePrice =
@@ -111,7 +258,7 @@ export const exportCompleteBrandExcel = (brandName, orders = []) => {
             if (u.status === "completed") grandCompleted++;
             else if (u.status === "in_progress") grandInProgress++;
             else if (u.status === "pending_refund") grandPendingRefund++;
-            else if (u.status === "pending_verification") grandPendingVerification++;
+            else if (u.status === "pending_verification" || u.status === "pending_review_verification") grandPendingVerification++;
             else if (u.status === "pending_payment") grandPendingPayment++;
             else grandUnassigned++;
 
@@ -127,7 +274,7 @@ export const exportCompleteBrandExcel = (brandName, orders = []) => {
                 "Platform": order.orderPlatform || "—",
                 "Product Link": normalizeExcelUrl(order.productLink) || "—",
                 "Live Review / Profile Link": resolveUnitLiveReviewUrl(u) || "—",
-                "Review Lived": u.reviewLived ? "TRUE" : "FALSE",
+                "Review Lived": isUnitReviewVerified(u) ? "TRUE" : "FALSE",
                 "Base Fixed Price (₹)": basePrice,
                 "Actual Purchase Price (₹)": purchasePrice,
                 "Price Hike (₹)": hikeAmount,
@@ -266,6 +413,9 @@ export const exportCompleteBrandExcel = (brandName, orders = []) => {
     wsSummary["!cols"] = [{ wch: 30 }, { wch: 30 }];
     XLSX.utils.book_append_sheet(wb, wsSummary, "Brand Overview Summary");
 
+    // Sheet 3: Dedicated Live Reviews Summary (inside same workbook)
+    appendLiveReviewsSummarySheet(wb, brandName, orders);
+
     // Write file
     XLSX.writeFile(wb, `${cleanBrandName}_Complete_Master_Fulfillment_${today}.xlsx`);
 };
@@ -286,7 +436,7 @@ export const exportFilteredUnitsExcel = (brandName, unitsWithOrder = [], filterS
     const unitRows = unitsWithOrder.map((item, idx) => {
         const u = item.unit || item;
         const order = item.order || item.campaignOrder || {};
-        const basePrice = Number(order.price !== undefined ? order.price : item.basePrice) || 0;
+        const basePrice = resolveInclusiveUnitPrice(order) || Number(order.price !== undefined ? order.price : item.basePrice) || 0;
         const purchasePrice =
             u.purchasePrice !== undefined && u.purchasePrice !== null
                 ? Number(u.purchasePrice)
@@ -307,7 +457,7 @@ export const exportFilteredUnitsExcel = (brandName, unitsWithOrder = [], filterS
             "Platform": order.orderPlatform || item.orderPlatform || "—",
             "Product Link": normalizeExcelUrl(order.productLink || item.productLink) || "—",
             "Live Review / Profile Link": resolveUnitLiveReviewUrl(u) || "—",
-            "Review Lived": u.reviewLived ? "TRUE" : "FALSE",
+            "Review Lived": isUnitReviewVerified(u) ? "TRUE" : "FALSE",
             "Base Fixed Price (₹)": basePrice,
             "Actual Purchase Price (₹)": purchasePrice,
             "Price Hike (₹)": hikeAmount,
@@ -424,6 +574,9 @@ export const exportFilteredUnitsExcel = (brandName, unitsWithOrder = [], filterS
     wsFilter["!cols"] = [{ wch: 26 }, { wch: 34 }];
     XLSX.utils.book_append_sheet(wb, wsFilter, "Active Filters");
 
+    // Dedicated Live Reviews Summary inside Filtered Excel
+    appendLiveReviewsSummarySheet(wb, brandName, unitsWithOrder);
+
     XLSX.writeFile(wb, `${cleanBrandName}_Filtered_Units_Ledger_${today}.xlsx`);
 };
 
@@ -450,7 +603,7 @@ export const exportSellerBrandExcel = (brandName, ordersOrUnitItems = [], option
     const today = new Date().toISOString().split("T")[0];
 
     const appendUnitRow = (rows, order, u) => {
-        const basePrice = Number(order?.price) || 0;
+        const basePrice = resolveInclusiveUnitPrice(order) || Number(order?.price) || 0;
         const purchasePrice =
             u.purchasePrice !== undefined && u.purchasePrice !== null
                 ? Number(u.purchasePrice)
@@ -475,7 +628,7 @@ export const exportSellerBrandExcel = (brandName, ordersOrUnitItems = [], option
                 normalizeExcelUrl(u.postDeliveryDetails?.invoiceScreenshot) || "—",
             "Product Link": normalizeExcelUrl(order?.productLink) || "—",
             "Live Review Link": resolveUnitLiveReviewUrl(u) || "—",
-            "Review Lived": u.reviewLived ? "TRUE" : "FALSE",
+            "Review Lived": isUnitReviewVerified(u) ? "TRUE" : "FALSE",
             "Reviewer Account": (u.reviewerName || "").trim() || "—",
             "Assigned Mediator": (u.mediatorId?.name || "").trim() || "—",
             "Mediator Code": (u.mediatorId?.mediatorCode || "").trim() || "—",
@@ -534,6 +687,8 @@ export const exportSellerBrandExcel = (brandName, ordersOrUnitItems = [], option
 
     const fileSuffix = options?.fileSuffix ? `_${options.fileSuffix}` : "";
     XLSX.utils.book_append_sheet(wb, ws, "Seller Report");
+    // Sheet 2 in same Excel file: Dedicated Live Reviews Summary
+    appendLiveReviewsSummarySheet(wb, brandName, ordersOrUnitItems);
     XLSX.writeFile(wb, `${cleanBrandName}_Seller_Sheet${fileSuffix}_${today}.xlsx`);
 };
 

@@ -317,7 +317,24 @@ const orderUnitSchema = new mongoose.Schema({
         reportedAt: { type: Date, default: null },
         resolved: { type: Boolean, default: false },
         resolvedAt: { type: Date, default: null },
-    }
+    },
+    // Brand-uploaded product photo(s) for units in pending_refund so mediators can download & use in Amazon review
+    reviewReferenceImage: {
+        type: String,
+        default: null,
+    },
+    reviewReferenceImages: {
+        type: [String],
+        default: [],
+    },
+    reviewReferenceImageUploadedAt: {
+        type: Date,
+        default: null,
+    },
+    actualRefundAmount: {
+        type: Number,
+        default: null,
+    },
 }, { timestamps: true });
 
 const orderSummarySchema = new mongoose.Schema({
@@ -400,6 +417,10 @@ const orderSchema = new mongoose.Schema({
         required: true,
         trim: true,
     },
+    basePrice: {
+        type: Number,
+        default: null,
+    },
     quantity: {
         type: Number,
         required: true,
@@ -428,7 +449,7 @@ const orderSchema = new mongoose.Schema({
     },
     approvalStatus: {
         type: String,
-        enum: ["approved", "payment_pending", "pending_verification", "rejected"],
+        enum: ["approved", "pending_spec_verification", "payment_pending", "pending_verification", "rejected"],
         default: "approved",
     },
     routedToExecutiveId: {
@@ -465,7 +486,9 @@ const orderSchema = new mongoose.Schema({
         productSubtotal: { type: Number, default: 0 },
         platformFeePerUnit: { type: Number, default: 0 },
         platformFeeTotal: { type: Number, default: 0 },
+        additionalFeePerUnit: { type: Number, default: 0 },
         additionalFee: { type: Number, default: 0 },
+        inclusiveUnitPrice: { type: Number, default: 0 },
         totalPayable: { type: Number, default: 0 },
         paidAmount: { type: Number, default: 0 },
         paymentMode: { type: String, trim: true, default: null },
@@ -478,6 +501,10 @@ const orderSchema = new mongoose.Schema({
             default: "pending",
         },
         submittedAt: { type: Date, default: null },
+        combinedPaymentGroupId: { type: String, default: null },
+        combinedOrderIds: { type: [mongoose.Schema.Types.ObjectId], default: [] },
+        specVerifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+        specVerifiedAt: { type: Date, default: null },
     },
     summary: {
         type: orderSummarySchema,

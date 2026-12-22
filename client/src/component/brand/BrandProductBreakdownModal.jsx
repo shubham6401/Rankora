@@ -1,48 +1,23 @@
 import { useState, useMemo } from "react";
 import * as XLSX from "xlsx";
 import PriceDisplay from "../common/PriceDisplay";
-import { normalizeExcelUrl, resolveUnitLiveReviewUrl, applyExcelHyperlinks } from "../../utils/brandExcelExport";
+import {
+    normalizeExcelUrl,
+    resolveUnitLiveReviewUrl,
+    applyExcelHyperlinks,
+    isUnitReviewVerified,
+    appendLiveReviewsSummarySheet,
+} from "../../utils/brandExcelExport";
 import "../../styles/brandDashboard.css";
 
 export default function BrandProductBreakdownModal({ order, onClose }) {
-    if (!order) return null;
-
     const [statusFilter, setStatusFilter] = useState("all");
     const [proofFilter, setProofFilter] = useState("all");
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedUnitForProofs, setSelectedUnitForProofs] = useState(null);
     const [zoomedImage, setZoomedImage] = useState(null);
 
-    const units = order.orderUnits || [];
-    const summary = order.summary || {
-        unassigned: 0,
-        assigned: 0,
-        inProgress: 0,
-        pendingRefund: 0,
-        completed: 0,
-    };
-
-    const totalScheduled = order.quantity || units.length || 0;
-
-    // Format readable status label
-    const formatStatus = (st = "") => {
-        switch (st) {
-            case "unassigned":
-                return "Pending";
-            case "assigned":
-                return "Assigned";
-            case "in_progress":
-                return "In Progress";
-            case "pending_refund":
-                return "Under Review";
-            case "completed":
-                return "Completed";
-            case "pending_payment":
-                return "Processing";
-            default:
-                return st ? st.replace(/_/g, " ") : "Pending";
-        }
-    };
+    const units = useMemo(() => order?.orderUnits || [], [order?.orderUnits]);
 
     // Calculate uploaded proof count out of 4
     const getProofCount = (unit) => {
@@ -57,8 +32,6 @@ export default function BrandProductBreakdownModal({ order, onClose }) {
     // Filter units
     const filteredUnits = useMemo(() => {
         return units.filter((unit, idx) => {
-            const unitStatus = unit.status || "unassigned";
-
             // Status filter (Robust & Case-Insensitive)
             if (statusFilter !== "all") {
                 const s = statusFilter.toLowerCase().trim();
@@ -114,6 +87,38 @@ export default function BrandProductBreakdownModal({ order, onClose }) {
         });
     }, [units, statusFilter, proofFilter, searchQuery]);
 
+    if (!order) return null;
+
+    const summary = order.summary || {
+        unassigned: 0,
+        assigned: 0,
+        inProgress: 0,
+        pendingRefund: 0,
+        completed: 0,
+    };
+
+    const totalScheduled = order.quantity || units.length || 0;
+
+    // Format readable status label
+    const formatStatus = (st = "") => {
+        switch (st) {
+            case "unassigned":
+                return "Pending";
+            case "assigned":
+                return "Assigned";
+            case "in_progress":
+                return "In Progress";
+            case "pending_refund":
+                return "Under Review";
+            case "completed":
+                return "Completed";
+            case "pending_payment":
+                return "Processing";
+            default:
+                return st ? st.replace(/_/g, " ") : "Pending";
+        }
+    };
+
     // Handle Excel Download
     const handleDownloadExcel = () => {
         const rows = filteredUnits.map((u) => {
@@ -134,7 +139,7 @@ export default function BrandProductBreakdownModal({ order, onClose }) {
                 "Platform": order.orderPlatform || "N/A",
                 "Product Link": normalizeExcelUrl(order.productLink) || "N/A",
                 "Live Review / Profile Link": resolveUnitLiveReviewUrl(u) || "N/A",
-                "Review Lived": u.reviewLived ? "TRUE" : "FALSE",
+                "Review Lived": isUnitReviewVerified(u) ? "TRUE" : "FALSE",
                 "Base Price (₹)": order.price || 0,
                 "Actual Purchase Price (₹)": u.purchasePrice !== undefined && u.purchasePrice !== null ? u.purchasePrice : (order.price || 0),
                 "Price Hike (₹)": (u.purchasePrice && u.purchasePrice > (order.price || 0)) ? (u.purchasePrice - order.price) : 0,
@@ -198,6 +203,11 @@ export default function BrandProductBreakdownModal({ order, onClose }) {
 
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, "Product Units & Proofs");
+        appendLiveReviewsSummarySheet(
+            workbook,
+            order.brand || "Brand",
+            filteredUnits.map((u) => ({ unit: u, order }))
+        );
 
         const cleanName = (order.productName || "Product")
             .replace(/[^a-zA-Z0-9_-]/g, "_")

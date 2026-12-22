@@ -4215,3 +4215,167 @@
 
 
 
+
+
+/* ==========================================================================
+   DRIBBBLE SAAS OVERHAUL — CLEAN NON-AI SURFACE & HIGH-DENSITY DATAGRID
+   ========================================================================== */
+.brand-emitly-shell {
+    font-family: var(--font-body, 'Inter', sans-serif);
+    font-variant-numeric: tabular-nums;
+    background: #f6f7f9;
+    padding: 22px 24px 56px !important;
+    max-width: 1380px !important;
+    margin: 0 auto !important;
+}
+
+.brand-clean-header {
+    background: transparent !important;
+    border: none !important;
+    border-bottom: 1px solid #e5e7eb !important;
+    border-radius: 0 !important;
+    padding: 0 0 16px 0 !important;
+    margin-bottom: 18px !important;
+    box-shadow: none !important;
+}
+
+.brand-clean-header .brand-simple-title {
+    font-size: 21px !important;
+    font-weight: 700 !important;
+    color: #111827 !important;
+    letter-spacing: -0.025em !important;
+}
+
+.brand-clean-header .brand-simple-sub {
+    font-size: 13px !important;
+    color: #6b7280 !important;
+}
+
+.brand-clean-kpi-grid {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)) !important;
+    gap: 12px !important;
+    margin-bottom: 18px !important;
+}
+
+.brand-clean-kpi {
+    background: #ffffff !important;
+    border: 1px solid #e5e7eb !important;
+    border-radius: 10px !important;
+    padding: 14px 16px !important;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03) !important;
+}
+
+.brand-clean-kpi:hover {
+    border-color: #d1d5db !important;
+    transform: none !important;
+}
+
+.brand-clean-kpi .analytics-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #6b7280 !important;
+}
+
+.kpi-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.brand-clean-kpi .analytics-value {
+    font-size: 21px !important;
+    font-weight: 700 !important;
+    color: #111827 !important;
+    margin-top: 4px !important;
+}
+
+.brand-emitly-shell .simple-filter-row {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-bottom: none;
+    border-radius: 10px 10px 0 0;
+    padding: 12px 14px;
+    margin-bottom: 0 !important;
+}
+
+.brand-emitly-shell .simple-search-box {
+    border-color: #d1d5db;
+    border-radius: 8px;
+}
+
+.brand-emitly-shell .simple-filter-field {
+    border-color: #d1d5db;
+    border-radius: 8px;
+}
+
+.brand-emitly-shell .simple-table-wrapper {
+    border-radius: 0 0 10px 10px !important;
+    border: 1px solid #e5e7eb !important;
+    box-shadow: none !important;
+}
+
+.brand-emitly-shell .simple-data-table th {
+    background: #f9fafb !important;
+    color: #6b7280 !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    border-bottom: 1px solid #eaecf0 !important;
+    padding: 10px 12px !important;
+}
+
+.brand-emitly-shell .simple-data-table td {
+    padding: 10px 12px !important;
+    border-bottom: 1px solid #f2f4f7 !important;
+}
+
+.brand-emitly-shell .simple-row.row-wh-highlight,
+.brand-emitly-shell .simple-row.row-em-highlight {
+    background: #ffffff !important;
+}
+
+.brand-emitly-shell .simple-row:hover {
+    background: #f9fafb !important;
+}
+
+.brand-segmented-exports {
+    display: inline-flex;
+    align-items: center;
+    background: #ffffff;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.brand-segmented-exports button {
+    padding: 7px 11px;
+    background: transparent;
+    border: none;
+    border-right: 1px solid #e5e7eb;
+    font-size: 12px;
+    font-weight: 600;
+    color: #374151;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.14s ease, color 0.14s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+}
+
+.brand-segmented-exports button:last-child {
+    border-right: none;
+}
+
+.brand-segmented-exports button:hover {
+    background: #f9fafb;
+    color: #111827;
+}

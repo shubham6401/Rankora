@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { createBrandOrder, resubmitBrandOrder } from "../../services/brand/orders";
 import {
     PLATFORM_OPTIONS,
@@ -15,6 +15,25 @@ export default function BrandAddOrderModal({
 }) {
     if (variant === "modal" && !isOpen) return null;
 
+    return (
+        <BrandAddOrderModalContent
+            key={editOrder?._id || "new"}
+            variant={variant}
+            onClose={onClose}
+            onSuccess={onSuccess}
+            brandUser={brandUser}
+            editOrder={editOrder}
+        />
+    );
+}
+
+function BrandAddOrderModalContent({
+    variant = "modal",
+    onClose,
+    onSuccess,
+    brandUser = {},
+    editOrder = null,
+}) {
     const isPage = variant === "page";
     const isResubmit = Boolean(editOrder?._id);
 
@@ -22,7 +41,9 @@ export default function BrandAddOrderModal({
     const [productLink, setProductLink] = useState(editOrder?.productLink || "");
     const [orderPlatform, setOrderPlatform] = useState(editOrder?.orderPlatform || "Amazon");
     const [quantity, setQuantity] = useState(editOrder?.quantity || 1);
-    const [price, setPrice] = useState(editOrder?.price || "");
+    const [price, setPrice] = useState(
+        editOrder?.basePrice ?? editOrder?.paymentBreakdown?.unitPrice ?? editOrder?.price ?? ""
+    );
     const [initialRating, setInitialRating] = useState(
         editOrder?.initialRating !== null && editOrder?.initialRating !== undefined
             ? String(editOrder.initialRating)
@@ -36,16 +57,15 @@ export default function BrandAddOrderModal({
     const [platformFeePerUnit, setPlatformFeePerUnit] = useState(
         editOrder?.paymentBreakdown?.platformFeePerUnit ?? getDefaultPlatformFee(editOrder?.orderPlatform || "Amazon")
     );
-    const [additionalFee, setAdditionalFee] = useState(editOrder?.paymentBreakdown?.additionalFee ?? 0);
+    const initAddPerUnit =
+        editOrder?.paymentBreakdown?.additionalFeePerUnit ??
+        (editOrder?.paymentBreakdown?.additionalFee && editOrder?.quantity
+            ? Number((editOrder.paymentBreakdown.additionalFee / Math.max(1, editOrder.quantity)).toFixed(2))
+            : 0);
+    const [additionalFeePerUnit, setAdditionalFeePerUnit] = useState(initAddPerUnit);
 
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState("");
-
-    useEffect(() => {
-        if (!isResubmit) {
-            setPlatformFeePerUnit(getDefaultPlatformFee(orderPlatform));
-        }
-    }, [orderPlatform, isResubmit]);
 
     const handlePlatformChange = (nextPlatform) => {
         setOrderPlatform(nextPlatform);
@@ -55,10 +75,12 @@ export default function BrandAddOrderModal({
     const qtyNum = Math.max(0, Number(quantity) || 0);
     const unitPriceNum = Math.max(0, Number(price) || 0);
     const feePerUnitNum = Math.max(0, Number(platformFeePerUnit) || 0);
-    const addFeeNum = Math.max(0, Number(additionalFee) || 0);
+    const addFeePerUnitNum = Math.max(0, Number(additionalFeePerUnit) || 0);
     const productSubtotal = Math.round(qtyNum * unitPriceNum);
     const platformFeeTotal = Math.round(qtyNum * feePerUnitNum);
-    const totalPayable = productSubtotal + platformFeeTotal + addFeeNum;
+    const addFeeTotal = Math.round(qtyNum * addFeePerUnitNum);
+    const inclusiveUnitPrice = Number((unitPriceNum + feePerUnitNum + addFeePerUnitNum).toFixed(2));
+    const totalPayable = productSubtotal + platformFeeTotal + addFeeTotal;
 
     const seasonNum = Number(season);
     const finalSeason = season !== "" && Number.isFinite(seasonNum) && seasonNum >= 1 ? String(seasonNum) : "";
@@ -96,7 +118,8 @@ export default function BrandAddOrderModal({
             fd.append("season", finalSeason);
             if (initialRating !== "") fd.append("initialRating", String(initialRating));
             fd.append("platformFeePerUnit", String(feePerUnitNum));
-            fd.append("additionalFee", String(addFeeNum));
+            fd.append("additionalFeePerUnit", String(addFeePerUnitNum));
+            fd.append("additionalFee", String(addFeePerUnitNum));
 
             const res = isResubmit
                 ? await resubmitBrandOrder(editOrder._id, fd)
@@ -345,7 +368,7 @@ export default function BrandAddOrderModal({
                                         whiteSpace: "nowrap",
                                     }}
                                 >
-                                    ⭐ {initialRating !== "" ? `${Number(initialRating).toFixed(1)} / 5` : "— / 5"}
+                                    <span>Rating: {initialRating !== "" ? `${Number(initialRating).toFixed(1)} / 5` : "— / 5"}</span>
                                 </span>
                             </div>
                         </div>
@@ -380,25 +403,40 @@ export default function BrandAddOrderModal({
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", flexWrap: "wrap", gap: "8px" }}>
                             <div>
                                 <h3 style={{ margin: 0, fontSize: "14.5px", fontWeight: "800", color: "#0f172a" }}>
-                                    🏷️ {orderPlatform} Platform Fees & Cost Summary
+                                    {orderPlatform} Fees & Inclusive Unit Pricing
                                 </h3>
                                 <p style={{ margin: "2px 0 0", fontSize: "11.5px", color: "#64748b" }}>
-                                    Platform fees are auto-applied based on {orderPlatform}; you will pay this in the next step (Payment Pending).
+                                    First verified by Anuj Kashyap (Am11) / Admin, then unlocked in Payment Pending.
                                 </p>
                             </div>
-                            <span
-                                style={{
-                                    background: "#ecfdf5",
-                                    color: "#065f46",
-                                    border: "1px solid #a7f3d0",
-                                    padding: "4px 10px",
-                                    borderRadius: "999px",
-                                    fontSize: "12px",
-                                    fontWeight: "800",
-                                }}
-                            >
-                                Total Payable: ₹{totalPayable.toLocaleString("en-IN")}
-                            </span>
+                            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                                <span
+                                    style={{
+                                        background: "#eff6ff",
+                                        color: "#1d4ed8",
+                                        border: "1px solid #bfdbfe",
+                                        padding: "4px 10px",
+                                        borderRadius: "999px",
+                                        fontSize: "12px",
+                                        fontWeight: "800",
+                                    }}
+                                >
+                                    Price / Product: ₹{inclusiveUnitPrice.toLocaleString("en-IN")}
+                                </span>
+                                <span
+                                    style={{
+                                        background: "#ecfdf5",
+                                        color: "#065f46",
+                                        border: "1px solid #a7f3d0",
+                                        padding: "4px 10px",
+                                        borderRadius: "999px",
+                                        fontSize: "12px",
+                                        fontWeight: "800",
+                                    }}
+                                >
+                                    Total Payable: ₹{totalPayable.toLocaleString("en-IN")}
+                                </span>
+                            </div>
                         </div>
 
                         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "10px", marginBottom: "12px" }}>
@@ -417,13 +455,13 @@ export default function BrandAddOrderModal({
 
                             <div>
                                 <label style={{ display: "block", fontSize: "11.5px", fontWeight: "700", color: "#475569", marginBottom: "4px" }}>
-                                    Additional / Handling Fee (₹)
+                                    Additional / Handling Fee / Unit (₹)
                                 </label>
                                 <input
                                     type="number"
                                     min="0"
-                                    value={additionalFee}
-                                    onChange={(e) => setAdditionalFee(e.target.value)}
+                                    value={additionalFeePerUnit}
+                                    onChange={(e) => setAdditionalFeePerUnit(e.target.value)}
                                     style={{ width: "100%", padding: "7px 10px", borderRadius: "7px", border: "1px solid #cbd5e1", fontSize: "13px", background: "#fff" }}
                                 />
                             </div>
@@ -438,24 +476,29 @@ export default function BrandAddOrderModal({
                                 fontSize: "12.5px",
                                 display: "grid",
                                 gap: "4px",
+                                fontVariantNumeric: "tabular-nums",
                             }}
                         >
                             <div style={{ display: "flex", justifyContent: "space-between", color: "#475569" }}>
-                                <span>Product Cost ({qtyNum} × ₹{unitPriceNum.toLocaleString("en-IN")}):</span>
+                                <span>Base Product Cost ({qtyNum} × ₹{unitPriceNum.toLocaleString("en-IN")}):</span>
                                 <b>₹{productSubtotal.toLocaleString("en-IN")}</b>
                             </div>
                             <div style={{ display: "flex", justifyContent: "space-between", color: "#475569" }}>
                                 <span>{orderPlatform} Platform Fees ({qtyNum} × ₹{feePerUnitNum.toLocaleString("en-IN")}):</span>
                                 <b>₹{platformFeeTotal.toLocaleString("en-IN")}</b>
                             </div>
-                            {addFeeNum > 0 && (
+                            {addFeePerUnitNum > 0 && (
                                 <div style={{ display: "flex", justifyContent: "space-between", color: "#475569" }}>
-                                    <span>Additional / Handling Fee:</span>
-                                    <b>₹{addFeeNum.toLocaleString("en-IN")}</b>
+                                    <span>Additional Fees ({qtyNum} × ₹{addFeePerUnitNum.toLocaleString("en-IN")}):</span>
+                                    <b>₹{addFeeTotal.toLocaleString("en-IN")}</b>
                                 </div>
                             )}
+                            <div style={{ display: "flex", justifyContent: "space-between", color: "#1d4ed8", fontWeight: "700" }}>
+                                <span>All-Inclusive Price Per Product:</span>
+                                <span>₹{inclusiveUnitPrice.toLocaleString("en-IN")}</span>
+                            </div>
                             <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px dashed #cbd5e1", paddingTop: "5px", marginTop: "3px", fontSize: "13.5px", fontWeight: "800", color: "#0f172a" }}>
-                                <span>Total Payable (Next: Payment Pending):</span>
+                                <span>Batch Total Payable (Next: Anuj/Admin Verify → Pay):</span>
                                 <span>₹{totalPayable.toLocaleString("en-IN")}</span>
                             </div>
                         </div>
@@ -492,10 +535,10 @@ export default function BrandAddOrderModal({
                             }}
                         >
                             {submitting
-                                ? "Creating Batch..."
+                                ? "Submitting Batch..."
                                 : isResubmit
-                                ? "Update & Move to Verification →"
-                                : "Create Batch → Payment Pending →"}
+                                ? "Update & Send to Anuj Verification →"
+                                : "Create Batch → Send for Verification →"}
                         </button>
                     </div>
                 </form>

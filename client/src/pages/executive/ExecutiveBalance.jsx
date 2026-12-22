@@ -9,6 +9,18 @@ import {
 } from "../../services/balance";
 import ProofThumbnail from "../../component/common/ProofThumbnail";
 import ProofPreviewModal from "../../component/common/ProofPreviewModal";
+import PaymentHistoryModal from "../../component/common/PaymentHistoryModal";
+import {
+    HistoryIcon,
+    UploadIcon,
+    SearchIcon,
+    ArrowUpRightIcon,
+    ArrowDownLeftIcon,
+    AvatarInitial,
+    CheckIcon,
+    XIcon,
+} from "../../component/common/Icons";
+import "../../styles/ordersTable.css";
 
 export default function ExecutiveBalance() {
     const navigate = useNavigate();
@@ -24,6 +36,9 @@ export default function ExecutiveBalance() {
         pendingIncomingCount: 0,
         pendingOutgoingCount: 0,
     });
+    const [txFilter, setTxFilter] = useState("all");
+    const [txSearch, setTxSearch] = useState("");
+    const [showHistoryModal, setShowHistoryModal] = useState(false);
 
     // Form state
     const [selectedMediatorId, setSelectedMediatorId] = useState("");
@@ -164,239 +179,135 @@ export default function ExecutiveBalance() {
     const incomingPending = transactions.filter(
         (tx) => tx.receiver?._id === user.id && tx.status === "pending"
     );
+    const filteredTransactions = transactions.filter((tx) => {
+        if (txFilter !== "all" && tx.status !== txFilter) return false;
+        if (!txSearch.trim()) return true;
+        const q = txSearch.toLowerCase().trim();
+        const isSent = tx.sender?._id === user.id;
+        const other = isSent ? tx.receiver : tx.sender;
+        return (
+            (other?.name || "").toLowerCase().includes(q) ||
+            (other?.mediatorCode || "").toLowerCase().includes(q) ||
+            (tx.reason || "").toLowerCase().includes(q) ||
+            (tx.message || "").toLowerCase().includes(q)
+        );
+    });
+    const historyEvents = transactions.map((tx) => {
+        const isSentByMe = tx.sender?._id === user.id;
+        const other = isSentByMe ? tx.receiver : tx.sender;
+        return {
+            id: tx._id,
+            type: isSentByMe ? "balance_sent" : "balance_returned",
+            label: tx.reason || (isSentByMe ? "Sent to Mediator" : "Refund from Mediator"),
+            amount: tx.amount,
+            status: tx.status,
+            date: tx.verifiedAt || tx.createdAt,
+            note: tx.message || "",
+            screenshot: tx.paymentScreenshot || null,
+            counterparty: `${other?.name || "Mediator"}${other?.mediatorCode ? ` (${other.mediatorCode})` : ""}`,
+        };
+    });
 
     if (loading) {
         return (
-            <div style={{ maxWidth: "1150px", margin: "40px auto", textAlign: "center", fontFamily: "sans-serif" }}>
-                <h2>Loading Balance Settlement...</h2>
+            <div className="table-page-container">
+                <div className="empty-state-card">
+                    <h2 className="empty-state-title">Loading Balance Settlement Ledger...</h2>
+                </div>
             </div>
         );
     }
 
     return (
-        <div style={{ maxWidth: "1400px", margin: "0 auto", padding: "clamp(16px, 2.5vw, 24px) clamp(12px, 2vw, 20px) 48px", boxSizing: "border-box", fontFamily: "var(--font-body)" }}>
-            {/* HEADER & NAV */}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "20px" }}>
-                <div>
-                    <h1 style={{ margin: "0 0 6px 0", fontSize: "26px", color: "#0f766e" }}>
-                        ⚖️ Executive Balance Settlement (Price Adjustments)
-                    </h1>
-                    <p style={{ margin: 0, color: "#64748b", fontSize: "14px" }}>
-                        Reconcile price differences: Pay extra money to mediators when prices rise, or verify refunds when prices fall.
+        <div className="table-page-container">
+            {/* Editorial Finance Header */}
+            <div className="table-page-header">
+                <div className="table-header-info">
+                    <span className="table-page-badge">Finance &amp; Reconciliation</span>
+                    <h1 className="table-page-title">Balance Settlement</h1>
+                    <p className="table-page-subtitle">
+                        Reimburse mediators for price increases or verify leftover advance refunds with complete audit proof.
                     </p>
                 </div>
-                <button
-                    onClick={() => navigate("/dashboard-executive")}
-                    style={{
-                        padding: "8px 16px",
-                        backgroundColor: "#f1f5f9",
-                        border: "1px solid #cbd5e1",
-                        borderRadius: "6px",
-                        fontWeight: "600",
-                        cursor: "pointer",
-                        color: "#334155",
-                    }}
-                >
-                    ← Executive Dashboard
-                </button>
+                <div className="table-header-actions">
+                    <button
+                        type="button"
+                        onClick={() => setShowHistoryModal(true)}
+                        className="nav-btn nav-btn-outline"
+                    >
+                        <HistoryIcon size={14} />
+                        <span>Payment History ({transactions.length})</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => navigate("/dashboard-executive")}
+                        className="nav-btn nav-btn-primary"
+                    >
+                        Dashboard
+                    </button>
+                </div>
             </div>
 
-            {/* SUMMARY METRIC CARDS */}
-            <div
-                style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
-                    gap: "16px",
-                    marginBottom: "28px",
-                }}
-            >
-                <div style={{ backgroundColor: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "8px", padding: "16px" }}>
-                    <div style={{ fontSize: "12px", color: "#166534", fontWeight: "600" }}>Total Paid to Mediators (Price Rises)</div>
-                    <div style={{ fontSize: "22px", fontWeight: "bold", color: "#15803d", marginTop: "4px" }}>
-                        ₹{summary.totalSentVerified?.toLocaleString() || 0}
-                    </div>
+            {/* Clean KPI Row */}
+            <div className="table-metrics-bar">
+                <div className="metric-card">
+                    <span className="metric-label">Paid to Mediators</span>
+                    <span className="metric-value">₹{(summary.totalSentVerified || 0).toLocaleString("en-IN")}</span>
                 </div>
-
-                <div style={{ backgroundColor: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "8px", padding: "16px" }}>
-                    <div style={{ fontSize: "12px", color: "#1e40af", fontWeight: "600" }}>Total Refunds Received (Price Drops)</div>
-                    <div style={{ fontSize: "22px", fontWeight: "bold", color: "#1d4ed8", marginTop: "4px" }}>
-                        ₹{summary.totalReceivedVerified?.toLocaleString() || 0}
-                    </div>
+                <div className="metric-card">
+                    <span className="metric-label">Refunds Received Back</span>
+                    <span className="metric-value" style={{ color: "#059669" }}>
+                        ₹{(summary.totalReceivedVerified || 0).toLocaleString("en-IN")}
+                    </span>
                 </div>
-
-                <div style={{ backgroundColor: "#fef3c7", border: "1px solid #fde68a", borderRadius: "8px", padding: "16px" }}>
-                    <div style={{ fontSize: "12px", color: "#92400e", fontWeight: "600" }}>Pending Incoming Verifications</div>
-                    <div style={{ fontSize: "22px", fontWeight: "bold", color: "#b45309", marginTop: "4px" }}>
+                <div className="metric-card">
+                    <span className="metric-label">Awaiting Verification</span>
+                    <span className="metric-value" style={{ color: incomingPending.length > 0 ? "#b45309" : "#111827" }}>
                         {incomingPending.length}
-                    </div>
+                    </span>
                 </div>
-
-                <div style={{ backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "16px" }}>
-                    <div style={{ fontSize: "12px", color: "#475569", fontWeight: "600" }}>Total Settlement Records</div>
-                    <div style={{ fontSize: "22px", fontWeight: "bold", color: "#334155", marginTop: "4px" }}>
-                        {transactions.length}
-                    </div>
+                <div className="metric-card">
+                    <span className="metric-label">Total Ledger Entries</span>
+                    <span className="metric-value">{transactions.length}</span>
                 </div>
             </div>
 
-            {/* INCOMING PENDING REFUNDS FROM MEDIATOR (IF ANY) */}
-            {incomingPending.length > 0 && (
-                <div
-                    style={{
-                        border: "2px solid #f59e0b",
-                        borderRadius: "10px",
-                        padding: "20px",
-                        backgroundColor: "#fffbeb",
-                        marginBottom: "28px",
-                        boxShadow: "0 4px 12px rgba(245,158,11,0.15)",
-                    }}
-                >
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-                        <h2 style={{ margin: 0, fontSize: "18px", color: "#92400e" }}>
-                            ⚠️ Action Required: Incoming Balance Refunds Awaiting Verification ({incomingPending.length})
+            {/* Dribbble #6 Retro-Modern + #2 Finance 2-Column Workspace */}
+            <div className="split-workspace-grid">
+                {/* Left Column: Sticky Transfer Form */}
+                <div className="saas-card" style={{ padding: "20px", position: "sticky", top: "16px" }}>
+                    <div style={{ marginBottom: "14px", paddingBottom: "12px", borderBottom: "1px solid #f3f4f6" }}>
+                        <h2 style={{ margin: "0 0 2px", fontSize: "15.5px", fontWeight: 700, color: "#111827" }}>
+                            Send Balance Reimbursement
                         </h2>
+                        <p style={{ margin: 0, fontSize: "12px", color: "#6b7280" }}>
+                            Transfer direct capital top-ups or price-hike reimbursements to a mediator.
+                        </p>
                     </div>
-                    <p style={{ margin: "0 0 16px 0", fontSize: "13px", color: "#78350f" }}>
-                        Mediators sent refund money (e.g. price decreased / leftover amount). Review their screenshot and verify to acknowledge receipt.
-                    </p>
 
-                    <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                        {incomingPending.map((tx) => (
-                            <div
-                                key={tx._id}
-                                style={{
-                                    backgroundColor: "#ffffff",
-                                    border: "1px solid #fde68a",
-                                    borderRadius: "8px",
-                                    padding: "16px",
-                                    display: "flex",
-                                    justifyContent: "space-between",
-                                    alignItems: "center",
-                                    flexWrap: "wrap",
-                                    gap: "16px",
-                                }}
-                            >
-                                <div style={{ display: "flex", gap: "16px", alignItems: "center", flexWrap: "wrap" }}>
-                                    <div style={{ cursor: "pointer" }} onClick={() => setModalImage(tx.paymentScreenshot)}>
-                                        <ProofThumbnail
-                                            src={tx.paymentScreenshot}
-                                            size={70}
-                                            onClick={() => setModalImage(tx.paymentScreenshot)}
-                                        />
-                                        <div style={{ fontSize: "10px", color: "#0284c7", marginTop: "2px", textAlign: "center" }}>🔍 Zoom</div>
-                                    </div>
-                                    <div>
-                                        <div style={{ fontSize: "15px", fontWeight: "bold", color: "#1e293b" }}>
-                                            From Mediator: {tx.sender?.name} (Code: {tx.sender?.mediatorCode})
-                                        </div>
-                                        <div style={{ fontSize: "14px", color: "#b45309", fontWeight: "bold", marginTop: "2px" }}>
-                                            Refund Amount: ₹{tx.amount?.toLocaleString()}
-                                        </div>
-                                        <div style={{ fontSize: "13px", color: "#475569", marginTop: "2px" }}>
-                                            <b>Reason:</b> {tx.reason}
-                                        </div>
-                                        {tx.message && (
-                                            <div style={{ fontSize: "13px", color: "#334155", backgroundColor: "#f8fafc", padding: "4px 8px", borderRadius: "4px", marginTop: "4px" }}>
-                                                <b>Note:</b> {tx.message}
-                                            </div>
-                                        )}
-                                        <div style={{ fontSize: "11px", color: "#94a3b8", marginTop: "4px" }}>
-                                            Sent on: {new Date(tx.createdAt).toLocaleString()}
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div style={{ display: "flex", gap: "10px" }}>
-                                    <button
-                                        onClick={() => handleVerify(tx._id, tx.sender?.name, tx.amount)}
-                                        disabled={verifyingId === tx._id}
-                                        style={{
-                                            backgroundColor: "#16a34a",
-                                            color: "#fff",
-                                            border: "none",
-                                            padding: "8px 16px",
-                                            borderRadius: "6px",
-                                            fontWeight: "bold",
-                                            cursor: verifyingId === tx._id ? "not-allowed" : "pointer",
-                                            fontSize: "13px",
-                                        }}
-                                    >
-                                        {verifyingId === tx._id ? "Verifying..." : "✓ Verify & Accept"}
-                                    </button>
-                                    <button
-                                        onClick={() => handleReject(tx._id, tx.sender?.name)}
-                                        disabled={verifyingId === tx._id}
-                                        style={{
-                                            backgroundColor: "#ef4444",
-                                            color: "#fff",
-                                            border: "none",
-                                            padding: "8px 14px",
-                                            borderRadius: "6px",
-                                            fontWeight: "bold",
-                                            cursor: verifyingId === tx._id ? "not-allowed" : "pointer",
-                                            fontSize: "13px",
-                                        }}
-                                    >
-                                        ✕ Reject
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-
-            {/* SEND BALANCE PAYMENT FORM (PRICE INCREASED) */}
-            <div
-                style={{
-                    border: "1px solid #cbd5e1",
-                    borderRadius: "10px",
-                    padding: "24px",
-                    backgroundColor: "#ffffff",
-                    marginBottom: "28px",
-                    boxShadow: "0 2px 8px rgba(0,0,0,0.06)",
-                }}
-            >
-                <h2 style={{ margin: "0 0 6px 0", fontSize: "18px", color: "#0f766e" }}>
-                    📤 Send Extra Balance to Mediator (When Price Increases / Mediator Used Own Money)
-                </h2>
-                <p style={{ margin: "0 0 18px 0", fontSize: "13px", color: "#64748b" }}>
-                    Select a mediator from your team, enter the price difference amount you are paying them, and attach your payment screenshot proof.
-                </p>
-
-                <form onSubmit={handleSendBalance}>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "16px", marginBottom: "16px" }}>
-                        {/* Select Mediator */}
+                    <form onSubmit={handleSendBalance} style={{ display: "flex", flexDirection: "column", gap: "13px" }}>
                         <div>
-                            <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
+                            <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "#374151", marginBottom: "4px" }}>
                                 Select Mediator *
                             </label>
                             <select
                                 value={selectedMediatorId}
                                 onChange={(e) => setSelectedMediatorId(e.target.value)}
                                 required
-                                style={{
-                                    width: "100%",
-                                    padding: "9px 12px",
-                                    borderRadius: "6px",
-                                    border: "1px solid #cbd5e1",
-                                    backgroundColor: "#fff",
-                                    fontSize: "14px",
-                                }}
+                                className="saas-select"
                             >
-                                <option value="">-- Choose Mediator --</option>
+                                <option value="">Choose mediator...</option>
                                 {mediators.map((med) => (
                                     <option key={med._id} value={med._id}>
-                                        {med.name} (Code: {med.mediatorCode})
+                                        {med.name} ({med.mediatorCode})
                                     </option>
                                 ))}
                             </select>
                         </div>
 
-                        {/* Amount */}
                         <div>
-                            <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
-                                Balance Amount (₹) *
+                            <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "#374151", marginBottom: "4px" }}>
+                                Amount (₹) *
                             </label>
                             <input
                                 type="number"
@@ -405,93 +316,56 @@ export default function ExecutiveBalance() {
                                 value={amount}
                                 onChange={(e) => setAmount(e.target.value)}
                                 required
-                                style={{
-                                    width: "100%",
-                                    padding: "9px 12px",
-                                    borderRadius: "6px",
-                                    border: "1px solid #cbd5e1",
-                                    fontSize: "14px",
-                                    boxSizing: "border-box",
-                                }}
+                                className="saas-input"
                             />
                         </div>
 
-                        {/* Reason */}
                         <div>
-                            <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
+                            <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "#374151", marginBottom: "4px" }}>
                                 Reason *
                             </label>
-                            <select
-                                value={reason}
-                                onChange={(e) => setReason(e.target.value)}
-                                style={{
-                                    width: "100%",
-                                    padding: "9px 12px",
-                                    borderRadius: "6px",
-                                    border: "1px solid #cbd5e1",
-                                    backgroundColor: "#fff",
-                                    fontSize: "14px",
-                                }}
-                            >
-                                <option value="Price Increased (Reimbursement to Mediator)">Price Increased (Reimbursement to Mediator)</option>
+                            <select value={reason} onChange={(e) => setReason(e.target.value)} className="saas-select">
+                                <option value="Price Increased (Reimbursement to Mediator)">Price Increased (Reimbursement)</option>
                                 <option value="Mediator Used Own Money">Mediator Used Own Money</option>
                                 <option value="Delivery / Platform Charges">Delivery / Platform Charges</option>
                                 <option value="Discrepancy Settlement">Discrepancy Settlement</option>
-                                <option value="Other">Other (Type custom reason)</option>
+                                <option value="Other">Other (Custom reason)</option>
                             </select>
                         </div>
-                    </div>
 
-                    {reason === "Other" && (
-                        <div style={{ marginBottom: "16px" }}>
-                            <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
-                                Custom Reason *
+                        {reason === "Other" && (
+                            <div>
+                                <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "#374151", marginBottom: "4px" }}>
+                                    Custom Reason *
+                                </label>
+                                <input
+                                    type="text"
+                                    placeholder="Describe payment reason..."
+                                    value={customReason}
+                                    onChange={(e) => setCustomReason(e.target.value)}
+                                    required
+                                    className="saas-input"
+                                />
+                            </div>
+                        )}
+
+                        <div>
+                            <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "#374151", marginBottom: "4px" }}>
+                                UTR / Reference Note (Optional)
                             </label>
                             <input
                                 type="text"
-                                placeholder="Describe why you are paying this balance..."
-                                value={customReason}
-                                onChange={(e) => setCustomReason(e.target.value)}
-                                required
-                                style={{
-                                    width: "100%",
-                                    padding: "9px 12px",
-                                    borderRadius: "6px",
-                                    border: "1px solid #cbd5e1",
-                                    fontSize: "14px",
-                                    boxSizing: "border-box",
-                                }}
+                                placeholder="e.g. UPI ref #83728492"
+                                value={message}
+                                onChange={(e) => setMessage(e.target.value)}
+                                className="saas-input"
                             />
                         </div>
-                    )}
 
-                    {/* Note / Message */}
-                    <div style={{ marginBottom: "16px" }}>
-                        <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
-                            Message / Payment Reference Note (Optional)
-                        </label>
-                        <input
-                            type="text"
-                            placeholder="e.g. Paid via GooglePay UPI ref #83728492"
-                            value={message}
-                            onChange={(e) => setMessage(e.target.value)}
-                            style={{
-                                width: "100%",
-                                padding: "9px 12px",
-                                borderRadius: "6px",
-                                border: "1px solid #cbd5e1",
-                                fontSize: "14px",
-                                boxSizing: "border-box",
-                            }}
-                        />
-                    </div>
-
-                    {/* Screenshot Upload */}
-                    <div style={{ marginBottom: "20px" }}>
-                        <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#334155", marginBottom: "6px" }}>
-                            Payment Proof Screenshot / PDF *
-                        </label>
-                        <div style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
+                        <div>
+                            <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "#374151", marginBottom: "5px" }}>
+                                Payment Proof (Image / PDF) *
+                            </label>
                             <input
                                 type="file"
                                 accept="image/*,application/pdf"
@@ -502,193 +376,238 @@ export default function ExecutiveBalance() {
                             <label
                                 htmlFor="exec-balance-file"
                                 style={{
-                                    padding: "8px 16px",
-                                    backgroundColor: paymentFile ? "#ecfdf5" : "#f1f5f9",
-                                    color: paymentFile ? "#059669" : "#334155",
-                                    border: "1px solid #cbd5e1",
-                                    borderRadius: "6px",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    gap: "7px",
+                                    padding: "10px 12px",
+                                    background: paymentFile ? "#ecfdf5" : "#f9fafb",
+                                    color: paymentFile ? "#065f46" : "#4b5563",
+                                    border: `1px dashed ${paymentFile ? "#10b981" : "#d1d5db"}`,
+                                    borderRadius: "8px",
                                     cursor: "pointer",
-                                    fontWeight: "600",
-                                    fontSize: "13px",
+                                    fontWeight: 600,
+                                    fontSize: "12.5px",
+                                    textAlign: "center",
                                 }}
                             >
-                                {paymentFile ? `✓ ${paymentFile.name}` : "📁 Choose Payment Proof (Image / PDF)"}
+                                <UploadIcon size={14} />
+                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                    {paymentFile ? paymentFile.name : "Upload Screenshot or PDF"}
+                                </span>
                             </label>
 
                             {previewUrl && (
-                                <>
-                                    <ProofThumbnail
-                                        src={previewUrl}
-                                        fileName={paymentFile?.name}
-                                        size={50}
-                                        onClick={() => setModalImage(previewUrl)}
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={() => setModalImage(previewUrl)}
-                                        style={{
-                                            padding: "8px 12px",
-                                            backgroundColor: "#e2e8f0",
-                                            border: "none",
-                                            borderRadius: "6px",
-                                            cursor: "pointer",
-                                            fontSize: "13px",
-                                        }}
-                                    >
-                                        🔍 Preview
+                                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "8px", padding: "6px 8px", background: "#f9fafb", borderRadius: "7px", border: "1px solid #e5e7eb" }}>
+                                    <ProofThumbnail src={previewUrl} fileName={paymentFile?.name} size={36} onClick={() => setModalImage(previewUrl)} />
+                                    <button type="button" onClick={() => setModalImage(previewUrl)} className="table-btn table-btn-outline" style={{ fontSize: "11px" }}>
+                                        Preview
                                     </button>
-                                    <button
-                                        type="button"
-                                        onClick={handleClearFile}
-                                        style={{
-                                            padding: "8px 12px",
-                                            backgroundColor: "#fee2e2",
-                                            color: "#dc2626",
-                                            border: "1px solid #fca5a5",
-                                            borderRadius: "6px",
-                                            cursor: "pointer",
-                                            fontSize: "13px",
-                                        }}
-                                    >
-                                        ✕ Remove
+                                    <button type="button" onClick={handleClearFile} className="table-btn table-btn-danger" style={{ fontSize: "11px", marginLeft: "auto" }}>
+                                        <XIcon size={12} /> Remove
                                     </button>
-                                </>
+                                </div>
                             )}
                         </div>
-                    </div>
 
-                    <button
-                        type="submit"
-                        disabled={submitting}
-                        style={{
-                            backgroundColor: "#0f766e",
-                            color: "#ffffff",
-                            padding: "10px 24px",
-                            borderRadius: "6px",
-                            border: "none",
-                            fontWeight: "bold",
-                            fontSize: "14px",
-                            cursor: submitting ? "not-allowed" : "pointer",
-                            boxShadow: "0 2px 6px rgba(15,118,110,0.3)",
-                        }}
-                    >
-                        {submitting ? "Sending Payment..." : "📤 Send Balance to Mediator"}
-                    </button>
-                </form>
-            </div>
+                        <button
+                            type="submit"
+                            disabled={submitting}
+                            className="saas-btn saas-btn-primary"
+                            style={{ width: "100%", padding: "10px 14px", marginTop: "2px" }}
+                        >
+                            {submitting ? "Submitting Transfer..." : "Send Balance Payment"}
+                        </button>
+                    </form>
+                </div>
 
-            {/* TRANSACTION HISTORY LOG */}
-            <div
-                style={{
-                    border: "1px solid #cbd5e1",
-                    borderRadius: "10px",
-                    padding: "20px",
-                    backgroundColor: "#ffffff",
-                    boxShadow: "0 2px 8px rgba(0,0,0,0.06)",
-                }}
-            >
-                <h2 style={{ margin: "0 0 16px 0", fontSize: "18px", color: "#1e293b" }}>
-                    📜 Balance Settlement Transaction History ({transactions.length})
-                </h2>
+                {/* Right Column: Pending Verification + Ledger Table */}
+                <div style={{ display: "flex", flexDirection: "column", gap: "18px", minWidth: 0 }}>
+                    {incomingPending.length > 0 && (
+                        <div className="saas-card" style={{ padding: "18px 20px", borderColor: "#fde68a", background: "#fffdf7" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+                                <h2 style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#111827" }}>
+                                    Incoming Refunds Awaiting Verification ({incomingPending.length})
+                                </h2>
+                                <span className="dot-pill" style={{ background: "#fffbeb", color: "#92400e", borderColor: "#fde68a" }}>
+                                    <span className="dot" style={{ background: "#d97706" }} /> Action Needed
+                                </span>
+                            </div>
+                            <div style={{ display: "grid", gap: "10px" }}>
+                                {incomingPending.map((tx) => (
+                                    <div
+                                        key={tx._id}
+                                        style={{
+                                            backgroundColor: "#ffffff",
+                                            border: "1px solid #e5e7eb",
+                                            borderRadius: "8px",
+                                            padding: "12px 14px",
+                                            display: "flex",
+                                            justifyContent: "space-between",
+                                            alignItems: "center",
+                                            flexWrap: "wrap",
+                                            gap: "12px",
+                                        }}
+                                    >
+                                        <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
+                                            <ProofThumbnail src={tx.paymentScreenshot} size={46} onClick={() => setModalImage(tx.paymentScreenshot)} />
+                                            <div>
+                                                <div style={{ fontSize: "13.5px", fontWeight: 700, color: "#111827" }}>
+                                                    {tx.sender?.name} <span style={{ color: "#6b7280", fontWeight: 500, fontFamily: "var(--mono)" }}>({tx.sender?.mediatorCode})</span>
+                                                </div>
+                                                <div style={{ fontSize: "13px", fontWeight: 700, color: "#111827", marginTop: "2px" }}>
+                                                    ₹{(tx.amount || 0).toLocaleString("en-IN")}{" "}
+                                                    <span style={{ fontWeight: 500, color: "#6b7280", fontSize: "12px" }}>· {tx.reason}</span>
+                                                </div>
+                                                {tx.message && <div style={{ fontSize: "11.5px", color: "#4b5563", marginTop: "2px" }}>{tx.message}</div>}
+                                            </div>
+                                        </div>
+                                        <div style={{ display: "flex", gap: "6px" }}>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleVerify(tx._id, tx.sender?.name, tx.amount)}
+                                                disabled={verifyingId === tx._id}
+                                                className="table-btn table-btn-primary"
+                                                style={{ background: "#059669", borderColor: "#059669" }}
+                                            >
+                                                <CheckIcon size={12} />
+                                                <span>{verifyingId === tx._id ? "..." : "Accept"}</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleReject(tx._id, tx.sender?.name)}
+                                                disabled={verifyingId === tx._id}
+                                                className="table-btn table-btn-danger"
+                                            >
+                                                Reject
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
 
-                {transactions.length === 0 ? (
-                    <p style={{ color: "#94a3b8", fontStyle: "italic", margin: 0 }}>No balance transactions recorded yet.</p>
-                ) : (
-                    <div style={{ overflowX: "auto" }}>
-                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
-                            <thead>
-                                <tr style={{ backgroundColor: "#f8fafc", borderBottom: "2px solid #e2e8f0", color: "#475569" }}>
-                                    <th style={{ padding: "10px", textAlign: "left" }}>Date</th>
-                                    <th style={{ padding: "10px", textAlign: "left" }}>Type / Direction</th>
-                                    <th style={{ padding: "10px", textAlign: "left" }}>Mediator</th>
-                                    <th style={{ padding: "10px", textAlign: "left" }}>Amount</th>
-                                    <th style={{ padding: "10px", textAlign: "left" }}>Reason & Message</th>
-                                    <th style={{ padding: "10px", textAlign: "center" }}>Proof</th>
-                                    <th style={{ padding: "10px", textAlign: "center" }}>Status</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {transactions.map((tx) => {
-                                    const isSentByMe = tx.sender?._id === user.id;
-                                    const otherParty = isSentByMe ? tx.receiver : tx.sender;
+                    {/* Dribbble #6 DataGrid Ledger */}
+                    <div className="data-table-container" style={{ marginBottom: 0 }}>
+                        <div style={{ padding: "14px 16px", borderBottom: "1px solid #eaecf0", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+                            <div>
+                                <h2 style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#111827" }}>
+                                    Settlement Ledger ({filteredTransactions.length})
+                                </h2>
+                            </div>
+                            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                                <div style={{ position: "relative" }}>
+                                    <SearchIcon size={13} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#9ca3af" }} />
+                                    <input
+                                        type="text"
+                                        placeholder="Search mediator or reason..."
+                                        value={txSearch}
+                                        onChange={(e) => setTxSearch(e.target.value)}
+                                        className="saas-input"
+                                        style={{ paddingLeft: "28px", minWidth: "195px", paddingTop: "6px", paddingBottom: "6px" }}
+                                    />
+                                </div>
+                                <select
+                                    value={txFilter}
+                                    onChange={(e) => setTxFilter(e.target.value)}
+                                    className="saas-select"
+                                    style={{ width: "auto", paddingTop: "6px", paddingBottom: "6px" }}
+                                >
+                                    <option value="all">All Statuses</option>
+                                    <option value="verified">Verified</option>
+                                    <option value="pending">Pending</option>
+                                    <option value="rejected">Rejected</option>
+                                </select>
+                            </div>
+                        </div>
 
-                                    const statusStyle = {
-                                        pending: { bg: "#fef3c7", text: "#b45309" },
-                                        verified: { bg: "#dcfce7", text: "#15803d" },
-                                        rejected: { bg: "#fee2e2", text: "#b91c1c" },
-                                    }[tx.status] || { bg: "#f1f5f9", text: "#475569" };
-
-                                    return (
-                                        <tr key={tx._id} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                                            <td style={{ padding: "10px", color: "#64748b" }}>
-                                                {new Date(tx.createdAt).toLocaleDateString()}
-                                            </td>
-                                            <td style={{ padding: "10px" }}>
-                                                {isSentByMe ? (
-                                                    <span style={{ color: "#0f766e", fontWeight: "600" }}>
-                                                        📤 Sent to Mediator
-                                                    </span>
-                                                ) : (
-                                                    <span style={{ color: "#2563eb", fontWeight: "600" }}>
-                                                        📥 Received from Mediator
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td style={{ padding: "10px", fontWeight: "600", color: "#1e293b" }}>
-                                                {otherParty?.name} ({otherParty?.mediatorCode})
-                                            </td>
-                                            <td style={{ padding: "10px", fontWeight: "bold", fontSize: "14px", color: isSentByMe ? "#0f766e" : "#1d4ed8" }}>
-                                                ₹{tx.amount?.toLocaleString()}
-                                            </td>
-                                            <td style={{ padding: "10px" }}>
-                                                <div style={{ color: "#1e293b", fontWeight: "500" }}>{tx.reason}</div>
-                                                {tx.message && (
-                                                    <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>
-                                                        {tx.message}
-                                                    </div>
-                                                )}
-                                            </td>
-                                            <td style={{ padding: "10px", textAlign: "center" }}>
-                                                {tx.paymentScreenshot && (
-                                                    <div style={{ display: "flex", justifyContent: "center" }}>
-                                                        <ProofThumbnail
-                                                            src={tx.paymentScreenshot}
-                                                            size={38}
-                                                            onClick={() => setModalImage(tx.paymentScreenshot)}
-                                                        />
-                                                    </div>
-                                                )}
-                                            </td>
-                                            <td style={{ padding: "10px", textAlign: "center" }}>
-                                                <span
-                                                    style={{
-                                                        backgroundColor: statusStyle.bg,
-                                                        color: statusStyle.text,
-                                                        padding: "3px 10px",
-                                                        borderRadius: "12px",
-                                                        fontWeight: "700",
-                                                        fontSize: "11px",
-                                                        textTransform: "uppercase",
-                                                    }}
-                                                >
-                                                    {tx.status}
-                                                </span>
-                                            </td>
+                        {filteredTransactions.length === 0 ? (
+                            <div style={{ padding: "36px 20px", textAlign: "center", color: "#6b7280", fontSize: "13px" }}>
+                                No balance transactions match your filter.
+                            </div>
+                        ) : (
+                            <div className="data-table-responsive">
+                                <table className="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Mediator</th>
+                                            <th>Type</th>
+                                            <th style={{ textAlign: "right" }}>Amount</th>
+                                            <th>Reason</th>
+                                            <th style={{ textAlign: "center" }}>Proof</th>
+                                            <th style={{ textAlign: "center" }}>Status</th>
                                         </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
+                                    </thead>
+                                    <tbody>
+                                        {filteredTransactions.map((tx) => {
+                                            const isSentByMe = tx.sender?._id === user.id;
+                                            const otherParty = isSentByMe ? tx.receiver : tx.sender;
+
+                                            const dotColor = tx.status === "verified" ? "#059669" : tx.status === "rejected" ? "#dc2626" : "#d97706";
+                                            const pillBg = tx.status === "verified" ? "#ecfdf5" : tx.status === "rejected" ? "#fef2f2" : "#fffbeb";
+                                            const pillColor = tx.status === "verified" ? "#065f46" : tx.status === "rejected" ? "#991b1b" : "#92400e";
+
+                                            return (
+                                                <tr key={tx._id}>
+                                                    <td style={{ color: "#6b7280", fontSize: "12px" }}>
+                                                        {new Date(tx.createdAt).toLocaleDateString("en-IN")}
+                                                    </td>
+                                                    <td>
+                                                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                                            <AvatarInitial name={otherParty?.name || "M"} size={26} />
+                                                            <div>
+                                                                <div style={{ fontWeight: 600, color: "#111827" }}>{otherParty?.name}</div>
+                                                                <div style={{ fontSize: "11px", color: "#6b7280", fontFamily: "var(--mono)" }}>{otherParty?.mediatorCode}</div>
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                    <td>
+                                                        <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12px", fontWeight: 600, color: isSentByMe ? "#374151" : "#065f46" }}>
+                                                            {isSentByMe ? <ArrowUpRightIcon size={13} /> : <ArrowDownLeftIcon size={13} />}
+                                                            {isSentByMe ? "Sent Out" : "Refund In"}
+                                                        </span>
+                                                    </td>
+                                                    <td style={{ textAlign: "right", fontWeight: 700, color: "#111827" }}>
+                                                        ₹{(tx.amount || 0).toLocaleString("en-IN")}
+                                                    </td>
+                                                    <td style={{ maxWidth: "230px", whiteSpace: "normal" }}>
+                                                        <div style={{ color: "#111827", fontWeight: 500, fontSize: "12.5px" }}>{tx.reason}</div>
+                                                        {tx.message && <div style={{ fontSize: "11px", color: "#6b7280" }}>{tx.message}</div>}
+                                                    </td>
+                                                    <td style={{ textAlign: "center" }}>
+                                                        {tx.paymentScreenshot ? (
+                                                            <div style={{ display: "inline-flex" }}>
+                                                                <ProofThumbnail src={tx.paymentScreenshot} size={30} onClick={() => setModalImage(tx.paymentScreenshot)} />
+                                                            </div>
+                                                        ) : "—"}
+                                                    </td>
+                                                    <td style={{ textAlign: "center" }}>
+                                                        <span className="dot-pill" style={{ background: pillBg, color: pillColor, textTransform: "capitalize" }}>
+                                                            <span className="dot" style={{ background: dotColor }} />
+                                                            {tx.status}
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
                     </div>
-                )}
+                </div>
             </div>
 
-            {/* PROOF PREVIEW MODAL */}
-            <ProofPreviewModal
-                isOpen={!!modalImage}
-                onClose={() => setModalImage(null)}
-                fileUrl={modalImage}
-                title="Payment Proof"
+            <ProofPreviewModal isOpen={!!modalImage} onClose={() => setModalImage(null)} fileUrl={modalImage} title="Payment Proof" />
+
+            <PaymentHistoryModal
+                isOpen={showHistoryModal}
+                onClose={() => setShowHistoryModal(false)}
+                title="Executive Balance Payment History"
+                subtitle="Complete record of price-adjustment reimbursements sent and mediator refunds verified"
+                events={historyEvents}
             />
         </div>
     );

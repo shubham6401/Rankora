@@ -8,12 +8,30 @@ import {
     clearBrandUnitIssue,
     moveBrandOrderToAllCampaigns,
     toggleBrandCampaignStatus,
+    uploadBrandUnitReferenceImage,
+    bulkUploadBrandUnitReferenceImages,
+    deleteBrandUnitReferenceImage,
+    fetchBrandPaymentHistory,
 } from "../../services/brand/orders";
-import Logout from "../../component/Logout";
 import PriceDisplay from "../../component/common/PriceDisplay";
 import BrandAddOrderModal from "../../component/brand/BrandAddOrderModal";
 import BrandBatchPaymentModal from "../../component/brand/BrandBatchPaymentModal";
+import PaymentHistoryModal from "../../component/common/PaymentHistoryModal";
+import ProofPreviewModal from "../../component/common/ProofPreviewModal";
 import { exportBrandCompletedOrdersPdf } from "../../utils/brandPdfExport";
+import { exportCompleteBrandExcel, exportSellerBrandExcel } from "../../utils/brandExcelExport";
+import { resolveInclusiveUnitPrice } from "../../utils/campaignConfig";
+import {
+    PlusIcon,
+    HistoryIcon,
+    DownloadIcon,
+    RefreshIcon,
+    SearchIcon,
+    ArrowUpRightIcon,
+    ClockIcon,
+    XIcon,
+    FileTextIcon,
+} from "../../component/common/Icons";
 import "../../styles/brandDashboard.css";
 
 export default function BrandDashboard({ initialTab = null, initialBatchFilter = "all" }) {
@@ -28,17 +46,26 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
     const [filterDateFrom, setFilterDateFrom] = useState("");
     const [filterDateTo, setFilterDateTo] = useState("");
     
-    // View Switcher: "new_orders" | "all_campaigns" | "warehouse" | "empty" | "batches"
+    // View Switcher: "new_orders" | "pending_orders" | "all_campaigns" | "warehouse" | "empty" | "batches"
     const [activeTab, setActiveTab] = useState(initialTab || "new_orders");
     const [updatingUnitId, setUpdatingUnitId] = useState(null);
     const [movingOrderId, setMovingOrderId] = useState(null);
 
-    // Add Order Batch & Active/Inactive Batch State
+    // Add Order Batch & Combined Payment ("Select & Pay Together") State
     const [isAddBatchModalOpen, setIsAddBatchModalOpen] = useState(false);
     const [editingRejectedBatch, setEditingRejectedBatch] = useState(null);
     const [payingBatchOrder, setPayingBatchOrder] = useState(null);
-    const [batchFilter, setBatchFilter] = useState(initialBatchFilter || "all"); // "all" | "payment_pending" | "active" | "inactive" | "pending_verification" | "rejected" | "completed"
+    const [payingCombinedBatches, setPayingCombinedBatches] = useState(null);
+    const [selectedBatchIds, setSelectedBatchIds] = useState(new Set());
+    const [batchFilter, setBatchFilter] = useState(initialBatchFilter || "all");
     const [togglingBatchId, setTogglingBatchId] = useState(null);
+
+    // Reference Photo Upload (Pending Orders / pending_refund) & Payment History
+    const [uploadingPhotoUnitId, setUploadingPhotoUnitId] = useState(null);
+    const [bulkPhotoUploading, setBulkPhotoUploading] = useState(false);
+    const [previewMedia, setPreviewMedia] = useState(null);
+    const [showPaymentHistory, setShowPaymentHistory] = useState(false);
+    const [brandPaymentHistory, setBrandPaymentHistory] = useState([]);
 
     // Bulk selection state
     const [selectedUnitKeys, setSelectedUnitKeys] = useState(new Set());
@@ -312,6 +339,10 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
     const emptyUnitsCount = useMemo(() => {
         return orders.reduce((sum, o) => sum + (o.orderUnits || []).filter((u) => u.unitType === "empty").length, 0);
     }, [orders]);
+
+    const pendingRefundUnitsCount = useMemo(() => {
+        return orders.reduce((sum, o) => sum + (o.orderUnits || []).filter((u) => u.status === "pending_refund").length, 0);
+    }, [orders]);
     
     // Count of new orders ready to move (placed units classified as warehouse or empty)
     const readyToMoveCount = useMemo(() => {
@@ -377,6 +408,8 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
         let baseOrders = orders;
         if (activeTab === "new_orders") {
             baseOrders = orders.filter((o) => o.isMovedToAllCampaigns !== true && o.isMovedToAllCampaigns !== "true");
+        } else if (activeTab === "pending_orders") {
+            baseOrders = orders.filter((o) => (o.orderUnits || []).some((u) => u.status === "pending_refund"));
         } else if (activeTab === "warehouse") {
             baseOrders = orders.filter((o) => (o.orderUnits || []).some((u) => u.unitType === "warehouse"));
         } else if (activeTab === "empty") {
@@ -386,9 +419,9 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
         const rows = [];
         baseOrders.forEach((order) => {
             const units = order.orderUnits || [];
+            const inclusiveUnit = resolveInclusiveUnitPrice(order) || Number(order.price) || 0;
             if (units.length === 0) {
-                // In new orders, do NOT show orders without placed units
-                if (activeTab === "new_orders") return;
+                if (activeTab === "new_orders" || activeTab === "pending_orders") return;
 
                 rows.push({
                     orderId: order._id,
@@ -399,24 +432,25 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                     productName: order.productName,
                     orderPlatform: order.orderPlatform,
                     productLink: order.productLink,
-                    price: order.price,
+                    basePrice: inclusiveUnit,
+                    price: inclusiveUnit,
                     marketplaceOrderId: null,
                     orderedAt: order.createdAt,
                     reviewerName: "—",
                     address: "—",
                     unitType: null,
                     status: "unassigned",
+                    reviewReferenceImage: null,
+                    reviewReferenceImages: [],
                     isMovedToAllCampaigns: order.isMovedToAllCampaigns,
                     brandIssue: null,
                 });
             } else {
                 units.forEach((u, idx) => {
-                    // In New Orders tab: ONLY show units where mediator has filled the orderId
                     if (activeTab === "new_orders" && (!u.orderId || !u.orderId.trim())) {
                         return;
                     }
-
-                    // Filter specific tab if needed
+                    if (activeTab === "pending_orders" && u.status !== "pending_refund") return;
                     if (activeTab === "warehouse" && u.unitType !== "warehouse") return;
                     if (activeTab === "empty" && u.unitType !== "empty") return;
 
@@ -429,9 +463,9 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                         productName: order.productName,
                         orderPlatform: order.orderPlatform,
                         productLink: order.productLink,
-                        basePrice: order.price,
+                        basePrice: inclusiveUnit,
                         purchasePrice: u.purchasePrice,
-                        price: u.purchasePrice !== undefined && u.purchasePrice !== null ? u.purchasePrice : order.price,
+                        price: u.purchasePrice !== undefined && u.purchasePrice !== null ? u.purchasePrice : inclusiveUnit,
                         marketplaceOrderId: u.orderId || null,
                         orderedAt: u.orderedAt || u.updatedAt || u.orderReceivedOn || u.createdAt || order.createdAt,
                         reviewerName: u.reviewerName || "—",
@@ -441,6 +475,12 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                         address: u.address || u.deliveryAddress || "—",
                         unitType: u.unitType || null,
                         status: u.status || "unassigned",
+                        reviewReferenceImage: u.reviewReferenceImage || null,
+                        reviewReferenceImages: Array.isArray(u.reviewReferenceImages)
+                            ? u.reviewReferenceImages
+                            : u.reviewReferenceImage
+                            ? [u.reviewReferenceImage]
+                            : [],
                         isMovedToAllCampaigns: order.isMovedToAllCampaigns,
                         orderedScreenshot: u.orderedScreenshot,
                         brandIssue: u.brandIssue || null,
@@ -877,180 +917,266 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
         }
     };
 
+    const handleOpenPaymentHistory = async () => {
+        try {
+            const res = await fetchBrandPaymentHistory();
+            if (res.data?.success) {
+                setBrandPaymentHistory(res.data.history || []);
+            }
+        } catch (err) {
+            console.error("Failed to fetch payment history:", err);
+        }
+        setShowPaymentHistory(true);
+    };
+
+    const handleUploadUnitReferencePhoto = async (orderId, unitId, fileList) => {
+        if (!fileList || fileList.length === 0) return;
+        try {
+            setUploadingPhotoUnitId(unitId);
+            const fd = new FormData();
+            Array.from(fileList).forEach((f) => fd.append("images", f));
+            await uploadBrandUnitReferenceImage(orderId, unitId, fd);
+            await loadBrandOrders();
+        } catch (err) {
+            console.error("Failed to upload reference photo:", err);
+            alert(err?.response?.data?.message || "Failed to upload reference photo.");
+        } finally {
+            setUploadingPhotoUnitId(null);
+        }
+    };
+
+    const handleBulkUploadReferencePhotos = async (fileList) => {
+        if (!fileList || fileList.length === 0 || selectedUnitKeys.size === 0) return;
+        const items = [];
+        selectedUnitKeys.forEach((key) => {
+            const [orderId, unitId] = key.split(":");
+            if (orderId && unitId) items.push({ orderId, unitId });
+        });
+        if (items.length === 0) return;
+        try {
+            setBulkPhotoUploading(true);
+            const fd = new FormData();
+            fd.append("items", JSON.stringify(items));
+            Array.from(fileList).forEach((f) => fd.append("images", f));
+            const res = await bulkUploadBrandUnitReferenceImages(fd);
+            if (res.data?.success) {
+                alert(res.data.message || "Reference photo uploaded to selected units!");
+                handleClearSelection();
+                await loadBrandOrders();
+            }
+        } catch (err) {
+            console.error("Bulk photo upload failed:", err);
+            alert(err?.response?.data?.message || "Failed to upload photos.");
+        } finally {
+            setBulkPhotoUploading(false);
+        }
+    };
+
+    const handleDeleteUnitReferencePhoto = async (orderId, unitId, imageUrl) => {
+        try {
+            await deleteBrandUnitReferenceImage(orderId, unitId, imageUrl);
+            await loadBrandOrders();
+        } catch (err) {
+            console.error("Failed to remove reference photo:", err);
+        }
+    };
+
+    const handleToggleBatchSelect = (batchId) => {
+        setSelectedBatchIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(batchId)) next.delete(batchId);
+            else next.add(batchId);
+            return next;
+        });
+    };
+
+    const selectedPayableBatches = useMemo(() => {
+        return orders.filter(
+            (o) => selectedBatchIds.has(o._id) && o.approvalStatus === "payment_pending"
+        );
+    }, [orders, selectedBatchIds]);
+
     return (
-        <div className="brand-simple-container">
-            {/* MINIMAL HEADER */}
-            <div className="brand-simple-header">
+        <div className="brand-simple-container brand-emitly-shell">
+            {/* Dribbble #7 Emitly Clean SaaS Header */}
+            <div className="brand-simple-header brand-clean-header">
                 <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+                        <span style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "#6b7280" }}>
+                            Brand Campaign Workspace
+                        </span>
+                        <span className="dot-pill" style={{ background: "#ecfdf5", color: "#065f46", borderColor: "#d1fae5", padding: "1px 8px" }}>
+                            <span className="dot" style={{ background: "#059669" }} /> Verified
+                        </span>
+                    </div>
                     <h1 className="brand-simple-title">
-                        {user.brand || user.name || "Brand"} Orders
+                        {user.brand || user.name || "Brand"} Orders &amp; Campaigns
                     </h1>
                     <p className="brand-simple-sub">
-                        Review product units, order IDs, placement times, and classify as Warehouse or Empty.
+                        Manage campaign batches, combined payments, reference review photos, and verified exports.
                     </p>
                 </div>
-                <div className="brand-simple-actions">
+                <div className="brand-simple-actions" style={{ flexWrap: "wrap", gap: "8px" }}>
                     <button
                         type="button"
                         onClick={() => {
                             setEditingRejectedBatch(null);
                             setIsAddBatchModalOpen(true);
                         }}
-                        className="simple-action-btn"
-                        style={{
-                            background: "#2563eb",
-                            color: "#ffffff",
-                            border: "1px solid #1d4ed8",
-                            fontWeight: "800",
-                        }}
-                        title="Create a new product campaign batch with initial rating, season, and platform payment breakdown"
+                        className="saas-btn saas-btn-primary"
                     >
-                        <span>➕</span>
-                        <span>Add New Order Batch</span>
+                        <PlusIcon size={14} />
+                        <span>New Order Batch</span>
                     </button>
                     <button
                         type="button"
-                        onClick={() => setShowAnalyticsBar((prev) => !prev)}
-                        className="simple-action-btn secondary-btn"
-                        title={showAnalyticsBar ? "Collapse analytics summary bar" : "Expand analytics summary bar"}
+                        onClick={handleOpenPaymentHistory}
+                        className="saas-btn saas-btn-outline"
                     >
-                        {showAnalyticsBar ? "▲ Hide Stats" : "📊 Show Stats"}
+                        <HistoryIcon size={14} />
+                        <span>Payment History</span>
                     </button>
-                    <button
-                        type="button"
-                        onClick={() => exportBrandCompletedOrdersPdf(user.brand || user.name || "Brand", orders, { onlyCompleted: true })}
-                        className="simple-action-btn"
-                        style={{ background: "#fff1f2", color: "#be123c", border: "1px solid #fecdd3" }}
-                        title="Download Completed Orders PDF with active clickable Product, Profile & Proof links"
-                    >
-                        <span>📑</span>
-                        <span>Completed PDF</span>
-                    </button>
-                    <button
-                        type="button"
-                        onClick={handleExportCSV}
-                        className="simple-action-btn export-csv-btn"
-                        title="Export currently filtered units to CSV / Excel spreadsheet"
-                    >
-                        <span>📥</span>
-                        <span>Export CSV</span>
-                    </button>
+                    <div className="brand-segmented-exports">
+                        <button type="button" onClick={() => exportSellerBrandExcel(user.brand || user.name || "Brand", orders)}>
+                            <DownloadIcon size={12} />
+                            <span>Seller Excel</span>
+                        </button>
+                        <button type="button" onClick={() => exportCompleteBrandExcel(user.brand || user.name || "Brand", orders)}>
+                            <DownloadIcon size={12} />
+                            <span>Master Excel</span>
+                        </button>
+                        <button type="button" onClick={() => exportBrandCompletedOrdersPdf(user.brand || user.name || "Brand", orders, { onlyCompleted: true })}>
+                            <FileTextIcon size={12} />
+                            <span>Completed PDF</span>
+                        </button>
+                        <button type="button" onClick={handleExportCSV}>
+                            <span>CSV</span>
+                        </button>
+                    </div>
                     <button
                         type="button"
                         onClick={loadBrandOrders}
-                        className="simple-refresh-btn"
-                        title="Refresh data"
+                        className="saas-btn saas-btn-outline"
+                        title="Refresh orders"
                     >
-                        ↻ Refresh
+                        <RefreshIcon size={13} />
                     </button>
-                    <Logout />
                 </div>
             </div>
 
-            {/* COMPACT SPEND & UNIT ANALYTICS BAR (Feature 4) */}
+            {/* Clean Fintech Analytics Ribbon (Zero AI Emoji Spam) */}
             {showAnalyticsBar && (
-                <div className="simple-analytics-ribbon">
-                    <div className="analytics-card card-total">
-                        <div className="analytics-icon">📦</div>
+                <div className="simple-analytics-ribbon brand-clean-kpi-grid">
+                    <div className="analytics-card brand-clean-kpi">
                         <div className="analytics-content">
-                            <span className="analytics-label">Total Units</span>
+                            <span className="analytics-label"><span className="kpi-dot" style={{ background: "#475569" }} /> Total Units</span>
                             <span className="analytics-value">{analytics.totalUnits} <span className="analytics-sub">units</span></span>
                         </div>
                     </div>
 
-                    <div className="analytics-card card-spend">
-                        <div className="analytics-icon">💰</div>
+                    <div className="analytics-card brand-clean-kpi">
                         <div className="analytics-content">
-                            <span className="analytics-label">Total Spend</span>
+                            <span className="analytics-label"><span className="kpi-dot" style={{ background: "#059669" }} /> Total Inclusive Spend</span>
                             <span className="analytics-value">₹{analytics.totalSpend.toLocaleString("en-IN")}</span>
                         </div>
                     </div>
 
-                    <div className="analytics-card card-wh">
-                        <div className="analytics-icon">🏢</div>
+                    <div
+                        className="analytics-card brand-clean-kpi"
+                        onClick={() => setActiveTab("pending_orders")}
+                        style={{ cursor: "pointer" }}
+                    >
                         <div className="analytics-content">
-                            <span className="analytics-label">Warehouse</span>
+                            <span className="analytics-label"><span className="kpi-dot" style={{ background: "#7c3aed" }} /> Pending Orders (Photo)</span>
+                            <span className="analytics-value" style={{ color: "#6d28d9" }}>{pendingRefundUnitsCount}</span>
+                        </div>
+                    </div>
+
+                    <div className="analytics-card brand-clean-kpi">
+                        <div className="analytics-content">
+                            <span className="analytics-label"><span className="kpi-dot" style={{ background: "#2563eb" }} /> Warehouse</span>
                             <span className="analytics-value">
                                 {analytics.whCount} <span className="analytics-pct">({analytics.whPercent}%)</span>
                             </span>
                         </div>
                     </div>
 
-                    <div className="analytics-card card-em">
-                        <div className="analytics-icon">📦</div>
+                    <div className="analytics-card brand-clean-kpi">
                         <div className="analytics-content">
-                            <span className="analytics-label">Empty</span>
+                            <span className="analytics-label"><span className="kpi-dot" style={{ background: "#0f172a" }} /> Empty</span>
                             <span className="analytics-value">
                                 {analytics.emCount} <span className="analytics-pct">({analytics.emPercent}%)</span>
                             </span>
                         </div>
                     </div>
 
-                    <div className="analytics-card card-unclass">
-                        <div className="analytics-icon">⏳</div>
+                    <div className="analytics-card brand-clean-kpi">
                         <div className="analytics-content">
-                            <span className="analytics-label">Unclassified</span>
+                            <span className="analytics-label"><span className="kpi-dot" style={{ background: "#d97706" }} /> Unclassified</span>
                             <span className="analytics-value">
                                 {analytics.unclassCount} <span className="analytics-pct">({analytics.unclassPercent}%)</span>
                             </span>
                         </div>
                     </div>
-
-                    {analytics.flaggedCount > 0 && (
-                        <div 
-                            className={`analytics-card card-flagged ${filterIssue === "flagged" ? "active-filter" : ""}`}
-                            onClick={() => setFilterIssue((prev) => prev === "flagged" ? "all" : "flagged")}
-                            title="Click to toggle filter for flagged orders"
-                        >
-                            <div className="analytics-icon">🚩</div>
-                            <div className="analytics-content">
-                                <span className="analytics-label">Flagged Issues</span>
-                                <span className="analytics-value">
-                                    {analytics.flaggedCount} 
-                                    <span className="analytics-filter-tip">
-                                        {filterIssue === "flagged" ? " (Filtering)" : " (Click)"}
-                                    </span>
-                                </span>
-                            </div>
-                        </div>
-                    )}
                 </div>
             )}
 
-            {/* FLOATING BULK ACTIONS TOOLBAR (Feature 2) */}
+            {/* FLOATING BULK ACTIONS TOOLBAR (Including Bulk Reference Photo Upload) */}
             {selectedUnitKeys.size > 0 && (
                 <div className="simple-bulk-action-bar">
                     <div className="bulk-bar-info">
                         <span className="bulk-bar-count">✓ {selectedUnitKeys.size} Unit(s) Selected</span>
-                        <span className="bulk-bar-hint">Apply bulk action to selected units:</span>
                     </div>
                     <div className="bulk-bar-actions">
+                        <label
+                            style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "6px",
+                                padding: "6px 12px",
+                                borderRadius: "7px",
+                                background: "#2563eb",
+                                color: "#fff",
+                                fontSize: "12px",
+                                fontWeight: "700",
+                                cursor: bulkPhotoUploading ? "not-allowed" : "pointer",
+                            }}
+                        >
+                            {bulkPhotoUploading ? "Uploading..." : "Upload Review Photo to Selected"}
+                            <input
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                style={{ display: "none" }}
+                                onChange={(e) => {
+                                    handleBulkUploadReferencePhotos(e.target.files);
+                                    e.target.value = "";
+                                }}
+                            />
+                        </label>
                         <button
                             type="button"
                             onClick={() => handleBulkSetUnitType("warehouse")}
                             disabled={isBulkUpdating}
                             className="bulk-btn bulk-wh-btn"
-                            title="Classify all selected units as Warehouse"
                         >
-                            🏢 Mark as Warehouse
+                            Mark Warehouse
                         </button>
                         <button
                             type="button"
                             onClick={() => handleBulkSetUnitType("empty")}
                             disabled={isBulkUpdating}
                             className="bulk-btn bulk-em-btn"
-                            title="Classify all selected units as Empty"
                         >
-                            📦 Mark as Empty
+                            Mark Empty
                         </button>
                         <button
                             type="button"
                             onClick={() => handleBulkSetUnitType(null)}
                             disabled={isBulkUpdating}
                             className="bulk-btn bulk-unclass-btn"
-                            title="Reset classification for selected units"
                         >
-                            ↺ Unclassify
+                            Unclassify
                         </button>
                         {activeTab === "new_orders" && (
                             <button
@@ -1058,30 +1184,26 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                                 onClick={handleBulkMoveSelected}
                                 disabled={isBulkUpdating}
                                 className="bulk-btn bulk-move-btn"
-                                title="Move parent orders of selected units to All Orders"
                             >
-                                🚀 Move Selected Orders
+                                Move Selected Orders
                             </button>
                         )}
                         <button
                             type="button"
                             onClick={handleClearSelection}
                             className="bulk-btn bulk-clear-btn"
-                            title="Clear selection"
                         >
-                            ✕ Deselect All
+                            Clear
                         </button>
                     </div>
                 </div>
             )}
 
-            {/* BRAND ORDER PIPELINE STEPPER */}
+            {/* Minimal Editorial Campaign Workflow Bar */}
             <div
+                className="saas-card"
                 style={{
-                    background: "#ffffff",
-                    border: "1px solid #e2e8f0",
-                    borderRadius: "12px",
-                    padding: "12px 16px",
+                    padding: "10px 16px",
                     marginBottom: "16px",
                     display: "flex",
                     alignItems: "center",
@@ -1090,162 +1212,109 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                     flexWrap: "wrap",
                 }}
             >
-                <span style={{ fontSize: "12px", fontWeight: "800", color: "#64748b", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                    Order Batch Pipeline:
+                <span style={{ fontSize: "11px", fontWeight: 700, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                    Batch Pipeline
                 </span>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                     <button
                         type="button"
                         onClick={() => {
                             setEditingRejectedBatch(null);
                             setIsAddBatchModalOpen(true);
                         }}
-                        style={{
-                            padding: "6px 12px",
-                            borderRadius: "8px",
-                            border: "1px solid #bfdbfe",
-                            background: "#eff6ff",
-                            color: "#1d4ed8",
-                            fontSize: "12px",
-                            fontWeight: "800",
-                            cursor: "pointer",
-                        }}
+                        style={{ padding: "5px 10px", borderRadius: "6px", border: "1px solid #e5e7eb", background: "#f9fafb", color: "#111827", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}
                     >
-                        1. ➕ Add New Order Batch
+                        1. Add Batch
                     </button>
-                    <span style={{ color: "#94a3b8", fontWeight: "800" }}>→</span>
+                    <span style={{ color: "#d1d5db", fontSize: "12px" }}>/</span>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setActiveTab("batches");
+                            setBatchFilter("pending_spec_verification");
+                        }}
+                        style={{ padding: "5px 10px", borderRadius: "6px", border: batchFilter === "pending_spec_verification" && activeTab === "batches" ? "1px solid #111827" : "1px solid #e5e7eb", background: batchFilter === "pending_spec_verification" && activeTab === "batches" ? "#111827" : "#ffffff", color: batchFilter === "pending_spec_verification" && activeTab === "batches" ? "#ffffff" : "#374151", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}
+                    >
+                        2. Spec Verify ({orders.filter((o) => o.approvalStatus === "pending_spec_verification").length})
+                    </button>
+                    <span style={{ color: "#d1d5db", fontSize: "12px" }}>/</span>
                     <button
                         type="button"
                         onClick={() => {
                             setActiveTab("batches");
                             setBatchFilter("payment_pending");
                         }}
-                        style={{
-                            padding: "6px 12px",
-                            borderRadius: "8px",
-                            border: activeTab === "batches" && batchFilter === "payment_pending" ? "1.5px solid #d97706" : "1px solid #fde68a",
-                            background: "#fffbeb",
-                            color: "#92400e",
-                            fontSize: "12px",
-                            fontWeight: "800",
-                            cursor: "pointer",
-                        }}
+                        style={{ padding: "5px 10px", borderRadius: "6px", border: batchFilter === "payment_pending" && activeTab === "batches" ? "1px solid #111827" : "1px solid #e5e7eb", background: batchFilter === "payment_pending" && activeTab === "batches" ? "#111827" : "#ffffff", color: batchFilter === "payment_pending" && activeTab === "batches" ? "#ffffff" : "#b45309", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}
                     >
-                        2. 💳 Payment Pending ({orders.filter((o) => o.approvalStatus === "payment_pending").length})
+                        3. Payment Pending ({orders.filter((o) => o.approvalStatus === "payment_pending").length})
                     </button>
-                    <span style={{ color: "#94a3b8", fontWeight: "800" }}>→</span>
+                    <span style={{ color: "#d1d5db", fontSize: "12px" }}>/</span>
                     <button
                         type="button"
                         onClick={() => {
                             setActiveTab("batches");
                             setBatchFilter("pending_verification");
                         }}
-                        style={{
-                            padding: "6px 12px",
-                            borderRadius: "8px",
-                            border: activeTab === "batches" && batchFilter === "pending_verification" ? "1.5px solid #6366f1" : "1px solid #c7d2fe",
-                            background: "#eef2ff",
-                            color: "#3730a3",
-                            fontSize: "12px",
-                            fontWeight: "800",
-                            cursor: "pointer",
-                        }}
+                        style={{ padding: "5px 10px", borderRadius: "6px", border: batchFilter === "pending_verification" && activeTab === "batches" ? "1px solid #111827" : "1px solid #e5e7eb", background: batchFilter === "pending_verification" && activeTab === "batches" ? "#111827" : "#ffffff", color: batchFilter === "pending_verification" && activeTab === "batches" ? "#ffffff" : "#3730a3", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}
                     >
-                        3. 🛡️ Anuj Verification ({orders.filter((o) => o.approvalStatus === "pending_verification").length})
+                        4. Confirm Payment ({orders.filter((o) => o.approvalStatus === "pending_verification").length})
                     </button>
-                    <span style={{ color: "#94a3b8", fontWeight: "800" }}>→</span>
+                    <span style={{ color: "#d1d5db", fontSize: "12px" }}>/</span>
                     <button
                         type="button"
                         onClick={() => {
                             setActiveTab("batches");
                             setBatchFilter("active");
                         }}
-                        style={{
-                            padding: "6px 12px",
-                            borderRadius: "8px",
-                            border: "1px solid #a7f3d0",
-                            background: "#ecfdf5",
-                            color: "#065f46",
-                            fontSize: "12px",
-                            fontWeight: "800",
-                            cursor: "pointer",
-                        }}
+                        style={{ padding: "5px 10px", borderRadius: "6px", border: batchFilter === "active" && activeTab === "batches" ? "1px solid #111827" : "1px solid #e5e7eb", background: batchFilter === "active" && activeTab === "batches" ? "#111827" : "#ffffff", color: batchFilter === "active" && activeTab === "batches" ? "#ffffff" : "#065f46", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}
                     >
-                        4. 🔄 Transfer / Live ({orders.filter((o) => !o.approvalStatus || o.approvalStatus === "approved").length})
+                        5. Live ({orders.filter((o) => !o.approvalStatus || o.approvalStatus === "approved").length})
                     </button>
                 </div>
             </div>
 
-            {/* SIMPLE TABS & CONTROLS */}
-            <div className="brand-simple-controls-bar">
-                {/* 4 Main View Buttons */}
-                <div className="simple-tabs-row">
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab("new_orders")}
-                        className={`simple-tab ${activeTab === "new_orders" ? "active-new" : ""}`}
-                    >
-                        <span>🆕 New Orders</span>
-                        <span className="simple-badge badge-amber">{newPlacedUnitsCount}</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab("all_campaigns")}
-                        className={`simple-tab ${activeTab === "all_campaigns" ? "active-all" : ""}`}
-                    >
-                        <span>📋 All Orders</span>
-                        <span className="simple-badge badge-blue">{allUnitsCount}</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab("warehouse")}
-                        className={`simple-tab ${activeTab === "warehouse" ? "active-wh" : ""}`}
-                    >
-                        <span>🏢 Warehouse</span>
-                        <span className="simple-badge badge-green">{warehouseUnitsCount}</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab("empty")}
-                        className={`simple-tab ${activeTab === "empty" ? "active-em" : ""}`}
-                    >
-                        <span>📦 Empty</span>
-                        <span className="simple-badge badge-purple">{emptyUnitsCount}</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab("batches")}
-                        className={`simple-tab ${activeTab === "batches" ? "active-all" : ""}`}
-                        style={activeTab === "batches" ? { borderColor: "#6366f1", background: "#eef2ff", color: "#3730a3" } : undefined}
-                    >
-                        <span>🗂️ Order Batches</span>
-                        <span className="simple-badge badge-blue">{orders.length}</span>
-                    </button>
+            {/* EMITLY UNDERLINE WORKSPACE TABS (Dribbble #7) */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap", borderBottom: "1px solid #e5e7eb", marginBottom: "16px" }}>
+                <div className="studio-tabs-bar" style={{ marginBottom: 0, borderBottom: "none", flex: 1 }}>
+                    {[
+                        { key: "new_orders", label: "New Orders", count: newPlacedUnitsCount },
+                        { key: "pending_orders", label: "Pending Orders (Photo)", count: pendingRefundUnitsCount },
+                        { key: "all_campaigns", label: "All Orders", count: allUnitsCount },
+                        { key: "warehouse", label: "Warehouse", count: warehouseUnitsCount },
+                        { key: "empty", label: "Empty", count: emptyUnitsCount },
+                        { key: "batches", label: "Batches & Invoices", count: orders.length },
+                    ].map((tab) => {
+                        const isAct = activeTab === tab.key;
+                        return (
+                            <button
+                                key={tab.key}
+                                type="button"
+                                onClick={() => setActiveTab(tab.key)}
+                                className={`studio-tab-btn ${isAct ? "active" : ""}`}
+                            >
+                                <span>{tab.label}</span>
+                                <span className="studio-tab-count">{tab.count}</span>
+                            </button>
+                        );
+                    })}
                 </div>
 
-                {/* Move All Classified Button (When on New Orders) */}
                 {activeTab === "new_orders" && readyToMoveCount > 0 && (
                     <button
                         type="button"
                         onClick={handleMoveAllClassified}
-                        className="simple-bulk-move-btn"
-                        title="Move all fully classified orders to All Orders"
+                        className="saas-btn saas-btn-primary"
+                        style={{ padding: "6px 12px", fontSize: "12px", marginBottom: "6px" }}
                     >
-                        <span>🚀</span>
-                        <span>Move {readyToMoveCount} Classified Order(s) to All Orders</span>
+                        Move {readyToMoveCount} Classified to All Orders
                     </button>
                 )}
             </div>
 
-            {/* SEARCH & FILTERS TOOLBAR (Platform, Status, Date Presets & Range, Search) */}
-            <div className="simple-filter-row">
-                {/* Search Input */}
+            {/* SEARCH & FILTERS TOOLBAR (Zero Emojis) */}
+            <div className="simple-filter-row" style={{ borderRadius: activeTab === "batches" ? "10px" : undefined, borderBottom: activeTab === "batches" ? "1px solid #e5e7eb" : undefined, marginBottom: activeTab === "batches" ? "14px" : undefined }}>
                 <div className="simple-search-box">
-                    <span className="search-icon">🔍</span>
+                    <span className="search-icon" style={{ display: "inline-flex", color: "#9ca3af" }}><SearchIcon size={14} /></span>
                     <input
                         type="text"
                         placeholder="Search Order ID, Reviewer, Address, or Product..."
@@ -1260,22 +1329,21 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                             className="simple-search-clear"
                             title="Clear search"
                         >
-                            ✕
+                            <XIcon size={13} />
                         </button>
                     )}
                 </div>
 
                 <div className="simple-dropdowns-group">
-                    {/* Platform Filter */}
                     <div className="simple-filter-field">
-                        <label className="simple-filter-label">Platform:</label>
+                        <label className="simple-filter-label">Platform</label>
                         <select
                             value={filterPlatform}
                             onChange={(e) => setFilterPlatform(e.target.value)}
                             className="simple-filter-select"
                             title="Filter by platform"
                         >
-                            <option value="all">🏷️ All Platforms</option>
+                            <option value="all">All Platforms</option>
                             <option value="amazon">Amazon</option>
                             <option value="flipkart">Flipkart</option>
                             <option value="myntra">Myntra</option>
@@ -1288,57 +1356,54 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                         </select>
                     </div>
 
-                    {/* Status Filter (Exact Executive & Mediator Statuses) */}
                     <div className="simple-filter-field">
-                        <label className="simple-filter-label">Status:</label>
+                        <label className="simple-filter-label">Status</label>
                         <select
                             value={filterStatus}
                             onChange={(e) => setFilterStatus(e.target.value)}
                             className="simple-filter-select"
                             title="Filter by status"
                         >
-                            <option value="all">📊 All Statuses</option>
-                            <option value="in_progress">⚡ In Progress</option>
-                            <option value="pending_refund">🔄 Pending Refund</option>
-                            <option value="pending_verification">⏳ Verifying Delivery</option>
-                            <option value="pending_review_verification">⭐ Verifying Review</option>
-                            <option value="completed">✅ Completed</option>
-                            <option value="unassigned">📦 Unassigned</option>
-                            <option value="assigned">📤 Assigned</option>
-                            <option value="pending_payment">💳 Pending Payment</option>
+                            <option value="all">All Statuses</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="pending_refund">Pending Refund</option>
+                            <option value="pending_verification">Verifying Delivery</option>
+                            <option value="pending_review_verification">Verifying Review</option>
+                            <option value="completed">Completed</option>
+                            <option value="unassigned">Unassigned</option>
+                            <option value="assigned">Assigned</option>
+                            <option value="pending_payment">Pending Payment</option>
                         </select>
                     </div>
 
-                    {/* Issue Filter (Feature 5) */}
                     <div className="simple-filter-field">
-                        <label className="simple-filter-label">Issues:</label>
+                        <label className="simple-filter-label">Issues</label>
                         <select
                             value={filterIssue}
                             onChange={(e) => setFilterIssue(e.target.value)}
                             className="simple-filter-select"
                             title="Filter by flagged issues"
                         >
-                            <option value="all">🚩 All (Normal & Flagged)</option>
-                            <option value="flagged">⚠️ Only Flagged</option>
-                            <option value="no_issues">✓ No Issues</option>
+                            <option value="all">All Issues</option>
+                            <option value="flagged">Only Flagged</option>
+                            <option value="no_issues">No Issues</option>
                         </select>
                     </div>
 
-                    {/* Date Filter (Preset + Range Picker) */}
                     <div className="simple-filter-field">
-                        <label className="simple-filter-label">Date:</label>
+                        <label className="simple-filter-label">Date</label>
                         <select
                             value={filterDatePreset}
                             onChange={(e) => handleDatePresetChange(e.target.value)}
                             className="simple-filter-select date-preset-select"
                             title="Quick date filter preset"
                         >
-                            <option value="all">📅 All Dates</option>
-                            <option value="today">⚡ Today</option>
-                            <option value="yesterday">⏪ Yesterday</option>
-                            <option value="last_7">🗓️ Last 7 Days</option>
-                            <option value="last_30">📆 Last 30 Days</option>
-                            <option value="custom">🎯 Custom Range</option>
+                            <option value="all">All Dates</option>
+                            <option value="today">Today</option>
+                            <option value="yesterday">Yesterday</option>
+                            <option value="last_7">Last 7 Days</option>
+                            <option value="last_30">Last 30 Days</option>
+                            <option value="custom">Custom Range</option>
                         </select>
 
                         <div className="simple-date-picker-wrap">
@@ -1348,7 +1413,6 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                                 onChange={(e) => handleDateFromChange(e.target.value)}
                                 className="simple-date-input"
                                 title="From date"
-                                placeholder="From"
                             />
                             <span className="date-separator">to</span>
                             <input
@@ -1357,7 +1421,6 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                                 onChange={(e) => handleDateToChange(e.target.value)}
                                 className="simple-date-input"
                                 title="To date"
-                                placeholder="To"
                             />
                             {(filterDateFrom || filterDateTo || filterDatePreset !== "all") && (
                                 <button
@@ -1366,39 +1429,37 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                                     className="simple-date-clear"
                                     title="Clear date filter"
                                 >
-                                    ✕
+                                    <XIcon size={12} />
                                 </button>
                             )}
                         </div>
                     </div>
 
-                    {/* Classification Filter (Only for New Orders & All Campaigns) */}
-                    {activeTab !== "warehouse" && activeTab !== "empty" && (
+                    {activeTab !== "warehouse" && activeTab !== "empty" && activeTab !== "batches" && (
                         <div className="simple-filter-field">
-                            <label className="simple-filter-label">Type:</label>
+                            <label className="simple-filter-label">Type</label>
                             <select
                                 value={filterClassification}
                                 onChange={(e) => setFilterClassification(e.target.value)}
                                 className="simple-filter-select"
                                 title="Filter by warehouse or empty classification"
                             >
-                                <option value="all">📦 All Types</option>
-                                <option value="warehouse">🏢 Warehouse</option>
-                                <option value="empty">📦 Empty</option>
-                                <option value="unclassified">⏳ Unclassified</option>
+                                <option value="all">All Types</option>
+                                <option value="warehouse">Warehouse</option>
+                                <option value="empty">Empty</option>
+                                <option value="unclassified">Unclassified</option>
                             </select>
                         </div>
                     )}
 
-                    {/* Reset Button (Visible when any filter is active) */}
                     {isAnyFilterActive && (
                         <button
                             type="button"
                             onClick={clearAllFilters}
                             className="simple-filter-reset-btn"
-                            title="Clear all filters and search query"
+                            title="Clear all filters"
                         >
-                            <span>↺</span>
+                            <RefreshIcon size={12} />
                             <span>Reset ({activeFiltersCount})</span>
                         </button>
                     )}
@@ -1410,36 +1471,30 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                 </div>
             </div>
 
-            {/* BATCHES VIEW (SUBMITTED CAMPAIGNS, INITIAL RATING, PAYMENT BREAKDOWN & ACTIVE/INACTIVE TOGGLE) */}
+            {/* BATCHES VIEW (Dribbble #4 Invoice Table + Multi-Select Combined Payment + Pre-Pay Spec Status) */}
             {activeTab === "batches" ? (
-                <div style={{ background: "#ffffff", borderRadius: "14px", border: "1px solid #e2e8f0", padding: "18px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "16px" }}>
-                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                <div className="data-table-container" style={{ fontVariantNumeric: "tabular-nums" }}>
+                    <div style={{ padding: "12px 16px", borderBottom: "1px solid #eaecf0", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+                        <div className="studio-tabs-bar" style={{ marginBottom: 0, borderBottom: "none" }}>
                             {[
-                                { key: "all", label: `All Batches (${orders.length})` },
-                                { key: "payment_pending", label: `💳 Payment Pending (${orders.filter((o) => o.approvalStatus === "payment_pending").length})` },
-                                { key: "pending_verification", label: `⏳ Anuj Verification (${orders.filter((o) => o.approvalStatus === "pending_verification").length})` },
-                                { key: "active", label: `🟢 Active (${orders.filter((o) => (o.brandCampaignStatus || "active") === "active").length})` },
-                                { key: "inactive", label: `⚫ Inactive (${orders.filter((o) => o.brandCampaignStatus === "inactive").length})` },
-                                { key: "rejected", label: `❌ Rejected (${orders.filter((o) => o.approvalStatus === "rejected").length})` },
-                                { key: "completed", label: `✅ Completed (${orders.filter((o) => (o.quantity || 0) > 0 && (o.summary?.completed || 0) >= (o.quantity || 0)).length})` },
+                                { key: "all", label: "All", count: orders.length },
+                                { key: "pending_spec_verification", label: "1. Spec Verify", count: orders.filter((o) => o.approvalStatus === "pending_spec_verification").length },
+                                { key: "payment_pending", label: "2. Payment Pending", count: orders.filter((o) => o.approvalStatus === "payment_pending").length },
+                                { key: "pending_verification", label: "3. Payment Verify", count: orders.filter((o) => o.approvalStatus === "pending_verification").length },
+                                { key: "active", label: "Active", count: orders.filter((o) => (o.brandCampaignStatus || "active") === "active").length },
+                                { key: "inactive", label: "Inactive", count: orders.filter((o) => o.brandCampaignStatus === "inactive").length },
+                                { key: "rejected", label: "Rejected", count: orders.filter((o) => o.approvalStatus === "rejected").length },
+                                { key: "completed", label: "Completed", count: orders.filter((o) => (o.quantity || 0) > 0 && (o.summary?.completed || 0) >= (o.quantity || 0)).length },
                             ].map((pill) => (
                                 <button
                                     key={pill.key}
                                     type="button"
                                     onClick={() => setBatchFilter(pill.key)}
-                                    style={{
-                                        padding: "6px 12px",
-                                        borderRadius: "999px",
-                                        border: batchFilter === pill.key ? "1px solid #2563eb" : "1px solid #cbd5e1",
-                                        background: batchFilter === pill.key ? "#eff6ff" : "#f8fafc",
-                                        color: batchFilter === pill.key ? "#1d4ed8" : "#475569",
-                                        fontSize: "12px",
-                                        fontWeight: "700",
-                                        cursor: "pointer",
-                                    }}
+                                    className={`studio-tab-btn ${batchFilter === pill.key ? "active" : ""}`}
+                                    style={{ padding: "7px 11px", fontSize: "12px" }}
                                 >
-                                    {pill.label}
+                                    <span>{pill.label}</span>
+                                    <span className="studio-tab-count">{pill.count}</span>
                                 </button>
                             ))}
                         </div>
@@ -1450,220 +1505,269 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                                 setEditingRejectedBatch(null);
                                 setIsAddBatchModalOpen(true);
                             }}
-                            style={{
-                                padding: "8px 14px",
-                                borderRadius: "8px",
-                                background: "#2563eb",
-                                color: "#ffffff",
-                                border: "none",
-                                fontWeight: "700",
-                                fontSize: "12.5px",
-                                cursor: "pointer",
-                            }}
+                            className="saas-btn saas-btn-primary"
+                            style={{ padding: "7px 12px", fontSize: "12px" }}
                         >
-                            ➕ Add New Order Batch
+                            <PlusIcon size={13} />
+                            <span>New Order Batch</span>
                         </button>
                     </div>
 
-                    <div style={{ display: "grid", gap: "12px" }}>
-                        {orders
-                            .filter((ord) => {
-                                const q = searchQuery.toLowerCase().trim();
-                                if (q && !(ord.productName || "").toLowerCase().includes(q) && !(ord.orderPlatform || "").toLowerCase().includes(q) && !(ord.season || "").toLowerCase().includes(q)) {
-                                    return false;
-                                }
-                                if (filterPlatform !== "all" && !(ord.orderPlatform || "").toLowerCase().includes(filterPlatform.toLowerCase())) {
-                                    return false;
-                                }
-                                const activeState = ord.brandCampaignStatus || "active";
-                                const isCompleted = (ord.quantity || 0) > 0 && (ord.summary?.completed || 0) >= (ord.quantity || 0);
-                                if (batchFilter === "active") return activeState === "active";
-                                if (batchFilter === "inactive") return activeState === "inactive";
-                                if (batchFilter === "payment_pending") return ord.approvalStatus === "payment_pending";
-                                if (batchFilter === "pending_verification") return ord.approvalStatus === "pending_verification";
-                                if (batchFilter === "rejected") return ord.approvalStatus === "rejected";
-                                if (batchFilter === "completed") return isCompleted;
-                                return true;
-                            })
-                            .map((ord) => {
-                                const pb = ord.paymentBreakdown || {};
-                                const qty = ord.quantity || (ord.orderUnits || []).length || 0;
-                                const comp = ord.summary?.completed || 0;
-                                const isCompleted = qty > 0 && comp >= qty;
-                                const activeState = ord.brandCampaignStatus || "active";
-                                const approval = ord.approvalStatus || "approved";
+                    {/* Floating Dribbble #4 Combined Multi-Batch Payment Action Bar */}
+                    {selectedPayableBatches.length > 0 && (
+                        <div
+                            style={{
+                                background: "#111827",
+                                color: "#ffffff",
+                                padding: "10px 16px",
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                flexWrap: "wrap",
+                                gap: "12px",
+                            }}
+                        >
+                            <div style={{ fontSize: "12.5px" }}>
+                                <b>{selectedPayableBatches.length} Payment-Pending Batch(es) Selected</b>
+                                <span style={{ color: "#d1d5db", marginLeft: "10px" }}>
+                                    Combined Payable:{" "}
+                                    <b style={{ color: "#34d399" }}>
+                                        ₹
+                                        {selectedPayableBatches
+                                            .reduce(
+                                                (sum, o) =>
+                                                    sum +
+                                                    (Number(o.paymentBreakdown?.totalPayable) ||
+                                                        Math.round((resolveInclusiveUnitPrice(o) || Number(o.price) || 0) * (o.quantity || 1))),
+                                                0
+                                            )
+                                            .toLocaleString("en-IN")}
+                                    </b>
+                                </span>
+                            </div>
+                            <div style={{ display: "flex", gap: "8px" }}>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedBatchIds(new Set())}
+                                    style={{ padding: "5px 11px", borderRadius: "6px", border: "1px solid #4b5563", background: "transparent", color: "#e5e7eb", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}
+                                >
+                                    Clear
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setPayingCombinedBatches(selectedPayableBatches)}
+                                    style={{ padding: "6px 13px", borderRadius: "6px", border: "none", background: "#059669", color: "#ffffff", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}
+                                >
+                                    Select &amp; Pay Together ({selectedPayableBatches.length})
+                                </button>
+                            </div>
+                        </div>
+                    )}
 
-                                return (
-                                    <div
-                                        key={ord._id}
-                                        style={{
-                                            border: activeState === "inactive" ? "1px solid #cbd5e1" : "1px solid #e2e8f0",
-                                            background: activeState === "inactive" ? "#f8fafc" : "#ffffff",
-                                            borderRadius: "12px",
-                                            padding: "14px 16px",
-                                            opacity: activeState === "inactive" ? 0.86 : 1,
-                                        }}
-                                    >
-                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" }}>
-                                            <div style={{ flex: 1, minWidth: "250px" }}>
-                                                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
-                                                    <span style={{ fontWeight: "800", fontSize: "14.5px", color: "#0f172a" }}>
-                                                        {ord.productName}
-                                                    </span>
-                                                    {ord.productLink && (
-                                                        <a
-                                                            href={ord.productLink.startsWith("http") ? ord.productLink : `https://${ord.productLink}`}
-                                                            target="_blank"
-                                                            rel="noreferrer"
-                                                            style={{ fontSize: "12px", color: "#2563eb", fontWeight: "700", textDecoration: "none" }}
+                    <div className="data-table-responsive">
+                        <table className="data-table data-table-compact">
+                            <thead>
+                                <tr>
+                                    <th style={{ width: "36px", textAlign: "center" }}>Pay</th>
+                                    <th>Product &amp; Batch Specs</th>
+                                    <th>Platform</th>
+                                    <th style={{ textAlign: "center" }}>Progress</th>
+                                    <th style={{ textAlign: "right" }}>Inclusive / Unit</th>
+                                    <th style={{ textAlign: "right" }}>Invoice Total</th>
+                                    <th style={{ textAlign: "right" }}>Paid</th>
+                                    <th>Approval Stage</th>
+                                    <th style={{ textAlign: "right" }}>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {orders
+                                    .filter((ord) => {
+                                        const q = searchQuery.toLowerCase().trim();
+                                        if (q && !(ord.productName || "").toLowerCase().includes(q) && !(ord.orderPlatform || "").toLowerCase().includes(q) && !(ord.season || "").toLowerCase().includes(q)) {
+                                            return false;
+                                        }
+                                        if (filterPlatform !== "all" && !(ord.orderPlatform || "").toLowerCase().includes(filterPlatform.toLowerCase())) {
+                                            return false;
+                                        }
+                                        const activeState = ord.brandCampaignStatus || "active";
+                                        const isCompleted = (ord.quantity || 0) > 0 && (ord.summary?.completed || 0) >= (ord.quantity || 0);
+                                        if (batchFilter === "active") return activeState === "active";
+                                        if (batchFilter === "inactive") return activeState === "inactive";
+                                        if (batchFilter === "pending_spec_verification") return ord.approvalStatus === "pending_spec_verification";
+                                        if (batchFilter === "payment_pending") return ord.approvalStatus === "payment_pending";
+                                        if (batchFilter === "pending_verification") return ord.approvalStatus === "pending_verification";
+                                        if (batchFilter === "rejected") return ord.approvalStatus === "rejected";
+                                        if (batchFilter === "completed") return isCompleted;
+                                        return true;
+                                    })
+                                    .map((ord) => {
+                                        const pb = ord.paymentBreakdown || {};
+                                        const qty = ord.quantity || (ord.orderUnits || []).length || 0;
+                                        const comp = ord.summary?.completed || 0;
+                                        const activeState = ord.brandCampaignStatus || "active";
+                                        const approval = ord.approvalStatus || "approved";
+                                        const inclusivePerUnit = resolveInclusiveUnitPrice(ord) || Number(ord.price) || 0;
+                                        const totalPayable = Number(pb.totalPayable) || Math.round(inclusivePerUnit * qty);
+                                        const canMultiPay = approval === "payment_pending";
+                                        const isBatchChecked = selectedBatchIds.has(ord._id);
+
+                                        return (
+                                            <tr key={ord._id} style={{ background: isBatchChecked ? "#eef2ff" : activeState === "inactive" ? "#fafafa" : "#ffffff", opacity: activeState === "inactive" ? 0.85 : 1 }}>
+                                                <td style={{ textAlign: "center" }}>
+                                                    {canMultiPay ? (
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={isBatchChecked}
+                                                            onChange={() => handleToggleBatchSelect(ord._id)}
+                                                            style={{ width: "15px", height: "15px", cursor: "pointer" }}
+                                                            title="Select for combined payment"
+                                                        />
+                                                    ) : (
+                                                        <span style={{ color: "#d1d5db" }}>—</span>
+                                                    )}
+                                                </td>
+                                                <td style={{ maxWidth: "270px" }}>
+                                                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                                                        <span
+                                                            title={ord.productName}
+                                                            style={{ fontWeight: 600, color: "#111827", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "215px" }}
                                                         >
-                                                            Listing ↗
-                                                        </a>
-                                                    )}
-                                                </div>
-                                                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", fontSize: "12px", color: "#475569", alignItems: "center" }}>
-                                                    <span style={{ background: "#f1f5f9", padding: "2px 8px", borderRadius: "6px", fontWeight: "700" }}>
-                                                        {ord.orderPlatform}
-                                                    </span>
-                                                    <span>Qty: <b>{qty}</b> • Price: <b>₹{ord.price}</b></span>
-                                                    <span>🏷️ Season: <b>{ord.season || "General"}</b></span>
-                                                    {ord.initialRating !== null && ord.initialRating !== undefined && (
-                                                        <span style={{ background: "#fef3c7", color: "#92400e", padding: "2px 8px", borderRadius: "6px", fontWeight: "800" }}>
-                                                            ⭐ Initial: {Number(ord.initialRating).toFixed(1)} / 5
+                                                            {ord.productName}
                                                         </span>
+                                                        {ord.productLink && (
+                                                            <a
+                                                                href={ord.productLink.startsWith("http") ? ord.productLink : `https://${ord.productLink}`}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                style={{ color: "#4338ca", display: "inline-flex", alignItems: "center" }}
+                                                                title="Open product listing"
+                                                            >
+                                                                <ArrowUpRightIcon size={12} />
+                                                            </a>
+                                                        )}
+                                                    </div>
+                                                    <div style={{ fontSize: "11px", color: "#6b7280", display: "flex", gap: "8px", marginTop: "2px", flexWrap: "wrap" }}>
+                                                        <span>Season {ord.season || "1"}</span>
+                                                        {ord.initialRating !== null && ord.initialRating !== undefined && (
+                                                            <span>Rating {Number(ord.initialRating).toFixed(1)}/5</span>
+                                                        )}
+                                                        {pb.combinedPaymentGroupId && <span style={{ color: "#6d28d9", fontFamily: "var(--mono)" }}>{pb.combinedPaymentGroupId}</span>}
+                                                        {pb.transactionId && <span style={{ fontFamily: "var(--mono)" }}>UTR {pb.transactionId}</span>}
+                                                    </div>
+                                                    {ord.rejectionReason && approval === "rejected" && (
+                                                        <div style={{ marginTop: "3px", color: "#be123c", fontSize: "11px", whiteSpace: "normal" }}>
+                                                            Rejected: {ord.rejectionReason}
+                                                        </div>
                                                     )}
-                                                    <span style={{ color: "#0f766e", fontWeight: "700" }}>
-                                                        Progress: {comp}/{qty} Completed
-                                                    </span>
-                                                </div>
-                                            </div>
-
-                                            {/* Status Badges & Active/Inactive Toggle */}
-                                            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                                                {approval === "payment_pending" ? (
-                                                    <>
-                                                        <span style={{ background: "#fffbeb", color: "#b45309", border: "1px solid #fcd34d", padding: "4px 10px", borderRadius: "999px", fontSize: "11.5px", fontWeight: "800" }}>
-                                                            💳 Payment Pending
-                                                        </span>
+                                                </td>
+                                                <td>
+                                                    <span className="dot-pill">{ord.orderPlatform}</span>
+                                                </td>
+                                                <td style={{ textAlign: "center", fontWeight: 600, color: "#059669" }}>
+                                                    {comp}/{qty}
+                                                </td>
+                                                <td style={{ textAlign: "right", fontWeight: 700, color: "#111827" }}>
+                                                    ₹{inclusivePerUnit.toLocaleString("en-IN")}
+                                                </td>
+                                                <td style={{ textAlign: "right" }}>
+                                                    <div style={{ fontWeight: 700, color: "#111827" }}>₹{totalPayable.toLocaleString("en-IN")}</div>
+                                                    {(pb.platformFeePerUnit > 0 || pb.additionalFee > 0) && (
+                                                        <div style={{ fontSize: "10.5px", color: "#6b7280" }}>
+                                                            Base ₹{(pb.productSubtotal || 0).toLocaleString("en-IN")} + Fee ₹{((pb.platformFeeTotal || 0) + (pb.additionalFee || 0)).toLocaleString("en-IN")}
+                                                        </div>
+                                                    )}
+                                                </td>
+                                                <td style={{ textAlign: "right", fontWeight: 600, color: (pb.paidAmount || 0) > 0 ? "#059669" : "#6b7280" }}>
+                                                    <div>₹{(pb.paidAmount || 0).toLocaleString("en-IN")}</div>
+                                                    {pb.paymentScreenshot && (
                                                         <button
                                                             type="button"
-                                                            onClick={() => setPayingBatchOrder(ord)}
-                                                            style={{ padding: "5px 12px", borderRadius: "8px", background: "#059669", color: "#fff", border: "none", fontSize: "12px", fontWeight: "800", cursor: "pointer" }}
+                                                            onClick={() => setPreviewMedia({ url: pb.paymentScreenshot, title: `${ord.productName} Payment Proof` })}
+                                                            style={{ background: "transparent", border: "none", color: "#4338ca", fontSize: "10.5px", fontWeight: 600, cursor: "pointer", padding: 0 }}
                                                         >
-                                                            💳 Pay & Send to Anuj →
+                                                            Proof
                                                         </button>
-                                                    </>
-                                                ) : approval === "pending_verification" ? (
-                                                    <span style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #fde68a", padding: "4px 10px", borderRadius: "999px", fontSize: "11.5px", fontWeight: "800" }}>
-                                                        ⏳ Pending Verification (Anuj Kashyap)
-                                                    </span>
-                                                ) : approval === "rejected" ? (
-                                                    <>
-                                                        <span style={{ background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca", padding: "4px 10px", borderRadius: "999px", fontSize: "11.5px", fontWeight: "800" }}>
-                                                            ❌ Rejected
+                                                    )}
+                                                </td>
+                                                <td>
+                                                    {approval === "pending_spec_verification" ? (
+                                                        <span className="dot-pill" style={{ background: "#eef2ff", color: "#3730a3", borderColor: "#c7d2fe" }}>
+                                                            <span className="dot" style={{ background: "#4f46e5" }} /> 1. Spec Verify
                                                         </span>
+                                                    ) : approval === "payment_pending" ? (
+                                                        <span className="dot-pill" style={{ background: "#fffbeb", color: "#92400e", borderColor: "#fde68a" }}>
+                                                            <span className="dot" style={{ background: "#d97706" }} /> 2. Pay Pending
+                                                        </span>
+                                                    ) : approval === "pending_verification" ? (
+                                                        <span className="dot-pill" style={{ background: "#fffbeb", color: "#92400e", borderColor: "#fde68a" }}>
+                                                            <span className="dot" style={{ background: "#f59e0b" }} /> 3. Confirming Pay
+                                                        </span>
+                                                    ) : approval === "rejected" ? (
+                                                        <span className="dot-pill" style={{ background: "#fef2f2", color: "#991b1b", borderColor: "#fecaca" }}>
+                                                            <span className="dot" style={{ background: "#dc2626" }} /> Rejected
+                                                        </span>
+                                                    ) : (
+                                                        <span className="dot-pill" style={{ background: "#ecfdf5", color: "#065f46", borderColor: "#d1fae5" }}>
+                                                            <span className="dot" style={{ background: "#059669" }} /> Live / Unassigned
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td style={{ textAlign: "right" }}>
+                                                    <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
+                                                        {approval === "payment_pending" && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setPayingBatchOrder(ord)}
+                                                                className="table-btn table-btn-primary"
+                                                                style={{ background: "#059669", borderColor: "#059669", padding: "4px 9px", fontSize: "11px" }}
+                                                            >
+                                                                Pay Batch
+                                                            </button>
+                                                        )}
+                                                        {approval === "rejected" && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setEditingRejectedBatch(ord);
+                                                                    setIsAddBatchModalOpen(true);
+                                                                }}
+                                                                className="table-btn table-btn-primary"
+                                                                style={{ padding: "4px 9px", fontSize: "11px" }}
+                                                            >
+                                                                Resubmit
+                                                            </button>
+                                                        )}
                                                         <button
                                                             type="button"
-                                                            onClick={() => {
-                                                                setEditingRejectedBatch(ord);
-                                                                setIsAddBatchModalOpen(true);
-                                                            }}
-                                                            style={{ padding: "5px 10px", borderRadius: "7px", background: "#2563eb", color: "#fff", border: "none", fontSize: "11.5px", fontWeight: "700", cursor: "pointer" }}
+                                                            disabled={togglingBatchId === ord._id}
+                                                            onClick={() => handleToggleCampaignActiveStatus(ord)}
+                                                            className="table-btn table-btn-outline"
+                                                            style={{ padding: "4px 9px", fontSize: "11px", color: activeState === "active" ? "#059669" : "#4b5563" }}
                                                         >
-                                                            ✏️ Edit & Resubmit
+                                                            {togglingBatchId === ord._id ? "..." : activeState === "active" ? "Active" : "Inactive"}
                                                         </button>
-                                                    </>
-                                                ) : (
-                                                    <span style={{ background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0", padding: "4px 10px", borderRadius: "999px", fontSize: "11.5px", fontWeight: "800" }}>
-                                                        ✅ Approved
-                                                    </span>
-                                                )}
-
-                                                <button
-                                                    type="button"
-                                                    disabled={togglingBatchId === ord._id}
-                                                    onClick={() => handleToggleCampaignActiveStatus(ord)}
-                                                    style={{
-                                                        padding: "5px 12px",
-                                                        borderRadius: "8px",
-                                                        border: activeState === "active" ? "1px solid #059669" : "1px solid #64748b",
-                                                        background: activeState === "active" ? "#ecfdf5" : "#e2e8f0",
-                                                        color: activeState === "active" ? "#065f46" : "#334155",
-                                                        fontSize: "12px",
-                                                        fontWeight: "800",
-                                                        cursor: "pointer",
-                                                    }}
-                                                    title={
-                                                        activeState === "active"
-                                                            ? isCompleted
-                                                                ? "Batch completed — click to mark Inactive"
-                                                                : "Click to mark batch Inactive"
-                                                            : "Click to re-activate this batch"
-                                                    }
-                                                >
-                                                    {togglingBatchId === ord._id
-                                                        ? "Updating..."
-                                                        : activeState === "active"
-                                                        ? isCompleted
-                                                            ? "🟢 Active (Set Inactive)"
-                                                            : "🟢 Active"
-                                                        : "⚫ Inactive (Set Active)"}
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        {ord.rejectionReason && approval === "rejected" && (
-                                            <div style={{ marginTop: "8px", background: "#fff1f2", border: "1px solid #fecdd3", padding: "6px 10px", borderRadius: "7px", fontSize: "12px", color: "#be123c" }}>
-                                                <b>Rejection Reason:</b> {ord.rejectionReason}
-                                            </div>
-                                        )}
-
-                                        {(pb.totalPayable > 0 || pb.platformFeePerUnit > 0) && (
-                                            <div
-                                                style={{
-                                                    marginTop: "10px",
-                                                    paddingTop: "8px",
-                                                    borderTop: "1px dashed #e2e8f0",
-                                                    display: "flex",
-                                                    gap: "14px",
-                                                    flexWrap: "wrap",
-                                                    fontSize: "12px",
-                                                    color: "#334155",
-                                                    alignItems: "center",
-                                                }}
-                                            >
-                                                <span>Product Subtotal: <b>₹{(pb.productSubtotal || 0).toLocaleString("en-IN")}</b></span>
-                                                <span>{ord.orderPlatform} Fee (₹{pb.platformFeePerUnit || 0}/u): <b>₹{(pb.platformFeeTotal || 0).toLocaleString("en-IN")}</b></span>
-                                                {pb.additionalFee > 0 && <span>Additional Fee: <b>₹{pb.additionalFee.toLocaleString("en-IN")}</b></span>}
-                                                <span>Total Payable: <b style={{ color: "#0f172a" }}>₹{(pb.totalPayable || 0).toLocaleString("en-IN")}</b></span>
-                                                <span>Paid: <b style={{ color: "#059669" }}>₹{(pb.paidAmount || 0).toLocaleString("en-IN")}</b></span>
-                                                {pb.paymentMode && <span>Mode: <b>{pb.paymentMode}</b></span>}
-                                                {pb.transactionId && <span>UTR: <code>{pb.transactionId}</code></span>}
-                                                {pb.paymentScreenshot && (
-                                                    <a href={pb.paymentScreenshot} target="_blank" rel="noreferrer" style={{ color: "#2563eb", fontWeight: "700" }}>
-                                                        🧾 View Payment Proof ↗
-                                                    </a>
-                                                )}
-                                            </div>
-                                        )}
-                                    </div>
-                                );
-                            })}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                            </tbody>
+                        </table>
                     </div>
                 </div>
             ) : (
-            /* SIMPLE CLEAN DATA TABLE */
+            /* HIGH-DENSITY SAAS DATA TABLE (With Pending Review Photo Column for Pending Orders) */
             <div className="simple-table-wrapper">
                 {loading ? (
                     <div className="simple-table-empty">
-                        <div className="empty-spinner">⏳</div>
+                        <div className="empty-spinner"><ClockIcon size={20} /></div>
                         <p>Loading order units...</p>
                     </div>
                 ) : flattenedUnitRows.length === 0 ? (
                     <div className="simple-table-empty">
                         {isAnyFilterActive ? (
                             <div>
-                                <p style={{ fontWeight: "600", color: "#334155", marginBottom: "8px" }}>
+                                <p style={{ fontWeight: "600", color: "#374151", marginBottom: "8px" }}>
                                     No units match the applied filters in {
                                         activeTab === "new_orders" ? "New Orders" :
                                         activeTab === "all_campaigns" ? "All Orders" :
@@ -1676,12 +1780,12 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                                     className="simple-filter-reset-btn"
                                     style={{ margin: "0 auto" }}
                                 >
-                                    ↺ Reset All Filters
+                                    <RefreshIcon size={12} /> Reset Filters
                                 </button>
                             </div>
                         ) : (
                             <p>
-                                {activeTab === "new_orders" 
+                                {activeTab === "new_orders"
                                     ? "No new pending orders found. All orders have been moved to All Orders."
                                     : `No ${activeTab === "all_campaigns" ? "orders" : activeTab.replace("_", " ") + " units"} found.`}
                             </p>
@@ -1706,10 +1810,11 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                                 <th style={{ width: "42px" }}>#</th>
                                 <th style={{ width: "135px" }}>Product</th>
                                 <th style={{ width: "185px" }}>Order ID</th>
-                                <th style={{ width: "140px" }}>Date & Time</th>
+                                <th style={{ width: "140px" }}>Date &amp; Time</th>
                                 <th style={{ width: "80px" }}>Price</th>
                                 <th style={{ width: "125px" }}>Reviewer</th>
                                 <th style={{ width: "85px", textAlign: "center" }}>Details</th>
+                                <th style={{ width: "165px", textAlign: "center" }}>Pending Review Photo</th>
                                 <th style={{ width: "195px", textAlign: "center" }}>Classification</th>
                                 <th style={{ width: "105px", textAlign: "center" }}>Status</th>
                                 {activeTab === "new_orders" && (
@@ -1723,20 +1828,17 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                                 const isUpdating = updatingUnitId === row.unitId;
                                 const isWarehouse = row.unitType === "warehouse";
                                 const isEmpty = row.unitType === "empty";
-                                const fullyClassified = isOrderFullyClassified(row.orderId);
                                 const isSelected = selectedUnitKeys.has(`${row.orderId}:${row.unitId}`);
 
-                                // Very small product name (1 line, 14 chars max)
-                                const tinyProductName = row.productName && row.productName.length > 15
-                                    ? row.productName.substring(0, 15) + "..."
+                                const tinyProductName = row.productName && row.productName.length > 18
+                                    ? row.productName.substring(0, 18) + "..."
                                     : row.productName || "Product";
 
                                 return (
-                                    <tr 
+                                    <tr
                                         key={`${row.orderId}_${row.unitId || idx}`}
                                         className={`simple-row ${isWarehouse ? "row-wh-highlight" : isEmpty ? "row-em-highlight" : ""} ${isSelected ? "row-selected" : ""}`}
                                     >
-                                        {/* Selection Checkbox */}
                                         <td style={{ textAlign: "center" }}>
                                             {row.unitId ? (
                                                 <input
@@ -1747,16 +1849,14 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                                                     title="Select this unit"
                                                 />
                                             ) : (
-                                                <span style={{ color: "#cbd5e1" }}>—</span>
+                                                <span style={{ color: "#d1d5db" }}>—</span>
                                             )}
                                         </td>
 
-                                        {/* Row Index */}
-                                        <td style={{ color: "#64748b", fontWeight: "700" }}>
+                                        <td style={{ color: "#6b7280", fontWeight: 600 }}>
                                             {idx + 1}
                                         </td>
 
-                                        {/* Product Name (Very Small & Clickable Link to Open Product) */}
                                         <td>
                                             <div className="simple-prod-compact" title={row.productName || "Product"}>
                                                 {row.productLink ? (
@@ -1768,7 +1868,7 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                                                         title={`Open product listing: ${row.productName}`}
                                                     >
                                                         <span className="simple-prod-tiny-text">{tinyProductName}</span>
-                                                        <span className="simple-prod-open-icon">↗</span>
+                                                        <ArrowUpRightIcon size={11} style={{ color: "#4338ca" }} />
                                                     </a>
                                                 ) : (
                                                     <a
@@ -1776,10 +1876,10 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                                                         target="_blank"
                                                         rel="noreferrer"
                                                         className="simple-prod-tiny-link fallback"
-                                                        title={`Search product online: ${row.productName}`}
+                                                        title={`Search product: ${row.productName}`}
                                                     >
                                                         <span className="simple-prod-tiny-text">{tinyProductName}</span>
-                                                        <span className="simple-prod-open-icon">↗</span>
+                                                        <ArrowUpRightIcon size={11} style={{ color: "#6b7280" }} />
                                                     </a>
                                                 )}
                                                 <span className="simple-platform-micro-tag">
@@ -1788,48 +1888,44 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                                             </div>
                                         </td>
 
-                                        {/* Order ID (Strictly 1 Line, No Wrapping) + Flagged Badge */}
                                         <td>
                                             <div className="simple-order-id-wrapper">
                                                 {row.marketplaceOrderId ? (
-                                                    <span 
-                                                        className="simple-order-id-singleline" 
+                                                    <span
+                                                        className="simple-order-id-singleline"
                                                         title={`Order ID: ${row.marketplaceOrderId} (Click to copy)`}
                                                         onClick={() => handleCopy(row.marketplaceOrderId, "orderId")}
                                                     >
                                                         #{row.marketplaceOrderId}
                                                     </span>
                                                 ) : (
-                                                    <span className="simple-pending-tag-single">
-                                                        Pending
-                                                    </span>
+                                                    <span className="simple-pending-tag-single">Pending</span>
                                                 )}
                                                 {row.brandIssue?.isReported && !row.brandIssue?.resolved && (
-                                                    <span 
-                                                        className="simple-issue-pill" 
-                                                        title={`🚩 Flagged: ${row.brandIssue.reason}${row.brandIssue.details ? ` - ${row.brandIssue.details}` : ""} (Click to view)`}
+                                                    <span
+                                                        className="simple-issue-pill"
+                                                        title={`Flagged: ${row.brandIssue.reason}${row.brandIssue.details ? ` - ${row.brandIssue.details}` : ""}`}
                                                         onClick={() => setViewDetailsUnit(row)}
                                                     >
-                                                        🚩 {row.brandIssue.reason}
+                                                        {row.brandIssue.reason}
                                                     </span>
                                                 )}
                                                 {row.brandIssue?.isReported && row.brandIssue?.resolved && (
-                                                    <span 
-                                                        className="simple-issue-resolved-pill" 
+                                                    <span
+                                                        className="simple-issue-resolved-pill"
                                                         title="Flagged issue was marked resolved"
                                                         onClick={() => setViewDetailsUnit(row)}
                                                     >
-                                                        ✓ Resolved
+                                                        Resolved
                                                     </span>
                                                 )}
                                             </div>
                                         </td>
 
-                                        {/* Time & Date (when mediator entered details) */}
                                         <td>
                                             <div className="simple-dt-cell">
-                                                <span className="simple-dt-time">🕒 {dt.time}</span>
-                                                <span className="simple-dt-date">📅 {dt.date}</span>
+                                                <span className="simple-dt-time">{dt.time}</span>
+                                                <span className="simple-dt-date">{dt.date}</span>
                                             </div>
                                         </td>
 
@@ -1849,17 +1945,79 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                                             </span>
                                         </td>
 
-                                        {/* View Details Button (Replaces bulky address column) */}
+                                        {/* View Details Button */}
                                         <td style={{ textAlign: "center" }}>
                                             <button
                                                 type="button"
                                                 onClick={() => setViewDetailsUnit(row)}
                                                 className="btn-view-details"
-                                                title="Click to view full address, product details, and proof screenshot"
                                             >
-                                                <span>👁️</span>
                                                 <span>View</span>
                                             </button>
+                                        </td>
+
+                                        {/* Pending Review Reference Photo Upload Column (For Pending Refund Units) */}
+                                        <td style={{ textAlign: "center" }}>
+                                            {row.unitId && (row.status === "pending_refund" || row.reviewReferenceImages?.length > 0) ? (
+                                                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px" }}>
+                                                    {row.reviewReferenceImages?.length > 0 && (
+                                                        <div style={{ display: "flex", gap: "4px", alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
+                                                            {row.reviewReferenceImages.map((imgUrl, picIdx) => (
+                                                                <div key={picIdx} style={{ position: "relative", display: "inline-flex" }}>
+                                                                    <img
+                                                                        src={imgUrl}
+                                                                        alt="Ref"
+                                                                        onClick={() => setPreviewMedia({ url: imgUrl, title: `Reference Photo #${picIdx + 1}` })}
+                                                                        style={{ width: "28px", height: "28px", borderRadius: "5px", objectFit: "cover", border: "1px solid #cbd5e1", cursor: "pointer" }}
+                                                                    />
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleDeleteUnitReferencePhoto(row.orderId, row.unitId, imgUrl)}
+                                                                        title="Remove photo"
+                                                                        style={{ position: "absolute", top: "-5px", right: "-5px", width: "14px", height: "14px", borderRadius: "50%", background: "#ef4444", color: "#fff", border: "none", fontSize: "9px", lineHeight: 1, cursor: "pointer", padding: 0 }}
+                                                                    >
+                                                                        ×
+                                                                    </button>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                    {row.status === "pending_refund" && (
+                                                        <label
+                                                            style={{
+                                                                display: "inline-block",
+                                                                padding: "3px 8px",
+                                                                borderRadius: "6px",
+                                                                border: "1px solid #bfdbfe",
+                                                                background: row.reviewReferenceImages?.length ? "#f8fafc" : "#eff6ff",
+                                                                color: "#1d4ed8",
+                                                                fontSize: "11px",
+                                                                fontWeight: "700",
+                                                                cursor: uploadingPhotoUnitId === row.unitId ? "wait" : "pointer",
+                                                                whiteSpace: "nowrap",
+                                                            }}
+                                                        >
+                                                            {uploadingPhotoUnitId === row.unitId
+                                                                ? "Uploading..."
+                                                                : row.reviewReferenceImages?.length
+                                                                ? "+ Add Photo"
+                                                                : "Upload Photo"}
+                                                            <input
+                                                                type="file"
+                                                                accept="image/*"
+                                                                multiple
+                                                                style={{ display: "none" }}
+                                                                onChange={(e) => {
+                                                                    handleUploadUnitReferencePhoto(row.orderId, row.unitId, e.target.files);
+                                                                    e.target.value = "";
+                                                                }}
+                                                            />
+                                                        </label>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <span style={{ color: "#cbd5e1", fontSize: "11px" }}>—</span>
+                                            )}
                                         </td>
 
                                         {/* Two Buttons: Warehouse & Empty */}
@@ -1920,7 +2078,7 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
             </div>
             )}
 
-            {/* ADD / RESUBMIT BRAND ORDER BATCH MODAL (STEP 1) */}
+            {/* ADD / RESUBMIT BRAND ORDER BATCH MODAL (STEP 1 -> SPEC VERIFICATION) */}
             {isAddBatchModalOpen && (
                 <BrandAddOrderModal
                     isOpen={isAddBatchModalOpen}
@@ -1933,26 +2091,45 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                     onSuccess={(createdOrder) => {
                         loadBrandOrders();
                         setActiveTab("batches");
-                        setBatchFilter(
-                            createdOrder?.approvalStatus === "payment_pending"
-                                ? "payment_pending"
-                                : "pending_verification"
-                        );
+                        setBatchFilter(createdOrder?.approvalStatus || "pending_spec_verification");
                     }}
                 />
             )}
 
-            {/* PAYMENT SUBMISSION MODAL (STEP 2: PAYMENT PENDING -> ANUJ VERIFICATION) */}
-            {payingBatchOrder && (
+            {/* SINGLE & COMBINED PAYMENT SUBMISSION MODAL */}
+            {(payingBatchOrder || payingCombinedBatches) && (
                 <BrandBatchPaymentModal
-                    isOpen={!!payingBatchOrder}
+                    isOpen={!!(payingBatchOrder || payingCombinedBatches)}
                     order={payingBatchOrder}
-                    onClose={() => setPayingBatchOrder(null)}
+                    orders={payingCombinedBatches}
+                    onClose={() => {
+                        setPayingBatchOrder(null);
+                        setPayingCombinedBatches(null);
+                    }}
                     onSuccess={() => {
+                        setSelectedBatchIds(new Set());
                         loadBrandOrders();
                         setActiveTab("batches");
                         setBatchFilter("pending_verification");
                     }}
+                />
+            )}
+
+            {/* BRAND PAYMENT HISTORY MODAL */}
+            <PaymentHistoryModal
+                isOpen={showPaymentHistory}
+                onClose={() => setShowPaymentHistory(false)}
+                title={`${user.brand || user.name || "Brand"} — Batch Payment History`}
+                subtitle="Complete record of single and combined batch invoice payments and proof screenshots"
+                events={brandPaymentHistory}
+            />
+
+            {/* PHOTO / PROOF LIGHTBOX MODAL */}
+            {previewMedia && (
+                <ProofPreviewModal
+                    url={previewMedia.url}
+                    title={previewMedia.title}
+                    onClose={() => setPreviewMedia(null)}
                 />
             )}
 

@@ -44,6 +44,40 @@ export const submitBrandBatchPayment = (orderId, formData) => {
     });
 };
 
+export const submitCombinedBrandBatchPayment = (formData) => {
+    return api.post("/brand/orders/combined-payment", formData, {
+        headers: {
+            "Content-Type": "multipart/form-data",
+        },
+    });
+};
+
+export const uploadBrandUnitReferenceImage = (orderId, unitId, formData) => {
+    return api.post(`/brand/order/${orderId}/unit/${unitId}/reference-image`, formData, {
+        headers: {
+            "Content-Type": "multipart/form-data",
+        },
+    });
+};
+
+export const bulkUploadBrandUnitReferenceImages = (formData) => {
+    return api.post("/brand/units/bulk-reference-image", formData, {
+        headers: {
+            "Content-Type": "multipart/form-data",
+        },
+    });
+};
+
+export const deleteBrandUnitReferenceImage = (orderId, unitId, imageUrl = null) => {
+    return api.delete(`/brand/order/${orderId}/unit/${unitId}/reference-image`, {
+        data: imageUrl ? { imageUrl } : {},
+    });
+};
+
+export const fetchBrandPaymentHistory = () => {
+    return api.get("/brand/payment-history");
+};
+
 export const resubmitBrandOrder = (orderId, formData) => {
     return api.put(`/brand/order/${orderId}/resubmit`, formData, {
         headers: {

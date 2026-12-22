@@ -47,3 +47,43 @@ export const getDefaultPlatformFee = (platform) => {
     );
     return match ? PLATFORM_FEE_DEFAULTS[match] : PLATFORM_FEE_DEFAULTS.Other;
 };
+
+export const isUnitReviewVerified = (unit = {}) => {
+    if (!unit) return false;
+    if (unit.reviewStatus === "rejected") return false;
+    return Boolean(
+        unit.reviewLived === true ||
+        unit.reviewStatus === "active" ||
+        unit.reviewVerifiedAt ||
+        unit.status === "completed"
+    );
+};
+
+export const resolveInclusiveUnitPrice = (order = {}) => {
+    if (!order) return 0;
+    const pb = order.paymentBreakdown || {};
+    if (pb.inclusiveUnitPrice && Number(pb.inclusiveUnitPrice) > 0) {
+        return Number(pb.inclusiveUnitPrice);
+    }
+    const base = Number(order.basePrice ?? pb.unitPrice ?? order.price) || 0;
+    const feeU = Number(pb.platformFeePerUnit) || 0;
+    let addU = Number(pb.additionalFeePerUnit) || 0;
+    if (!addU && pb.additionalFee && (order.quantity || pb.quantity)) {
+        addU = Number(pb.additionalFee) / Math.max(1, Number(order.quantity || pb.quantity));
+    }
+    if (feeU > 0 || addU > 0) {
+        return Number((base + feeU + addU).toFixed(2));
+    }
+    return Number(order.price) || 0;
+};
+
+export const getDisplayUnitPrice = (order = {}, unit = {}) => {
+    const inclusiveOrd = resolveInclusiveUnitPrice(order);
+    if (unit && unit.purchasePrice !== undefined && unit.purchasePrice !== null && unit.purchasePrice !== "") {
+        return Number(unit.purchasePrice) || inclusiveOrd;
+    }
+    if (unit && unit.totalPurchasedAmount !== undefined && unit.totalPurchasedAmount !== null && unit.totalPurchasedAmount !== "") {
+        return Number(unit.totalPurchasedAmount) || inclusiveOrd;
+    }
+    return inclusiveOrd || Number(order?.price) || 0;
+};

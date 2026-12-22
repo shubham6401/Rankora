@@ -3,6 +3,13 @@ import { FetchAllRefund_PendingOrders } from "../../services/mediator/orders";
 import { useNavigate } from "react-router-dom";
 import PipelineStepper from "../../component/layout/PipelineStepper";
 import ReturnOrderModal from "../../component/mediator/ReturnOrderModal";
+import { resolveInclusiveUnitPrice } from "../../utils/campaignConfig";
+import {
+    ClockIcon,
+    AlertTriangleIcon,
+    ImageIcon,
+    ArrowUpRightIcon,
+} from "../../component/common/Icons";
 import "../../styles/ordersTable.css";
 
 export default function MediatorRefundPendingOrders() {
@@ -31,7 +38,7 @@ export default function MediatorRefundPendingOrders() {
         return (
             <div className="table-page-container">
                 <div className="empty-state-card">
-                    <div className="empty-state-icon">⏳</div>
+                    <div className="empty-state-icon"><ClockIcon size={20} /></div>
                     <h2 className="empty-state-title">Loading Refund-Pending Orders...</h2>
                 </div>
             </div>
@@ -132,6 +139,10 @@ export default function MediatorRefundPendingOrders() {
                                     const revisionUnit = pendingRefundUnits.find((u) => !!u.verificationRejectionReason) || primaryUnit;
                                     const orderIdDisplay = primaryUnit.orderId || order.orderId || "Submitted";
                                     const reviewerDisplay = primaryUnit.reviewerName || order.reviewerName || "N/A";
+                                    const hasRefPhoto = pendingRefundUnits.some(
+                                        (u) => Boolean(u.reviewReferenceImage || (Array.isArray(u.reviewReferenceImages) && u.reviewReferenceImages.length > 0))
+                                    );
+                                    const displayPrice = resolveInclusiveUnitPrice(order) || order.price || 0;
 
                                     return (
                                         <tr key={order._id} className={hasRevision ? "row-revision-alert" : ""}>
@@ -140,7 +151,9 @@ export default function MediatorRefundPendingOrders() {
                                                 {hasRevision && revisionUnit.verificationRejectionReason && (
                                                     <div className="revision-feedback-callout" style={{ marginTop: "6px", maxWidth: "340px" }}>
                                                         <div className="callout-header">
-                                                            <span>⚠️ Executive Feedback</span>
+                                                            <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                                                                <AlertTriangleIcon size={13} /> Executive Feedback
+                                                            </span>
                                                         </div>
                                                         <div className="callout-message">
                                                             "{revisionUnit.verificationRejectionReason}"
@@ -153,7 +166,7 @@ export default function MediatorRefundPendingOrders() {
                                             </td>
                                             <td>{order.brand}</td>
                                             <td>{order.orderPlatform}</td>
-                                            <td className="price-pill">₹{order.price}</td>
+                                            <td className="price-pill">₹{Number(displayPrice).toLocaleString("en-IN")}</td>
                                             <td>
                                                 <span className="qty-pill qty-pill-warning">
                                                     {count} {count === 1 ? "Unit Left" : "Units Left"}
@@ -169,9 +182,14 @@ export default function MediatorRefundPendingOrders() {
                                                     <span className="status-badge status-badge-pending_refund">
                                                         ● Pending Refund
                                                     </span>
+                                                    {hasRefPhoto && (
+                                                        <span className="dot-pill" style={{ background: "#eef2ff", color: "#3730a3", borderColor: "#c7d2fe", fontSize: "10.5px" }}>
+                                                            <ImageIcon size={11} /> Review Photo Ready
+                                                        </span>
+                                                    )}
                                                     {hasRevision && (
-                                                        <span className="status-badge-revision">
-                                                            ⚠️ Revision Needed
+                                                        <span className="status-badge-revision" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                                            <AlertTriangleIcon size={11} /> Revision Needed
                                                         </span>
                                                     )}
                                                 </div>
@@ -183,10 +201,10 @@ export default function MediatorRefundPendingOrders() {
                                                         type="button"
                                                         onClick={() => navigate(`/mediator-refund-submission/${revisionUnit?._id || primaryUnit?._id || order._id}`)}
                                                         className={hasRevision ? "table-btn table-btn-danger" : "table-btn table-btn-primary"}
-                                                        style={hasRevision ? { fontWeight: 700 } : { background: "#7c3aed" }}
+                                                        style={hasRevision ? { fontWeight: 700 } : undefined}
                                                         title={hasRevision ? "Executive requested revision on proofs. Click to fix." : (count > 1 ? `Submit delivery review proof (${count} units remaining)` : "Submit delivery review proof")}
                                                     >
-                                                        {hasRevision ? "Fix Proofs ⚠️" : "Submit Delivery Proof"}
+                                                        {hasRevision ? "Fix Proofs" : "Submit Delivery Proof"}
                                                     </button>
                                                     <button
                                                         type="button"
@@ -195,7 +213,7 @@ export default function MediatorRefundPendingOrders() {
                                                         style={{ color: "#dc2626", borderColor: "#fecaca", padding: "5px 9px" }}
                                                         title="Return this order unit and upload refund proof"
                                                     >
-                                                        ↩️ Return Order
+                                                        Return Order
                                                     </button>
                                                     {order.productLink ? (
                                                         <a
@@ -205,7 +223,8 @@ export default function MediatorRefundPendingOrders() {
                                                             className="table-btn table-btn-outline"
                                                             title="Open product link in new tab"
                                                         >
-                                                            🛍️ View Product ↗
+                                                            <span>Listing</span>
+                                                            <ArrowUpRightIcon size={12} />
                                                         </a>
                                                     ) : (
                                                         <span style={{ fontSize: "11px", color: "var(--slate-400)", fontStyle: "italic" }}>No link</span>

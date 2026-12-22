@@ -1,9 +1,13 @@
 import { useParams, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { mediatorRefundSubmit, getOrder } from "../../services/orders";
+import { fetchMediatorPlatformIds } from "../../services/mediator/orders";
+import { resolveInclusiveUnitPrice } from "../../utils/campaignConfig";
 import ProofThumbnail from "../../component/common/ProofThumbnail";
 import ProofPreviewModal from "../../component/common/ProofPreviewModal";
 import "../../styles/orderForm.css";
+
+const OTHER_LINK_VALUE = "__OTHER__";
 
 export default function RefundSubmission() {
     const { id } = useParams();
@@ -16,6 +20,9 @@ export default function RefundSubmission() {
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState("");
+    const [platformIds, setPlatformIds] = useState([]);
+    const [selectedLinkChoice, setSelectedLinkChoice] = useState("");
+    const [downloadingImg, setDownloadingImg] = useState(false);
 
     useEffect(() => {
         fetchOrder();
@@ -24,24 +31,76 @@ export default function RefundSubmission() {
     const fetchOrder = async () => {
         try {
             setLoading(true);
-            const response = await getOrder(id);
+            const [response, pidRes] = await Promise.all([
+                getOrder(id),
+                fetchMediatorPlatformIds().catch(() => ({ data: { platformIds: [] } })),
+            ]);
             const ord = response.data.order;
             setOrder(ord);
+            const activeIds = (pidRes?.data?.platformIds || []).filter((p) => p.status === "active");
+            setPlatformIds(activeIds);
+
             const matchedUnit =
                 (ord?.orderUnits || []).find((u) => u._id === id) ||
                 (ord?.orderUnits || []).find((u) => u.status === "pending_refund") ||
                 {};
-            if (matchedUnit.liveReviewUrl || matchedUnit.reviewerProfileUrl) {
+            const existingUrl = (matchedUnit.liveReviewUrl || matchedUnit.reviewerProfileUrl || "").trim();
+
+            // Auto-select matching saved Buyer ID if present
+            const matchedPid = activeIds.find(
+                (p) =>
+                    (matchedUnit.platformId && p._id?.toString() === matchedUnit.platformId.toString()) ||
+                    (existingUrl && p.profileUrl?.trim() === existingUrl)
+            );
+            if (matchedPid) {
+                setSelectedLinkChoice(matchedPid.profileUrl || "");
                 setFormData((prev) => ({
                     ...prev,
-                    liveReviewUrl: matchedUnit.liveReviewUrl || matchedUnit.reviewerProfileUrl || "",
+                    liveReviewUrl: matchedPid.profileUrl || existingUrl,
                 }));
+            } else if (existingUrl) {
+                setSelectedLinkChoice(OTHER_LINK_VALUE);
+                setFormData((prev) => ({
+                    ...prev,
+                    liveReviewUrl: existingUrl,
+                }));
+            } else if (activeIds.length > 0 && activeIds[0].profileUrl) {
+                setSelectedLinkChoice(activeIds[0].profileUrl);
+                setFormData((prev) => ({
+                    ...prev,
+                    liveReviewUrl: activeIds[0].profileUrl,
+                }));
+            } else {
+                setSelectedLinkChoice(OTHER_LINK_VALUE);
             }
         } catch (err) {
             console.error("Failed to load order:", err);
             setError("Failed to retrieve order details.");
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleDownloadReferenceImage = async (imageUrl, index = 0) => {
+        if (!imageUrl) return;
+        try {
+            setDownloadingImg(true);
+            const response = await fetch(imageUrl, { mode: "cors" });
+            const blob = await response.blob();
+            const blobUrl = URL.createObjectURL(blob);
+            const ext = blob.type.includes("png") ? "png" : "jpg";
+            const a = document.createElement("a");
+            a.href = blobUrl;
+            a.download = `${(order?.productName || "product_review_photo").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 28)}_${index + 1}.${ext}`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(blobUrl);
+        } catch {
+            // Fallback direct open in new tab if CORS blocks blob download
+            window.open(imageUrl, "_blank", "noopener,noreferrer");
+        } finally {
+            setDownloadingImg(false);
         }
     };
 
@@ -199,7 +258,7 @@ export default function RefundSubmission() {
                             className="table-btn table-btn-outline"
                             style={{ fontSize: "11.5px", padding: "4px 10px" }}
                         >
-                            🔍 View / Zoom
+                            View Proof
                         </button>
                     </div>
                 )}
@@ -241,7 +300,7 @@ export default function RefundSubmission() {
                                 className="table-btn table-btn-outline"
                                 style={{ fontSize: "11px", padding: "4px 8px" }}
                             >
-                                🔍 Preview
+                                Preview
                             </button>
                             <button
                                 type="button"
@@ -249,7 +308,7 @@ export default function RefundSubmission() {
                                 className="table-btn table-btn-danger"
                                 style={{ fontSize: "11px", padding: "4px 8px" }}
                             >
-                                ✕ Clear
+                                Clear
                             </button>
                         </div>
                     </div>
@@ -292,7 +351,7 @@ export default function RefundSubmission() {
                 {currentUnit.verificationRejectionReason && (
                     <div className="revision-feedback-callout" style={{ marginBottom: "20px" }}>
                         <div className="callout-header">
-                            <span>⚠️ Executive Requested Revision</span>
+                            <span>Executive Requested Revision</span>
                             <span className="callout-badge" style={{ background: "#fee2e2", color: "#991b1b" }}>
                                 Action Required
                             </span>
@@ -326,7 +385,7 @@ export default function RefundSubmission() {
                             <span className="context-label">Order ID: </span>{currentUnit.orderId || order.orderId || "Submitted"}
                         </div>
                         <div className="context-item">
-                            <span className="context-label">Price: </span>₹{order.price}
+                            <span className="context-label">Price: </span>₹{resolveInclusiveUnitPrice(order) || order.price}
                         </div>
                         {currentUnit.orderedScreenshot && (
                             <div className="context-item" style={{ gridColumn: "1 / -1", display: "flex", alignItems: "center", gap: "8px" }}>
@@ -337,29 +396,125 @@ export default function RefundSubmission() {
                                     className="table-btn table-btn-outline"
                                     style={{ fontSize: "11px", padding: "2px 8px" }}
                                 >
-                                    🔍 View Order Screenshot
+                                    View Order Screenshot
                                 </button>
                             </div>
                         )}
                     </div>
                 </div>
 
+                {/* Brand Reference Product Photo(s) Download Card */}
+                {(() => {
+                    const refImgs =
+                        Array.isArray(currentUnit.reviewReferenceImages) && currentUnit.reviewReferenceImages.length > 0
+                            ? currentUnit.reviewReferenceImages
+                            : currentUnit.reviewReferenceImage
+                            ? [currentUnit.reviewReferenceImage]
+                            : [];
+                    if (refImgs.length === 0) return null;
+                    return (
+                        <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "10px", padding: "14px 16px", marginBottom: "18px" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "10px" }}>
+                                <div>
+                                    <div style={{ fontSize: "13px", fontWeight: 800, color: "#1e40af" }}>
+                                        Brand Reference Product Photo ({refImgs.length}) — Download for Amazon Review
+                                    </div>
+                                    <div style={{ fontSize: "11.5px", color: "#3b82f6" }}>
+                                        Download this photo and attach it while submitting your review on Amazon/Flipkart.
+                                    </div>
+                                </div>
+                            </div>
+                            <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "center" }}>
+                                {refImgs.map((imgUrl, idx) => (
+                                    <div key={idx} style={{ background: "#fff", border: "1px solid #cbd5e1", borderRadius: "8px", padding: "8px", display: "flex", alignItems: "center", gap: "10px" }}>
+                                        <div onClick={() => setPreviewModal({ url: imgUrl, title: `Brand Reference Product Photo #${idx + 1}` })} style={{ cursor: "pointer" }}>
+                                            <ProofThumbnail url={imgUrl} size={56} />
+                                        </div>
+                                        <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                                            <button
+                                                type="button"
+                                                disabled={downloadingImg}
+                                                onClick={() => handleDownloadReferenceImage(imgUrl, idx)}
+                                                style={{
+                                                    padding: "6px 11px",
+                                                    borderRadius: "6px",
+                                                    border: "none",
+                                                    background: "#2563eb",
+                                                    color: "#fff",
+                                                    fontSize: "11.5px",
+                                                    fontWeight: 700,
+                                                    cursor: "pointer",
+                                                }}
+                                            >
+                                                {downloadingImg ? "Downloading..." : "⬇ Download Photo"}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setPreviewModal({ url: imgUrl, title: `Brand Reference Photo #${idx + 1}` })}
+                                                style={{
+                                                    padding: "3px 8px",
+                                                    borderRadius: "5px",
+                                                    border: "1px solid #cbd5e1",
+                                                    background: "#f8fafc",
+                                                    color: "#334155",
+                                                    fontSize: "11px",
+                                                    fontWeight: 600,
+                                                    cursor: "pointer",
+                                                }}
+                                            >
+                                                Preview Fullscreen
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    );
+                })()}
+
                 <form onSubmit={handleSubmit} className="form-body">
-                    {/* Live Review / Buyer Profile URL */}
+                    {/* Live Review / Buyer Profile URL Dropdown + Paste Other Link */}
                     <div className="form-field" style={{ background: "#f8fafc", padding: "16px", borderRadius: "10px", border: "1px solid #e2e8f0", marginBottom: "18px" }}>
                         <label className="form-field-label">
-                            Live Review / Buyer Profile Link
+                            Buyer Profile / Live Review Link
                         </label>
-                        <input
-                            type="url"
-                            className="form-input-text"
-                            placeholder="https://www.amazon.in/gp/profile/..."
-                            value={formData.liveReviewUrl ?? (currentUnit.liveReviewUrl || currentUnit.reviewerProfileUrl || "")}
-                            onChange={(e) => setFormData((prev) => ({ ...prev, liveReviewUrl: e.target.value }))}
-                            style={{ background: "#ffffff" }}
-                        />
-                        <span style={{ fontSize: "11px", color: "#64748b", display: "block", marginTop: "4px" }}>
-                            Used by the Executive during Verify Reviews to confirm your review is live/active.
+                        <select
+                            className="form-select-dropdown"
+                            value={selectedLinkChoice}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                setSelectedLinkChoice(val);
+                                if (val !== OTHER_LINK_VALUE) {
+                                    setFormData((prev) => ({ ...prev, liveReviewUrl: val }));
+                                } else {
+                                    setFormData((prev) => ({ ...prev, liveReviewUrl: "" }));
+                                }
+                            }}
+                            style={{ background: "#ffffff", marginBottom: selectedLinkChoice === OTHER_LINK_VALUE ? "10px" : "0" }}
+                        >
+                            {platformIds.length === 0 && (
+                                <option value={OTHER_LINK_VALUE}>No saved Buyer IDs — Paste Other Link</option>
+                            )}
+                            {platformIds.map((pid) => (
+                                <option key={pid._id} value={pid.profileUrl || ""}>
+                                    {pid.platform} • {pid.profileName} {pid.profileUrl ? `(${pid.profileUrl.slice(0, 42)}...)` : ""}
+                                </option>
+                            ))}
+                            <option value={OTHER_LINK_VALUE}>Paste Other Link / Custom Live Review URL</option>
+                        </select>
+
+                        {(selectedLinkChoice === OTHER_LINK_VALUE || platformIds.length === 0) && (
+                            <input
+                                type="url"
+                                className="form-input-text"
+                                placeholder="https://www.amazon.in/gp/profile/... or paste live review link"
+                                value={formData.liveReviewUrl || ""}
+                                onChange={(e) => setFormData((prev) => ({ ...prev, liveReviewUrl: e.target.value }))}
+                                style={{ background: "#ffffff" }}
+                            />
+                        )}
+                        <span style={{ fontSize: "11px", color: "#64748b", display: "block", marginTop: "6px" }}>
+                            Select one of your saved Buyer Platform IDs or pick "Paste Other Link" to enter a custom live review URL.
                         </span>
                     </div>
 

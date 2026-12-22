@@ -1,38 +1,89 @@
-import { useState } from "react";
-import { submitBrandBatchPayment } from "../../services/brand/orders";
-import { PAYMENT_MODES } from "../../utils/campaignConfig";
+import { useState, useMemo } from "react";
+import { submitBrandBatchPayment, submitCombinedBrandBatchPayment } from "../../services/brand/orders";
+import { PAYMENT_MODES, resolveInclusiveUnitPrice } from "../../utils/campaignConfig";
 
 export default function BrandBatchPaymentModal({
     isOpen,
-    order,
+    order = null,
+    orders = null, // Support paying multiple selected batches together ("Select & Pay Together")
     onClose,
     onSuccess,
 }) {
-    if (!isOpen || !order) return null;
+    if (!isOpen) return null;
+    const targetOrders = Array.isArray(orders) && orders.length > 0 ? orders : order ? [order] : [];
+    if (targetOrders.length === 0) return null;
 
-    const pb = order.paymentBreakdown || {};
-    const qty = order.quantity || pb.quantity || 1;
-    const unitPrice = Number(order.price) || pb.unitPrice || 0;
-    const feePerUnit = pb.platformFeePerUnit || 0;
-    const addFee = pb.additionalFee || 0;
-    const productSubtotal = pb.productSubtotal ?? Math.round(qty * unitPrice);
-    const platformFeeTotal = pb.platformFeeTotal ?? Math.round(qty * feePerUnit);
-    const totalPayable = pb.totalPayable ?? (productSubtotal + platformFeeTotal + addFee);
+    const modalKey = targetOrders.map((o) => o._id).join("-");
+    return (
+        <BrandBatchPaymentModalContent
+            key={modalKey}
+            targetOrders={targetOrders}
+            onClose={onClose}
+            onSuccess={onSuccess}
+        />
+    );
+}
+
+function BrandBatchPaymentModalContent({ targetOrders, onClose, onSuccess }) {
+    const isCombined = targetOrders.length > 1;
+    const primaryOrder = targetOrders[0] || {};
+
+    const batchSummaries = useMemo(() => {
+        return targetOrders.map((ord) => {
+            const pb = ord.paymentBreakdown || {};
+            const qty = ord.quantity || pb.quantity || 1;
+            const baseUnit = Number(ord.basePrice ?? pb.unitPrice ?? ord.price) || 0;
+            const feePerUnit = Number(pb.platformFeePerUnit) || 0;
+            const addPerUnit =
+                Number(pb.additionalFeePerUnit) ||
+                (qty > 0 && pb.additionalFee ? Number((pb.additionalFee / qty).toFixed(2)) : 0);
+            const inclusiveUnit = resolveInclusiveUnitPrice(ord) || Number((baseUnit + feePerUnit + addPerUnit).toFixed(2));
+            const productSubtotal = pb.productSubtotal ?? Math.round(qty * baseUnit);
+            const platformFeeTotal = pb.platformFeeTotal ?? Math.round(qty * feePerUnit);
+            const additionalFeeTotal = pb.additionalFee ?? Math.round(qty * addPerUnit);
+            const totalPayable = pb.totalPayable ?? (productSubtotal + platformFeeTotal + additionalFeeTotal);
+            return {
+                ord,
+                qty,
+                baseUnit,
+                feePerUnit,
+                addPerUnit,
+                inclusiveUnit,
+                productSubtotal,
+                platformFeeTotal,
+                additionalFeeTotal,
+                totalPayable,
+            };
+        });
+    }, [targetOrders]);
+
+    const grandTotalPayable = batchSummaries.reduce((acc, b) => acc + b.totalPayable, 0);
+    const totalUnitsSum = batchSummaries.reduce((acc, b) => acc + b.qty, 0);
 
     const [paidAmount, setPaidAmount] = useState(
-        pb.paidAmount > 0 ? String(pb.paidAmount) : String(totalPayable)
+        !isCombined && primaryOrder?.paymentBreakdown?.paidAmount > 0
+            ? String(primaryOrder.paymentBreakdown.paidAmount)
+            : String(grandTotalPayable)
     );
     const [paymentMode, setPaymentMode] = useState(
-        pb.paymentMode && pb.paymentMode !== "Payment Pending" ? pb.paymentMode : "UPI"
+        !isCombined &&
+        primaryOrder?.paymentBreakdown?.paymentMode &&
+        !["Payment Pending", "Awaiting Spec Verification"].includes(primaryOrder.paymentBreakdown.paymentMode)
+            ? primaryOrder.paymentBreakdown.paymentMode
+            : "UPI"
     );
-    const [transactionId, setTransactionId] = useState(pb.transactionId || "");
-    const [paymentNotes, setPaymentNotes] = useState(pb.paymentNotes || "");
+    const [transactionId, setTransactionId] = useState(
+        !isCombined ? primaryOrder?.paymentBreakdown?.transactionId || "" : ""
+    );
+    const [paymentNotes, setPaymentNotes] = useState(
+        isCombined ? `Combined settlement for ${targetOrders.length} batches (${totalUnitsSum} units)` : primaryOrder?.paymentBreakdown?.paymentNotes || ""
+    );
     const [paymentScreenshot, setPaymentScreenshot] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState("");
 
     const paidNum = Math.max(0, Number(paidAmount) || 0);
-    const balanceDue = Math.max(0, totalPayable - paidNum);
+    const balanceDue = Math.max(0, grandTotalPayable - paidNum);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -52,9 +103,16 @@ export default function BrandBatchPaymentModal({
             if (paymentNotes.trim()) fd.append("paymentNotes", paymentNotes.trim());
             if (paymentScreenshot) fd.append("paymentScreenshot", paymentScreenshot);
 
-            const res = await submitBrandBatchPayment(order._id, fd);
+            let res;
+            if (isCombined) {
+                fd.append("orderIds", JSON.stringify(targetOrders.map((o) => o._id)));
+                res = await submitCombinedBrandBatchPayment(fd);
+            } else {
+                res = await submitBrandBatchPayment(primaryOrder._id, fd);
+            }
+
             if (res.data?.success) {
-                if (onSuccess) onSuccess(res.data.order);
+                if (onSuccess) onSuccess(res.data.order || res.data.orders);
                 onClose();
             }
         } catch (err) {
@@ -70,7 +128,7 @@ export default function BrandBatchPaymentModal({
             style={{
                 position: "fixed",
                 inset: 0,
-                backgroundColor: "rgba(15, 23, 42, 0.6)",
+                backgroundColor: "rgba(15, 23, 42, 0.55)",
                 backdropFilter: "blur(3px)",
                 display: "flex",
                 alignItems: "center",
@@ -83,13 +141,14 @@ export default function BrandBatchPaymentModal({
             <div
                 style={{
                     background: "#ffffff",
-                    borderRadius: "16px",
+                    borderRadius: "14px",
                     width: "100%",
-                    maxWidth: "560px",
+                    maxWidth: isCombined ? "660px" : "560px",
                     maxHeight: "90vh",
                     overflowY: "auto",
-                    boxShadow: "0 24px 50px rgba(15, 23, 42, 0.25)",
+                    boxShadow: "0 20px 45px rgba(15, 23, 42, 0.22)",
                     border: "1px solid #e2e8f0",
+                    fontVariantNumeric: "tabular-nums",
                 }}
                 onClick={(e) => e.stopPropagation()}
             >
@@ -103,11 +162,11 @@ export default function BrandBatchPaymentModal({
                     }}
                 >
                     <div>
-                        <span style={{ fontSize: "11px", fontWeight: "800", textTransform: "uppercase", color: "#d97706" }}>
-                            Step 2 of 3 • Payment Pending → Submit for Anuj Verification
+                        <span style={{ fontSize: "11px", fontWeight: "700", textTransform: "uppercase", letterSpacing: "0.05em", color: "#2563eb" }}>
+                            {isCombined ? `Combined Payment (${targetOrders.length} Batches • ${totalUnitsSum} Units)` : "Single Batch Invoice Settlement"}
                         </span>
-                        <h3 style={{ margin: "2px 0 0", fontSize: "18px", fontWeight: "800", color: "#0f172a" }}>
-                            💳 Submit Batch Payment
+                        <h3 style={{ margin: "2px 0 0", fontSize: "17px", fontWeight: "800", color: "#0f172a" }}>
+                            {isCombined ? "Select & Pay Together — Combined Invoice" : "Submit Batch Payment"}
                         </h3>
                     </div>
                     <button
@@ -116,11 +175,12 @@ export default function BrandBatchPaymentModal({
                         style={{
                             border: "1px solid #e2e8f0",
                             background: "#f8fafc",
-                            width: "32px",
-                            height: "32px",
+                            width: "30px",
+                            height: "30px",
                             borderRadius: "8px",
                             cursor: "pointer",
-                            fontSize: "15px",
+                            fontSize: "14px",
+                            color: "#475569",
                         }}
                     >
                         ✕
@@ -128,40 +188,82 @@ export default function BrandBatchPaymentModal({
                 </div>
 
                 <form onSubmit={handleSubmit} style={{ padding: "18px 20px" }}>
-                    {/* Batch & Fee Breakdown */}
+                    {/* HomBee-style Invoice Summary Table */}
                     <div
                         style={{
                             background: "#f8fafc",
-                            border: "1px solid #cbd5e1",
+                            border: "1px solid #e2e8f0",
                             borderRadius: "10px",
                             padding: "12px 14px",
                             marginBottom: "14px",
                             fontSize: "12.5px",
                         }}
                     >
-                        <div style={{ fontWeight: "800", color: "#0f172a", marginBottom: "6px" }}>
-                            {order.productName} ({order.orderPlatform})
-                        </div>
-                        <div style={{ display: "grid", gap: "4px", color: "#475569" }}>
-                            <div style={{ display: "flex", justifyContent: "space-between" }}>
-                                <span>Product Cost ({qty} × ₹{unitPrice.toLocaleString("en-IN")}):</span>
-                                <b>₹{productSubtotal.toLocaleString("en-IN")}</b>
-                            </div>
-                            <div style={{ display: "flex", justifyContent: "space-between" }}>
-                                <span>{order.orderPlatform} Platform Fees ({qty} × ₹{feePerUnit.toLocaleString("en-IN")}):</span>
-                                <b>₹{platformFeeTotal.toLocaleString("en-IN")}</b>
-                            </div>
-                            {addFee > 0 && (
-                                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                                    <span>Additional Fee:</span>
-                                    <b>₹{addFee.toLocaleString("en-IN")}</b>
+                        {isCombined ? (
+                            <div style={{ overflowX: "auto" }}>
+                                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+                                    <thead>
+                                        <tr style={{ borderBottom: "1px solid #cbd5e1", textAlign: "left", color: "#64748b" }}>
+                                            <th style={{ padding: "5px 4px" }}>Product Batch</th>
+                                            <th style={{ padding: "5px 4px" }}>Qty</th>
+                                            <th style={{ padding: "5px 4px" }}>Price / Product</th>
+                                            <th style={{ padding: "5px 4px", textAlign: "right" }}>Batch Total</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {batchSummaries.map((b) => (
+                                            <tr key={b.ord._id} style={{ borderBottom: "1px solid #e2e8f0" }}>
+                                                <td style={{ padding: "6px 4px", fontWeight: "600", color: "#0f172a", maxWidth: "240px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={b.ord.productName}>
+                                                    {b.ord.productName} <span style={{ color: "#64748b", fontWeight: 500 }}>({b.ord.orderPlatform})</span>
+                                                </td>
+                                                <td style={{ padding: "6px 4px", color: "#334155" }}>{b.qty}</td>
+                                                <td style={{ padding: "6px 4px", color: "#2563eb", fontWeight: "700" }}>₹{b.inclusiveUnit.toLocaleString("en-IN")}</td>
+                                                <td style={{ padding: "6px 4px", textAlign: "right", fontWeight: "700", color: "#0f172a" }}>₹{b.totalPayable.toLocaleString("en-IN")}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                                <div style={{ display: "flex", justifyContent: "space-between", paddingTop: "8px", marginTop: "6px", fontWeight: "800", fontSize: "14px", color: "#0f172a" }}>
+                                    <span>Combined Total Payable ({targetOrders.length} Batches • {totalUnitsSum} Units):</span>
+                                    <span style={{ color: "#059669" }}>₹{grandTotalPayable.toLocaleString("en-IN")}</span>
                                 </div>
-                            )}
-                            <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px dashed #cbd5e1", paddingTop: "5px", marginTop: "3px", color: "#0f172a", fontWeight: "800", fontSize: "13.5px" }}>
-                                <span>Total Payable:</span>
-                                <span>₹{totalPayable.toLocaleString("en-IN")}</span>
                             </div>
-                        </div>
+                        ) : (
+                            (() => {
+                                const b = batchSummaries[0];
+                                return (
+                                    <>
+                                        <div style={{ fontWeight: "700", color: "#0f172a", marginBottom: "8px" }}>
+                                            {b.ord.productName} <span style={{ color: "#64748b", fontWeight: 500 }}>({b.ord.orderPlatform})</span>
+                                        </div>
+                                        <div style={{ display: "grid", gap: "4px", color: "#475569" }}>
+                                            <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                                <span>Base Cost ({b.qty} × ₹{b.baseUnit.toLocaleString("en-IN")}):</span>
+                                                <b>₹{b.productSubtotal.toLocaleString("en-IN")}</b>
+                                            </div>
+                                            <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                                <span>{b.ord.orderPlatform} Fees ({b.qty} × ₹{b.feePerUnit.toLocaleString("en-IN")}):</span>
+                                                <b>₹{b.platformFeeTotal.toLocaleString("en-IN")}</b>
+                                            </div>
+                                            {b.additionalFeeTotal > 0 && (
+                                                <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                                    <span>Additional Fees ({b.qty} × ₹{b.addPerUnit.toLocaleString("en-IN")}):</span>
+                                                    <b>₹{b.additionalFeeTotal.toLocaleString("en-IN")}</b>
+                                                </div>
+                                            )}
+                                            <div style={{ display: "flex", justifyContent: "space-between", color: "#2563eb", fontWeight: "700" }}>
+                                                <span>All-Inclusive Price Per Product:</span>
+                                                <span>₹{b.inclusiveUnit.toLocaleString("en-IN")}</span>
+                                            </div>
+                                            <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px dashed #cbd5e1", paddingTop: "6px", marginTop: "3px", color: "#0f172a", fontWeight: "800", fontSize: "13.5px" }}>
+                                                <span>Total Payable:</span>
+                                                <span>₹{b.totalPayable.toLocaleString("en-IN")}</span>
+                                            </div>
+                                        </div>
+                                    </>
+                                );
+                            })()
+                        )}
                     </div>
 
                     {error && (
@@ -255,9 +357,13 @@ export default function BrandBatchPaymentModal({
                         <button
                             type="submit"
                             disabled={submitting}
-                            style={{ padding: "8px 18px", borderRadius: "8px", border: "none", background: "#059669", color: "#fff", fontWeight: "700", cursor: submitting ? "not-allowed" : "pointer" }}
+                            style={{ padding: "8px 18px", borderRadius: "8px", border: "none", background: "#0f172a", color: "#fff", fontWeight: "700", cursor: submitting ? "not-allowed" : "pointer" }}
                         >
-                            {submitting ? "Submitting..." : "Submit Payment → Anuj Verification →"}
+                            {submitting
+                                ? "Submitting..."
+                                : isCombined
+                                ? `Submit Combined Payment (₹${paidNum.toLocaleString("en-IN")}) →`
+                                : "Submit Payment → Anuj Confirmation →"}
                         </button>
                     </div>
                 </form>

@@ -5,7 +5,24 @@ import {
     fetchAllBrands,
     fetchAllMediators,
 } from "../../services/executive/order";
-import { normalizeExcelUrl, resolveUnitLiveReviewUrl, applyExcelHyperlinks } from "../../utils/brandExcelExport";
+import {
+    normalizeExcelUrl,
+    resolveUnitLiveReviewUrl,
+    applyExcelHyperlinks,
+    isUnitReviewVerified,
+    appendLiveReviewsSummarySheet,
+} from "../../utils/brandExcelExport";
+import { resolveInclusiveUnitPrice } from "../../utils/campaignConfig";
+import PaymentHistoryModal from "../../component/common/PaymentHistoryModal";
+import {
+    DownloadIcon,
+    BuildingIcon,
+    UsersIcon,
+    CalendarIcon,
+    ArrowUpRightIcon,
+    RefreshIcon,
+    AvatarInitial,
+} from "../../component/common/Icons";
 import "../../styles/theme.css";
 
 export default function ExecutiveAnalytics() {
@@ -25,9 +42,10 @@ export default function ExecutiveAnalytics() {
     const [dateBreakdownBrand, setDateBreakdownBrand] = useState("all");
     const [dateBreakdownMediator, setDateBreakdownMediator] = useState("all");
 
-    // Modal state for View Details
+    // Modal state for View Details & Mediator Payment History
     const [detailsModalDateData, setDetailsModalDateData] = useState(null);
     const [expandedOrderId, setExpandedOrderId] = useState(null);
+    const [paymentHistoryTarget, setPaymentHistoryTarget] = useState(null);
 
     // Close modal on Escape key
     useEffect(() => {
@@ -156,16 +174,20 @@ export default function ExecutiveAnalytics() {
         ];
         XLSX.utils.book_append_sheet(wb, wsBrands, "Brand Breakdown");
 
-        // 3. Mediator Breakdown Sheet (with Amount Left divided by step)
+        // 3. Mediator Breakdown Sheet (with Paid to Mediator, Paid for Product, Refund Deducted & Amount Left)
         const mediatorData = (analytics.mediatorBreakdown || []).map((m) => ({
             "Mediator Name": m.name,
             "Mediator Code": m.mediatorCode || "—",
             "Total Units": m.totalUnits,
             "Completed (Done)": m.completed,
             "Not Done": m.notDone !== undefined ? m.notDone : Math.max(0, (m.totalUnits || 0) - (m.completed || 0)),
+            "Total Paid to Mediator (₹)": m.totalPaidToMediator || 0,
+            "Total Paid for Product (₹)": m.totalPaidForProduct || 0,
+            "Refund / Return Deducted (₹)": m.totalRefundDeducted || 0,
+            "Actual Cash Left (₹)": m.actualCashLeft || 0,
             "Total Value (₹)": m.amountTotal || 0,
             "Completed Value (₹)": m.amountCompleted || 0,
-            "Total Amount Left (₹)": m.amountLeft || 0,
+            "Total Amount Left (Pipeline ₹)": m.amountLeft || 0,
             "Left: Unassigned (₹)": m.amountLeftByStep?.unassigned || 0,
             "Left: Pending Payment (₹)": m.amountLeftByStep?.pendingPayment || 0,
             "Left: Assigned (₹)": m.amountLeftByStep?.assigned || 0,
@@ -178,7 +200,8 @@ export default function ExecutiveAnalytics() {
         const wsMediators = XLSX.utils.json_to_sheet(mediatorData);
         wsMediators["!cols"] = [
             { wch: 22 }, { wch: 15 }, { wch: 13 }, { wch: 16 }, { wch: 12 },
-            { wch: 16 }, { wch: 18 }, { wch: 20 }, { wch: 20 }, { wch: 22 },
+            { wch: 24 }, { wch: 24 }, { wch: 24 }, { wch: 20 },
+            { wch: 16 }, { wch: 18 }, { wch: 22 }, { wch: 20 }, { wch: 22 },
             { wch: 18 }, { wch: 19 }, { wch: 22 }, { wch: 24 }, { wch: 22 }, { wch: 16 },
         ];
         XLSX.utils.book_append_sheet(wb, wsMediators, "Mediator Breakdown");
@@ -198,7 +221,7 @@ export default function ExecutiveAnalytics() {
                     "Mediator": u.mediatorId?.name || "Unassigned",
                     "Product Link": normalizeExcelUrl(o.productLink) || "—",
                     "Profile / Live Review Link": resolveUnitLiveReviewUrl(u) || "—",
-                    "Review Lived": u.reviewLived ? "TRUE" : "FALSE",
+                    "Review Lived": isUnitReviewVerified(u) ? "TRUE" : "FALSE",
                 });
             });
         });
@@ -235,6 +258,9 @@ export default function ExecutiveAnalytics() {
             { wch: 14 }, { wch: 12 }, { wch: 16 },
         ];
         XLSX.utils.book_append_sheet(wb, wsDates, "Date-Wise Breakdown");
+
+        // 6. Dedicated Live Reviews Summary Sheet (same workbook)
+        appendLiveReviewsSummarySheet(wb, "Master_Analytics", analytics.orders || []);
 
         XLSX.writeFile(wb, `Master_Operations_Analytics_${new Date().toISOString().split("T")[0]}.xlsx`);
     };
@@ -349,40 +375,31 @@ export default function ExecutiveAnalytics() {
     }, [orders, dateBreakdownDate, dateBreakdownBrand, dateBreakdownMediator]);
 
     return (
-        <div style={{ padding: "24px 28px 60px", maxWidth: "1440px", margin: "0 auto", boxSizing: "border-box" }}>
-            {/* Header Hero Card */}
-            <div className="saas-card" style={{ padding: "24px 28px", marginBottom: "24px", position: "relative", overflow: "hidden" }}>
-                <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: "4px", background: "linear-gradient(90deg, #4f46e5, #06b6d4)" }} />
-
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
-                    <div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
-                            <span className="saas-badge" style={{ background: "#eff6ff", color: "#2563eb", border: "1px solid #bfdbfe" }}>
-                                📊 Executive Analytics
-                            </span>
-                            <span style={{ fontSize: "12px", color: "var(--slate-500)", fontWeight: "500" }}>
-                                Multi-dimensional Pipeline Reporting
-                            </span>
-                        </div>
-                        <h1 style={{ fontSize: "26px", fontWeight: "800", color: "var(--slate-900)", margin: 0 }}>
-                            Master Operations Analytics
-                        </h1>
-                        <p style={{ color: "var(--slate-500)", fontSize: "13.5px", marginTop: "4px", marginBottom: 0 }}>
-                            Side-by-side Brand vs. Mediator fulfillment tracking with multi-criteria filters & master export
-                        </p>
+        <div style={{ padding: "22px 24px 60px", maxWidth: "1380px", margin: "0 auto", boxSizing: "border-box", fontVariantNumeric: "tabular-nums" }}>
+            {/* Signalry Clean Editorial Header */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "14px", marginBottom: "18px", paddingBottom: "14px", borderBottom: "1px solid #e5e7eb" }}>
+                <div>
+                    <div style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "#6b7280", marginBottom: "3px" }}>
+                        Executive Analytics
                     </div>
+                    <h1 style={{ fontSize: "21px", fontWeight: 700, color: "#111827", margin: "0 0 3px" }}>
+                        Master Operations Analytics
+                    </h1>
+                    <p style={{ color: "#6b7280", fontSize: "13px", margin: 0 }}>
+                        Multi-dimensional fulfillment, mediator cashflow reconciliation, and master export reporting.
+                    </p>
+                </div>
 
-                    <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-                        <button
-                            type="button"
-                            onClick={exportToExcel}
-                            className="saas-btn saas-btn-emerald"
-                            disabled={!orders.length}
-                        >
-                            <span>📥</span>
-                            <span>Download Master Excel</span>
-                        </button>
-                    </div>
+                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                    <button
+                        type="button"
+                        onClick={exportToExcel}
+                        className="saas-btn saas-btn-primary"
+                        disabled={!orders.length}
+                    >
+                        <DownloadIcon size={14} />
+                        <span>Download Master Excel</span>
+                    </button>
                 </div>
             </div>
 
@@ -459,97 +476,68 @@ export default function ExecutiveAnalytics() {
                         type="button"
                         onClick={resetFilters}
                         className="saas-btn saas-btn-outline"
-                        style={{ width: "100%", padding: "9px 12px" }}
+                        style={{ width: "100%", padding: "8px 12px" }}
                     >
-                        <span>↺</span>
+                        <RefreshIcon size={13} />
                         <span>Reset Filters</span>
                     </button>
                 </div>
             </div>
 
-            {/* Aggregated Totals Cards */}
+            {/* Signalry Clean Bento KPI Grid */}
             <div style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-                gap: "14px",
-                marginBottom: "24px"
+                gridTemplateColumns: "repeat(auto-fit, minmax(155px, 1fr))",
+                gap: "12px",
+                marginBottom: "20px"
             }}>
-                <div className="saas-card" style={{ padding: "18px 20px" }}>
-                    <div style={{ color: "var(--slate-500)", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" }}>FILTERED ORDERS</div>
-                    <div style={{ fontSize: "24px", fontWeight: "800", color: "var(--slate-900)", marginTop: "4px" }}>
-                        {loading ? "..." : (totals.totalOrders || 0)}
+                {[
+                    { label: "Filtered Orders", val: totals.totalOrders || 0, dot: "#111827" },
+                    { label: "Total Units", val: totals.totalUnits || 0, dot: "#4f46e5" },
+                    {
+                        label: "Completed",
+                        val: totals.totalCompleted || 0,
+                        sub: `${totals.completionRate || 0}% rate`,
+                        dot: "#059669",
+                        valColor: "#059669",
+                    },
+                    {
+                        label: "Not Done",
+                        val: totals.totalNotDone !== undefined ? totals.totalNotDone : Math.max(0, (totals.totalUnits || 0) - (totals.totalCompleted || 0)),
+                        sub: `${totals.totalUnits > 0 ? Math.round(((totals.totalNotDone !== undefined ? totals.totalNotDone : Math.max(0, (totals.totalUnits || 0) - (totals.totalCompleted || 0))) / totals.totalUnits) * 100) : 0}% open`,
+                        dot: "#dc2626",
+                        valColor: "#dc2626",
+                    },
+                    { label: "Assigned", val: totals.totalAssigned || 0, dot: "#3b82f6" },
+                    { label: "In Progress", val: totals.totalInProgress || 0, dot: "#d97706" },
+                    { label: "Pending Refund", val: totals.totalPendingRefund || 0, dot: "#7c3aed" },
+                    { label: "Pending Payment", val: totals.totalPendingPayment || 0, dot: "#6b7280" },
+                    { label: "Verify Deliveries", val: totals.totalPendingVerification || 0, dot: "#4338ca" },
+                    { label: "Verify Reviews", val: totals.totalPendingReviewVerification || 0, dot: "#9333ea" },
+                ].map((k, idx) => (
+                    <div key={idx} className="saas-card" style={{ padding: "14px 16px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#6b7280", fontSize: "11px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                            <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: k.dot }} />
+                            <span>{k.label}</span>
+                        </div>
+                        <div style={{ fontSize: "22px", fontWeight: 700, color: k.valColor || "#111827", marginTop: "4px", letterSpacing: "-0.02em" }}>
+                            {loading ? "..." : k.val}
+                        </div>
+                        {k.sub && (
+                            <div style={{ color: "#6b7280", fontSize: "11px", marginTop: "1px", fontWeight: 500 }}>{k.sub}</div>
+                        )}
                     </div>
-                </div>
-
-                <div className="saas-card" style={{ padding: "18px 20px" }}>
-                    <div style={{ color: "var(--slate-500)", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" }}>TOTAL UNITS</div>
-                    <div style={{ fontSize: "24px", fontWeight: "800", color: "var(--primary-600)", marginTop: "4px" }}>
-                        {loading ? "..." : (totals.totalUnits || 0)}
-                    </div>
-                </div>
-
-                <div className="saas-card" style={{ padding: "18px 20px", borderLeft: "4px solid #059669" }}>
-                    <div style={{ color: "#059669", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" }}>COMPLETED UNITS</div>
-                    <div style={{ fontSize: "24px", fontWeight: "800", color: "#059669", marginTop: "4px" }}>
-                        {loading ? "..." : (totals.totalCompleted || 0)}
-                    </div>
-                    <div style={{ color: "var(--slate-500)", fontSize: "12px", marginTop: "2px", fontWeight: "600" }}>
-                        {totals.completionRate || 0}% completion
-                    </div>
-                </div>
-
-                <div className="saas-card" style={{ padding: "18px 20px", borderLeft: "4px solid #e11d48" }}>
-                    <div style={{ color: "#e11d48", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" }}>NOT DONE UNITS</div>
-                    <div style={{ fontSize: "24px", fontWeight: "800", color: "#e11d48", marginTop: "4px" }}>
-                        {loading ? "..." : (totals.totalNotDone !== undefined ? totals.totalNotDone : Math.max(0, (totals.totalUnits || 0) - (totals.totalCompleted || 0)))}
-                    </div>
-                    <div style={{ color: "var(--slate-500)", fontSize: "12px", marginTop: "2px", fontWeight: "600" }}>
-                        {totals.totalUnits > 0 ? Math.round(((totals.totalNotDone !== undefined ? totals.totalNotDone : Math.max(0, (totals.totalUnits || 0) - (totals.totalCompleted || 0))) / totals.totalUnits) * 100) : 0}% unfulfilled
-                    </div>
-                </div>
-
-                <div className="saas-card" style={{ padding: "18px 20px", borderLeft: "4px solid #0284c7" }}>
-                    <div style={{ color: "#0284c7", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" }}>ASSIGNED UNITS</div>
-                    <div style={{ fontSize: "24px", fontWeight: "800", color: "#0284c7", marginTop: "4px" }}>
-                        {loading ? "..." : (totals.totalAssigned || 0)}
-                    </div>
-                </div>
-
-                <div className="saas-card" style={{ padding: "18px 20px", borderLeft: "4px solid #d97706" }}>
-                    <div style={{ color: "#d97706", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" }}>IN PROGRESS</div>
-                    <div style={{ fontSize: "24px", fontWeight: "800", color: "#d97706", marginTop: "4px" }}>
-                        {loading ? "..." : (totals.totalInProgress || 0)}
-                    </div>
-                </div>
-
-                <div className="saas-card" style={{ padding: "18px 20px" }}>
-                    <div style={{ color: "#7c3aed", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" }}>PENDING REFUND</div>
-                    <div style={{ fontSize: "24px", fontWeight: "800", color: "#7c3aed", marginTop: "4px" }}>
-                        {loading ? "..." : (totals.totalPendingRefund || 0)}
-                    </div>
-                </div>
-
-                <div className="saas-card" style={{ padding: "18px 20px" }}>
-                    <div style={{ color: "var(--slate-500)", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" }}>PENDING PAYMENT</div>
-                    <div style={{ fontSize: "24px", fontWeight: "800", color: "var(--slate-700)", marginTop: "4px" }}>
-                        {loading ? "..." : (totals.totalPendingPayment || 0)}
-                    </div>
-                </div>
-
-                <div className="saas-card" style={{ padding: "18px 20px", borderLeft: "4px solid #6d28d9" }}>
-                    <div style={{ color: "#6d28d9", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" }}>VERIFY REVIEWS</div>
-                    <div style={{ fontSize: "24px", fontWeight: "800", color: "#6d28d9", marginTop: "4px" }}>
-                        {loading ? "..." : (totals.totalPendingReviewVerification || 0)}
-                    </div>
-                </div>
+                ))}
             </div>
 
             {/* Brand-Wise Breakdown */}
-            <div className="saas-card" style={{ padding: "20px", marginBottom: "24px" }}>
-                <h2 style={{ fontSize: "16px", fontWeight: "800", color: "var(--slate-900)", marginBottom: "16px", display: "flex", alignItems: "center", gap: "8px" }}>
-                    <span>🏢</span>
-                    <span>Brand-Wise Breakdown ({brandBreakdown.length})</span>
-                </h2>
+            <div className="data-table-container">
+                <div style={{ padding: "14px 16px", borderBottom: "1px solid #eaecf0", display: "flex", alignItems: "center", gap: "8px" }}>
+                    <BuildingIcon size={15} style={{ color: "#4b5563" }} />
+                    <h2 style={{ fontSize: "15px", fontWeight: 700, color: "#111827", margin: 0 }}>
+                        Brand-Wise Breakdown ({brandBreakdown.length})
+                    </h2>
+                </div>
 
                 {brandBreakdown.length === 0 ? (
                     <div style={{ textAlign: "center", padding: "40px 10px", color: "var(--slate-400)", fontSize: "13px" }}>
@@ -609,101 +597,127 @@ export default function ExecutiveAnalytics() {
                 )}
             </div>
 
-            {/* FULL-WIDTH EXPANDED MEDIATOR-WISE BREAKDOWN (Amount Left Expanded by Category) */}
-            <div className="saas-card" style={{ padding: "22px 24px", marginBottom: "24px", borderTop: "3px solid #f59e0b" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "16px" }}>
+            {/* MEDIATOR-WISE BREAKDOWN (Clean Neutral Ledger + Clickable Cashflow History) */}
+            <div className="data-table-container">
+                <div style={{ padding: "14px 18px", borderBottom: "1px solid #eaecf0", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
                     <div>
-                        <h2 style={{ fontSize: "18px", fontWeight: "800", color: "var(--slate-900)", margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
-                            <span>🤝</span>
-                            <span>Mediator-Wise Breakdown ({mediatorBreakdown.length})</span>
+                        <h2 style={{ fontSize: "15.5px", fontWeight: 700, color: "#111827", margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
+                            <UsersIcon size={15} style={{ color: "#4b5563" }} />
+                            <span>Mediator-Wise Financial &amp; Capital Breakdown ({mediatorBreakdown.length})</span>
                         </h2>
-                        <p style={{ margin: "3px 0 0", fontSize: "12.5px", color: "var(--slate-500)" }}>
-                            Expanded capital breakdown showing exact Amount Left (₹) across every workflow category per mediator.
+                        <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#6b7280" }}>
+                            Click any Paid to Mediator amount to inspect individual advances, transfers, and refund ledger.
                         </p>
                     </div>
                     <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                        <span className="saas-badge" style={{ background: "#f8fafc", color: "#0f172a", border: "1px solid #cbd5e1", padding: "5px 12px", fontSize: "12px" }}>
+                        <span className="dot-pill">
                             Total Value: <b>₹{(totals.totalAmountValue || 0).toLocaleString("en-IN")}</b>
                         </span>
-                        <span className="saas-badge" style={{ background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0", padding: "5px 12px", fontSize: "12px" }}>
+                        <span className="dot-pill" style={{ background: "#ecfdf5", color: "#065f46", borderColor: "#d1fae5" }}>
                             Done Value: <b>₹{(totals.totalCompletedValue || 0).toLocaleString("en-IN")}</b>
                         </span>
-                        <span className="saas-badge" style={{ background: "#fffbeb", color: "#b45309", border: "1px solid #fde68a", padding: "5px 12px", fontSize: "12px" }}>
-                            Total Amount Left: <b>₹{(totals.totalAmountLeft || 0).toLocaleString("en-IN")}</b>
+                        <span className="dot-pill" style={{ background: "#fffbeb", color: "#92400e", borderColor: "#fde68a" }}>
+                            Pipeline Left: <b>₹{(totals.totalAmountLeft || 0).toLocaleString("en-IN")}</b>
                         </span>
                     </div>
                 </div>
 
                 {mediatorBreakdown.length === 0 ? (
-                    <div style={{ textAlign: "center", padding: "40px 10px", color: "var(--slate-400)", fontSize: "13px" }}>
+                    <div style={{ textAlign: "center", padding: "40px 10px", color: "#6b7280", fontSize: "13px" }}>
                         No mediator data for selected filters
                     </div>
                 ) : (
-                    <div className="table-scroll-touch" style={{ overflowX: "auto" }}>
-                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12.5px", minWidth: "1050px" }}>
+                    <div className="data-table-responsive">
+                        <table className="data-table data-table-compact" style={{ minWidth: "1100px" }}>
                             <thead>
-                                <tr style={{ borderBottom: "2px solid var(--slate-200)", textAlign: "left", background: "#f8fafc" }}>
-                                    <th style={{ padding: "10px", color: "var(--slate-700)", fontWeight: "800" }}>Mediator</th>
-                                    <th style={{ padding: "10px", color: "var(--slate-600)", fontWeight: "700" }}>Code</th>
-                                    <th style={{ padding: "10px", color: "var(--slate-600)", fontWeight: "700" }}>Units</th>
-                                    <th style={{ padding: "10px", color: "#059669", fontWeight: "700" }}>Done</th>
-                                    <th style={{ padding: "10px", color: "#e11d48", fontWeight: "700" }}>Not Done</th>
-                                    <th style={{ padding: "10px", color: "#b45309", fontWeight: "800", background: "#fffbeb" }}>Total Amount Left</th>
-                                    <th style={{ padding: "10px", color: "#475569", fontWeight: "700" }}>Unassigned (₹)</th>
-                                    <th style={{ padding: "10px", color: "#dc2626", fontWeight: "700" }}>Pending Pay (₹)</th>
-                                    <th style={{ padding: "10px", color: "#0284c7", fontWeight: "700" }}>Assigned (₹)</th>
-                                    <th style={{ padding: "10px", color: "#d97706", fontWeight: "700" }}>In Progress (₹)</th>
-                                    <th style={{ padding: "10px", color: "#7c3aed", fontWeight: "700" }}>Pending Refund (₹)</th>
-                                    <th style={{ padding: "10px", color: "#4338ca", fontWeight: "700" }}>Verify Deliv (₹)</th>
-                                    <th style={{ padding: "10px", color: "#9333ea", fontWeight: "700" }}>Verify Review (₹)</th>
-                                    <th style={{ padding: "10px", color: "var(--slate-600)", fontWeight: "700" }}>Rate</th>
+                                <tr>
+                                    <th>Mediator</th>
+                                    <th>Code</th>
+                                    <th style={{ textAlign: "center" }}>Units</th>
+                                    <th style={{ textAlign: "center" }}>Done</th>
+                                    <th style={{ textAlign: "center" }}>Open</th>
+                                    <th style={{ textAlign: "right" }}>Paid to Mediator</th>
+                                    <th style={{ textAlign: "right" }}>Paid for Product</th>
+                                    <th style={{ textAlign: "right" }}>Refund Deducted</th>
+                                    <th style={{ textAlign: "right" }}>Actual Cash Left</th>
+                                    <th style={{ textAlign: "right" }}>Pipeline Left</th>
+                                    <th style={{ textAlign: "right" }}>Unassigned</th>
+                                    <th style={{ textAlign: "right" }}>Pending Pay</th>
+                                    <th style={{ textAlign: "right" }}>Assigned</th>
+                                    <th style={{ textAlign: "right" }}>In Prog</th>
+                                    <th style={{ textAlign: "right" }}>Pend Ref</th>
+                                    <th style={{ textAlign: "right" }}>Ver. Deliv</th>
+                                    <th style={{ textAlign: "right" }}>Ver. Rev</th>
+                                    <th style={{ textAlign: "right" }}>Rate</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {mediatorBreakdown.map((m, idx) => {
                                     const notDone = m.notDone !== undefined ? m.notDone : Math.max(0, (m.totalUnits || 0) - (m.completed || 0));
                                     const steps = m.amountLeftByStep || {};
-                                    const fmtMoney = (val) => val > 0 ? `₹${val.toLocaleString("en-IN")}` : "₹0";
+                                    const fmtMoney = (val) => val !== 0 ? `₹${Number(val || 0).toLocaleString("en-IN")}` : "₹0";
                                     return (
-                                        <tr key={idx} style={{ borderBottom: "1px solid var(--slate-100)" }}>
-                                            <td style={{ padding: "10px", fontWeight: "700", color: "var(--slate-900)", whiteSpace: "nowrap" }}>{m.name}</td>
-                                            <td style={{ padding: "10px", color: "var(--slate-500)" }}>{m.mediatorCode || "—"}</td>
-                                            <td style={{ padding: "10px", color: "var(--primary-600)", fontWeight: "700" }}>{m.totalUnits}</td>
-                                            <td style={{ padding: "10px", color: "#059669", fontWeight: "700" }}>{m.completed}</td>
-                                            <td style={{ padding: "10px" }}>
-                                                <span className="saas-badge" style={{
-                                                    background: notDone > 0 ? "#fff1f2" : "#f8fafc",
-                                                    color: notDone > 0 ? "#e11d48" : "#94a3b8",
-                                                    border: `1px solid ${notDone > 0 ? "#fecdd3" : "#e2e8f0"}`
-                                                }}>
+                                        <tr key={idx}>
+                                            <td>
+                                                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                                    <AvatarInitial name={m.name || "M"} size={24} />
+                                                    <span style={{ fontWeight: 600, color: "#111827" }}>{m.name}</span>
+                                                </div>
+                                            </td>
+                                            <td style={{ color: "#6b7280", fontFamily: "var(--mono)" }}>{m.mediatorCode || "—"}</td>
+                                            <td style={{ textAlign: "center", fontWeight: 600, color: "#111827" }}>{m.totalUnits}</td>
+                                            <td style={{ textAlign: "center", fontWeight: 600, color: "#059669" }}>{m.completed}</td>
+                                            <td style={{ textAlign: "center" }}>
+                                                <span className="dot-pill" style={{ background: notDone > 0 ? "#fff1f2" : "#f9fafb", color: notDone > 0 ? "#be123c" : "#6b7280" }}>
                                                     {notDone}
                                                 </span>
                                             </td>
-                                            <td style={{ padding: "10px", color: "#b45309", fontWeight: "800", background: "#fffbeb", whiteSpace: "nowrap" }}>
-                                                {fmtMoney(m.amountLeft || 0)}
+                                            <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setPaymentHistoryTarget({
+                                                            title: `Payment History · ${m.name}`,
+                                                            subtitle: `Advances paid, direct balance transfers, refund deductions, and settled commission payouts`,
+                                                            events: m.paymentHistory || [],
+                                                        })
+                                                    }
+                                                    style={{
+                                                        background: "#f9fafb",
+                                                        border: "1px solid #d1d5db",
+                                                        borderRadius: "6px",
+                                                        color: "#111827",
+                                                        fontWeight: 700,
+                                                        fontSize: "12px",
+                                                        cursor: "pointer",
+                                                        padding: "3px 8px",
+                                                    }}
+                                                    title="View chronological Payment History"
+                                                >
+                                                    {fmtMoney(m.totalPaidToMediator || 0)}
+                                                </button>
+                                                {(m.settledCommission || 0) > 0 && (
+                                                    <div style={{ fontSize: "10.5px", color: "#059669", fontWeight: 600, marginTop: "2px" }}>
+                                                        +₹{m.settledCommission.toLocaleString("en-IN")} comm
+                                                    </div>
+                                                )}
                                             </td>
-                                            <td style={{ padding: "10px", color: steps.unassigned > 0 ? "#334155" : "#94a3b8", fontWeight: steps.unassigned > 0 ? "700" : "500", whiteSpace: "nowrap" }}>
-                                                {fmtMoney(steps.unassigned || 0)}
+                                            <td style={{ textAlign: "right", color: "#111827", fontWeight: 600 }}>{fmtMoney(m.totalPaidForProduct || 0)}</td>
+                                            <td style={{ textAlign: "right", color: (m.totalRefundDeducted || 0) > 0 ? "#dc2626" : "#9ca3af", fontWeight: 600 }}>
+                                                − {fmtMoney(m.totalRefundDeducted || 0)}
                                             </td>
-                                            <td style={{ padding: "10px", color: steps.pendingPayment > 0 ? "#dc2626" : "#94a3b8", fontWeight: steps.pendingPayment > 0 ? "700" : "500", whiteSpace: "nowrap" }}>
-                                                {fmtMoney(steps.pendingPayment || 0)}
+                                            <td style={{ textAlign: "right", color: (m.actualCashLeft || 0) === 0 ? "#059669" : "#b45309", fontWeight: 700 }}>
+                                                {fmtMoney(m.actualCashLeft || 0)}
                                             </td>
-                                            <td style={{ padding: "10px", color: steps.assigned > 0 ? "#0284c7" : "#94a3b8", fontWeight: steps.assigned > 0 ? "700" : "500", whiteSpace: "nowrap" }}>
-                                                {fmtMoney(steps.assigned || 0)}
-                                            </td>
-                                            <td style={{ padding: "10px", color: steps.inProgress > 0 ? "#d97706" : "#94a3b8", fontWeight: steps.inProgress > 0 ? "700" : "500", whiteSpace: "nowrap" }}>
-                                                {fmtMoney(steps.inProgress || 0)}
-                                            </td>
-                                            <td style={{ padding: "10px", color: steps.pendingRefund > 0 ? "#7c3aed" : "#94a3b8", fontWeight: steps.pendingRefund > 0 ? "700" : "500", whiteSpace: "nowrap" }}>
-                                                {fmtMoney(steps.pendingRefund || 0)}
-                                            </td>
-                                            <td style={{ padding: "10px", color: steps.pendingVerification > 0 ? "#4338ca" : "#94a3b8", fontWeight: steps.pendingVerification > 0 ? "700" : "500", whiteSpace: "nowrap" }}>
-                                                {fmtMoney(steps.pendingVerification || 0)}
-                                            </td>
-                                            <td style={{ padding: "10px", color: steps.pendingReviewVerification > 0 ? "#9333ea" : "#94a3b8", fontWeight: steps.pendingReviewVerification > 0 ? "700" : "500", whiteSpace: "nowrap" }}>
-                                                {fmtMoney(steps.pendingReviewVerification || 0)}
-                                            </td>
-                                            <td style={{ padding: "10px", fontWeight: "700", color: (m.completionRate || 0) >= 80 ? "#059669" : "#2563eb" }}>
+                                            <td style={{ textAlign: "right", color: "#b45309", fontWeight: 700 }}>{fmtMoney(m.amountLeft || 0)}</td>
+                                            <td style={{ textAlign: "right", color: steps.unassigned > 0 ? "#111827" : "#9ca3af" }}>{fmtMoney(steps.unassigned || 0)}</td>
+                                            <td style={{ textAlign: "right", color: steps.pendingPayment > 0 ? "#dc2626" : "#9ca3af" }}>{fmtMoney(steps.pendingPayment || 0)}</td>
+                                            <td style={{ textAlign: "right", color: steps.assigned > 0 ? "#374151" : "#9ca3af" }}>{fmtMoney(steps.assigned || 0)}</td>
+                                            <td style={{ textAlign: "right", color: steps.inProgress > 0 ? "#b45309" : "#9ca3af" }}>{fmtMoney(steps.inProgress || 0)}</td>
+                                            <td style={{ textAlign: "right", color: steps.pendingRefund > 0 ? "#6d28d9" : "#9ca3af" }}>{fmtMoney(steps.pendingRefund || 0)}</td>
+                                            <td style={{ textAlign: "right", color: steps.pendingVerification > 0 ? "#4338ca" : "#9ca3af" }}>{fmtMoney(steps.pendingVerification || 0)}</td>
+                                            <td style={{ textAlign: "right", color: steps.pendingReviewVerification > 0 ? "#7c3aed" : "#9ca3af" }}>{fmtMoney(steps.pendingReviewVerification || 0)}</td>
+                                            <td style={{ textAlign: "right", fontWeight: 700, color: (m.completionRate || 0) >= 80 ? "#059669" : "#111827" }}>
                                                 {m.completionRate || 0}%
                                             </td>
                                         </tr>
@@ -711,22 +725,24 @@ export default function ExecutiveAnalytics() {
                                 })}
                             </tbody>
                             <tfoot>
-                                <tr style={{ borderTop: "2px solid var(--slate-300)", background: "#f8fafc", fontWeight: "800", fontSize: "12.5px" }}>
-                                    <td colSpan={2} style={{ padding: "10px", color: "#0f172a" }}>TOTAL ACROSS CATEGORY</td>
-                                    <td style={{ padding: "10px", color: "var(--primary-600)" }}>{totals.totalUnits || 0}</td>
-                                    <td style={{ padding: "10px", color: "#059669" }}>{totals.totalCompleted || 0}</td>
-                                    <td style={{ padding: "10px", color: "#e11d48" }}>{totals.totalNotDone || 0}</td>
-                                    <td style={{ padding: "10px", color: "#b45309", background: "#fef3c7", whiteSpace: "nowrap" }}>
-                                        ₹{(totals.totalAmountLeft || 0).toLocaleString("en-IN")}
-                                    </td>
-                                    <td style={{ padding: "10px", color: "#334155", whiteSpace: "nowrap" }}>₹{(totals.amountLeftByStep?.unassigned || 0).toLocaleString("en-IN")}</td>
-                                    <td style={{ padding: "10px", color: "#dc2626", whiteSpace: "nowrap" }}>₹{(totals.amountLeftByStep?.pendingPayment || 0).toLocaleString("en-IN")}</td>
-                                    <td style={{ padding: "10px", color: "#0284c7", whiteSpace: "nowrap" }}>₹{(totals.amountLeftByStep?.assigned || 0).toLocaleString("en-IN")}</td>
-                                    <td style={{ padding: "10px", color: "#d97706", whiteSpace: "nowrap" }}>₹{(totals.amountLeftByStep?.inProgress || 0).toLocaleString("en-IN")}</td>
-                                    <td style={{ padding: "10px", color: "#7c3aed", whiteSpace: "nowrap" }}>₹{(totals.amountLeftByStep?.pendingRefund || 0).toLocaleString("en-IN")}</td>
-                                    <td style={{ padding: "10px", color: "#4338ca", whiteSpace: "nowrap" }}>₹{(totals.amountLeftByStep?.pendingVerification || 0).toLocaleString("en-IN")}</td>
-                                    <td style={{ padding: "10px", color: "#9333ea", whiteSpace: "nowrap" }}>₹{(totals.amountLeftByStep?.pendingReviewVerification || 0).toLocaleString("en-IN")}</td>
-                                    <td style={{ padding: "10px", color: "#059669" }}>{totals.completionRate || 0}%</td>
+                                <tr style={{ borderTop: "1.5px solid #d1d5db", background: "#f9fafb", fontWeight: 700, fontSize: "12px" }}>
+                                    <td colSpan={2} style={{ color: "#111827" }}>TOTAL</td>
+                                    <td style={{ textAlign: "center", color: "#111827" }}>{totals.totalUnits || 0}</td>
+                                    <td style={{ textAlign: "center", color: "#059669" }}>{totals.totalCompleted || 0}</td>
+                                    <td style={{ textAlign: "center", color: "#dc2626" }}>{totals.totalNotDone || 0}</td>
+                                    <td style={{ textAlign: "right", color: "#111827" }}>₹{(totals.grandTotalPaidToMediators || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ textAlign: "right", color: "#111827" }}>₹{(totals.grandTotalPaidForProduct || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ textAlign: "right", color: "#dc2626" }}>− ₹{(totals.grandTotalRefundDeducted || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ textAlign: "right", color: "#b45309" }}>₹{(totals.grandActualCashLeft || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ textAlign: "right", color: "#b45309" }}>₹{(totals.totalAmountLeft || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ textAlign: "right" }}>₹{(totals.amountLeftByStep?.unassigned || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ textAlign: "right", color: "#dc2626" }}>₹{(totals.amountLeftByStep?.pendingPayment || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ textAlign: "right" }}>₹{(totals.amountLeftByStep?.assigned || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ textAlign: "right" }}>₹{(totals.amountLeftByStep?.inProgress || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ textAlign: "right" }}>₹{(totals.amountLeftByStep?.pendingRefund || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ textAlign: "right" }}>₹{(totals.amountLeftByStep?.pendingVerification || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ textAlign: "right" }}>₹{(totals.amountLeftByStep?.pendingReviewVerification || 0).toLocaleString("en-IN")}</td>
+                                    <td style={{ textAlign: "right", color: "#059669" }}>{totals.completionRate || 0}%</td>
                                 </tr>
                             </tfoot>
                         </table>
@@ -743,30 +759,29 @@ export default function ExecutiveAnalytics() {
                     flexWrap: "wrap",
                     gap: "16px",
                     marginBottom: "16px",
-                    borderBottom: "1px solid var(--slate-100)",
+                    borderBottom: "1px solid #f3f4f6",
                     paddingBottom: "16px"
                 }}>
                     <div>
                         <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px", flexWrap: "wrap" }}>
-                            <h2 style={{ fontSize: "17px", fontWeight: "800", color: "var(--slate-900)", margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
-                                <span>📅</span>
-                                <span>Date-Wise Operations & Status Breakdown</span>
+                            <h2 style={{ fontSize: "15.5px", fontWeight: 700, color: "#111827", margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
+                                <CalendarIcon size={15} style={{ color: "#4b5563" }} />
+                                <span>Date-Wise Operations &amp; Status Breakdown</span>
                             </h2>
-                            <span className="saas-badge" style={{ background: "#f1f5f9", color: "var(--slate-700)", border: "1px solid #e2e8f0" }}>
+                            <span className="dot-pill">
                                 {dateBreakdownList.length} {dateBreakdownList.length === 1 ? "Date" : "Dates"}
                             </span>
                         </div>
-                        <p style={{ margin: 0, fontSize: "12.5px", color: "var(--slate-500)" }}>
+                        <p style={{ margin: 0, fontSize: "12.5px", color: "#6b7280" }}>
                             Filter breakdown by date, brand, or mediator to review total orders, units, and completion status.
                         </p>
                     </div>
 
                     {/* Breakdown Filter Controls: Date, Brand, Mediator */}
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "flex-end" }}>
-                        {/* Date Filter */}
                         <div>
-                            <label style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "var(--slate-500)", marginBottom: "4px" }}>
-                                📅 Date
+                            <label style={{ display: "block", fontSize: "11px", fontWeight: 600, color: "#6b7280", marginBottom: "4px", textTransform: "uppercase" }}>
+                                Date
                             </label>
                             <input
                                 type="date"
@@ -957,81 +972,121 @@ export default function ExecutiveAnalytics() {
                 )}
             </div>
 
-            {/* Granular Orders Table */}
-            <div className="saas-card" style={{ padding: "20px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "10px" }}>
-                    <h2 style={{ fontSize: "16px", fontWeight: "800", color: "var(--slate-900)", margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
-                        <span>📋</span>
-                        <span>Filtered Orders Log ({orders.length})</span>
-                    </h2>
-                    <span style={{ fontSize: "12px", color: "var(--slate-500)" }}>
-                        Displaying records matching your active filter criteria
-                    </span>
+            {/* Granular High-Density Filtered Orders Table (Dribbble #3 DataGrid) */}
+            <div className="data-table-container">
+                <div style={{ padding: "14px 18px", borderBottom: "1px solid #eaecf0", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+                    <div>
+                        <h2 style={{ fontSize: "15.5px", fontWeight: 700, color: "#111827", margin: 0 }}>
+                            Filtered Orders Log ({orders.length})
+                        </h2>
+                        <span style={{ fontSize: "12px", color: "#6b7280" }}>
+                            Compact listing view with product links, assigned mediators, paid value, and pipeline progress
+                        </span>
+                    </div>
                 </div>
 
                 {orders.length === 0 ? (
-                    <div style={{ textAlign: "center", padding: "40px 20px", color: "var(--slate-400)", fontSize: "13px" }}>
+                    <div style={{ textAlign: "center", padding: "40px 20px", color: "#6b7280", fontSize: "13px" }}>
                         No orders match the specified filter combinations.
                     </div>
                 ) : (
-                    <div className="table-scroll-touch">
-                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+                    <div className="data-table-responsive">
+                        <table className="data-table data-table-compact" style={{ minWidth: "1040px" }}>
                             <thead>
-                                <tr style={{ borderBottom: "2px solid var(--slate-200)", textAlign: "left" }}>
-                                    <th style={{ padding: "10px 12px", color: "var(--slate-600)", fontWeight: "700" }}>Product</th>
-                                    <th style={{ padding: "10px 12px", color: "var(--slate-600)", fontWeight: "700" }}>Brand</th>
-                                    <th style={{ padding: "10px 12px", color: "var(--slate-600)", fontWeight: "700" }}>Platform</th>
-                                    <th style={{ padding: "10px 12px", color: "var(--slate-600)", fontWeight: "700" }}>Price</th>
-                                    <th style={{ padding: "10px 12px", color: "var(--slate-600)", fontWeight: "700" }}>Units</th>
-                                    <th style={{ padding: "10px 12px", color: "var(--slate-600)", fontWeight: "700" }}>Status Summary</th>
-                                    <th style={{ padding: "10px 12px", color: "var(--slate-600)", fontWeight: "700" }}>Date</th>
+                                <tr>
+                                    <th>Product Name</th>
+                                    <th>Product Link</th>
+                                    <th>Brand</th>
+                                    <th>Platform</th>
+                                    <th style={{ textAlign: "right" }}>Price / Unit</th>
+                                    <th style={{ textAlign: "center" }}>Qty (Done / Left)</th>
+                                    <th style={{ textAlign: "right" }}>Paid</th>
+                                    <th style={{ textAlign: "right" }}>Amount Left</th>
+                                    <th>Mediators</th>
+                                    <th>Pipeline</th>
+                                    <th>Date</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {orders.map((o) => {
                                     const sum = o.summary || {};
+                                    const qty = o.quantity || (o.orderUnits || []).length || 0;
+                                    const done = sum.completed || 0;
+                                    const notDone = Math.max(0, qty - done);
+                                    const unitDispPrice = resolveInclusiveUnitPrice(o) || Number(o.price) || 0;
+                                    const pUrl = normalizeExcelUrl(o.productLink);
+                                    const meds = o.mediatorsSummary || [];
+
                                     return (
-                                        <tr key={o._id} style={{ borderBottom: "1px solid var(--slate-100)" }}>
-                                            <td style={{ padding: "12px", fontWeight: "700", color: "var(--slate-900)" }}>
-                                                {o.productName}
+                                        <tr key={o._id}>
+                                            <td style={{ maxWidth: "205px" }}>
+                                                <div
+                                                    style={{
+                                                        fontWeight: 600,
+                                                        color: "#111827",
+                                                        overflow: "hidden",
+                                                        textOverflow: "ellipsis",
+                                                        whiteSpace: "nowrap",
+                                                    }}
+                                                    title={o.productName}
+                                                >
+                                                    {o.productName}
+                                                </div>
                                                 {o.season && (
-                                                    <span style={{ display: "block", fontSize: "11px", color: "var(--primary-600)", fontWeight: "600" }}>
-                                                        🏷️ {o.season}
+                                                    <span style={{ fontSize: "10.5px", color: "#6b7280", fontWeight: 500 }}>
+                                                        Season {o.season}
                                                     </span>
                                                 )}
                                             </td>
-                                            <td style={{ padding: "12px", color: "var(--slate-700)" }}>
+                                            <td>
+                                                {pUrl ? (
+                                                    <a
+                                                        href={pUrl}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="table-btn table-btn-outline"
+                                                        style={{ padding: "3px 8px", fontSize: "11px" }}
+                                                    >
+                                                        <span>Open</span>
+                                                        <ArrowUpRightIcon size={11} />
+                                                    </a>
+                                                ) : (
+                                                    <span style={{ color: "#9ca3af" }}>—</span>
+                                                )}
+                                            </td>
+                                            <td style={{ fontWeight: 600, color: "#374151" }}>
                                                 {o.brand || o.brandUserId?.brand || o.brandUserId?.name || "—"}
                                             </td>
-                                            <td style={{ padding: "12px", color: "var(--slate-600)" }}>{o.orderPlatform}</td>
-                                            <td style={{ padding: "12px", fontWeight: "700", color: "var(--primary-600)" }}>₹{o.price}</td>
-                                            <td style={{ padding: "12px", fontWeight: "600" }}>{o.quantity || (o.orderUnits || []).length}</td>
-                                            <td style={{ padding: "12px" }}>
-                                                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", fontSize: "11.5px" }}>
-                                                    {sum.completed > 0 && (
-                                                        <span className="saas-badge" style={{ background: "#ecfdf5", color: "#059669", border: "1px solid #a7f3d0" }}>
-                                                            ✓ {sum.completed} Done
-                                                        </span>
-                                                    )}
-                                                    {sum.inProgress > 0 && (
-                                                        <span className="saas-badge" style={{ background: "#eff6ff", color: "#2563eb", border: "1px solid #bfdbfe" }}>
-                                                            🚀 {sum.inProgress} In-Prog
-                                                        </span>
-                                                    )}
-                                                    {sum.pendingRefund > 0 && (
-                                                        <span className="saas-badge" style={{ background: "#faf5ff", color: "#7c3aed", border: "1px solid #e9d8fd" }}>
-                                                            🔄 {sum.pendingRefund} Refund
-                                                        </span>
-                                                    )}
-                                                    {sum.unassigned > 0 && (
-                                                        <span className="saas-badge" style={{ background: "#f8fafc", color: "var(--slate-600)", border: "1px solid #cbd5e1" }}>
-                                                            📦 {sum.unassigned} Unassigned
-                                                        </span>
-                                                    )}
+                                            <td style={{ color: "#6b7280" }}>{o.orderPlatform}</td>
+                                            <td style={{ textAlign: "right", fontWeight: 700, color: "#111827" }}>
+                                                ₹{unitDispPrice.toLocaleString("en-IN")}
+                                            </td>
+                                            <td style={{ textAlign: "center" }}>
+                                                <b>{qty}</b>{" "}
+                                                <span style={{ color: "#059669", fontSize: "11px", fontWeight: 600 }}>({done}</span> /{" "}
+                                                <span style={{ color: "#dc2626", fontSize: "11px", fontWeight: 600 }}>{notDone})</span>
+                                            </td>
+                                            <td style={{ textAlign: "right", fontWeight: 600, color: "#111827" }}>
+                                                ₹{(o.amountPaidForProduct || 0).toLocaleString("en-IN")}
+                                            </td>
+                                            <td style={{ textAlign: "right", fontWeight: 700, color: "#b45309" }}>
+                                                ₹{(o.amountLeft || 0).toLocaleString("en-IN")}
+                                            </td>
+                                            <td style={{ maxWidth: "165px", overflow: "hidden", textOverflow: "ellipsis", color: "#4b5563" }} title={meds.join(", ")}>
+                                                {meds.length > 0 ? meds.join(", ") : "Unassigned"}
+                                            </td>
+                                            <td>
+                                                <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", fontSize: "10.5px" }}>
+                                                    {sum.completed > 0 && <span className="dot-pill" style={{ background: "#ecfdf5", color: "#065f46" }}>{sum.completed} Done</span>}
+                                                    {sum.pendingReviewVerification > 0 && <span className="dot-pill" style={{ background: "#f5f3ff", color: "#6d28d9" }}>{sum.pendingReviewVerification} Rev</span>}
+                                                    {sum.pendingVerification > 0 && <span className="dot-pill" style={{ background: "#eef2ff", color: "#4338ca" }}>{sum.pendingVerification} Deliv</span>}
+                                                    {sum.inProgress > 0 && <span className="dot-pill" style={{ background: "#eff6ff", color: "#1e40af" }}>{sum.inProgress} Prog</span>}
+                                                    {sum.pendingRefund > 0 && <span className="dot-pill" style={{ background: "#faf5ff", color: "#6b21a8" }}>{sum.pendingRefund} Ref</span>}
+                                                    {sum.unassigned > 0 && <span className="dot-pill">{sum.unassigned} Open</span>}
                                                 </div>
                                             </td>
-                                            <td style={{ padding: "12px", color: "var(--slate-500)", fontSize: "12px" }}>
-                                                {new Date(o.createdAt).toLocaleDateString()}
+                                            <td style={{ color: "#6b7280", fontSize: "11.5px" }}>
+                                                {new Date(o.createdAt).toLocaleDateString("en-IN")}
                                             </td>
                                         </tr>
                                     );
@@ -1388,6 +1443,16 @@ export default function ExecutiveAnalytics() {
                         </div>
                     </div>
                 </div>
+            )}
+
+            {paymentHistoryTarget && (
+                <PaymentHistoryModal
+                    isOpen={!!paymentHistoryTarget}
+                    onClose={() => setPaymentHistoryTarget(null)}
+                    title={paymentHistoryTarget.title}
+                    subtitle={paymentHistoryTarget.subtitle}
+                    events={paymentHistoryTarget.events}
+                />
             )}
         </div>
     );

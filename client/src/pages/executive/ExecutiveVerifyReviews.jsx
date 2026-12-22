@@ -8,6 +8,17 @@ import {
 import PipelineStepper from "../../component/layout/PipelineStepper";
 import ProofThumbnail from "../../component/common/ProofThumbnail";
 import ProofPreviewModal from "../../component/common/ProofPreviewModal";
+import { resolveInclusiveUnitPrice } from "../../utils/campaignConfig";
+import {
+    StarIcon,
+    ClockIcon,
+    SearchIcon,
+    CheckIcon,
+    ArrowUpRightIcon,
+    AvatarInitial,
+    XIcon,
+    HistoryIcon,
+} from "../../component/common/Icons";
 import "../../styles/ordersTable.css";
 
 export default function ExecutiveVerifyReviews() {
@@ -21,6 +32,7 @@ export default function ExecutiveVerifyReviews() {
     const [verifyingUnitId, setVerifyingUnitId] = useState(null);
     const [editedUrls, setEditedUrls] = useState({});
     const [previewProof, setPreviewProof] = useState(null);
+    const [historyCompareItem, setHistoryCompareItem] = useState(null);
 
     const [rejectModal, setRejectModal] = useState({
         isOpen: false,
@@ -207,9 +219,9 @@ export default function ExecutiveVerifyReviews() {
         return (
             <div className="table-page-container">
                 <div className="empty-state-card">
-                    <div className="empty-state-icon">⏳</div>
+                    <div className="empty-state-icon"><ClockIcon size={20} /></div>
                     <h2 className="empty-state-title">Loading Review Verification Queue...</h2>
-                    <p className="empty-state-text">Fetching deliveries verified units awaiting live review check.</p>
+                    <p className="empty-state-text">Fetching verified deliveries awaiting live review verification.</p>
                 </div>
             </div>
         );
@@ -219,15 +231,13 @@ export default function ExecutiveVerifyReviews() {
         <div className="table-page-container">
             <PipelineStepper role="executive" />
 
-            {/* Header */}
+            {/* Clean Editorial Header */}
             <div className="table-page-header">
                 <div className="table-header-info">
-                    <span className="table-page-badge" style={{ background: "#f5f3ff", color: "#6d28d9", borderColor: "#ddd6fe" }}>
-                        Stage 7 of Executive Pipeline
-                    </span>
-                    <h1 className="table-page-title">⭐ Verify Reviews (Live Profile Check)</h1>
+                    <span className="table-page-badge">Stage 7 · Review Verification</span>
+                    <h1 className="table-page-title">Verify Reviews</h1>
                     <p className="table-page-subtitle">
-                        Check the reviewer profile / live review link. If review is active, approve to move to Completed Orders. Rejecting saves the old review and asks the mediator to resubmit.
+                        Confirm the reviewer profile or live review link is active to complete units, or reject to request mediator resubmission.
                     </p>
                 </div>
                 <div className="table-header-actions">
@@ -236,347 +246,376 @@ export default function ExecutiveVerifyReviews() {
                         className="nav-btn nav-btn-default"
                         onClick={() => navigate("/executive-verify-orders")}
                     >
-                        ← Verify Deliveries
+                        Verify Deliveries
                     </button>
                     <button
                         type="button"
                         className="nav-btn nav-btn-primary"
-                        style={{ backgroundColor: "#059669", borderColor: "#059669" }}
                         onClick={() => navigate("/executive-completed-order")}
                     >
-                        Completed Orders →
+                        Completed Orders
                     </button>
                 </div>
             </div>
 
-            {/* Metrics */}
+            {/* Segmented KPI Bento Strip */}
             <div className="table-metrics-bar">
                 <div className="metric-card">
-                    <span className="metric-label">Units Awaiting Review Check</span>
-                    <span className="metric-value" style={{ color: "#6d28d9" }}>{allReviewUnits.length} Units</span>
+                    <span className="metric-label">Awaiting Verification</span>
+                    <span className="metric-value">{allReviewUnits.length}</span>
                 </div>
                 <div className="metric-card">
                     <span className="metric-label">Resubmitted (Old vs New)</span>
-                    <span className="metric-value" style={{ color: "#0284c7" }}>{resubmittedCount} Units</span>
+                    <span className="metric-value">{resubmittedCount}</span>
                 </div>
                 <div className="metric-card">
-                    <span className="metric-label">Awaiting Mediator Resubmit</span>
-                    <span className="metric-value" style={{ color: "#e11d48" }}>{rejectedCount} Units</span>
+                    <span className="metric-label">Awaiting Resubmit</span>
+                    <span className="metric-value" style={{ color: rejectedCount > 0 ? "#dc2626" : "#111827" }}>
+                        {rejectedCount}
+                    </span>
                 </div>
                 <div className="metric-card">
-                    <span className="metric-label">Filtered Stage Value</span>
-                    <span className="metric-value metric-value-green">₹{totalPendingValue.toLocaleString()}</span>
+                    <span className="metric-label">Filtered Queue Value</span>
+                    <span className="metric-value">₹{Math.round(totalPendingValue).toLocaleString("en-IN")}</span>
                 </div>
             </div>
 
-            {/* Filters */}
-            <div className="filter-bar-card" style={{ marginBottom: "20px" }}>
-                <input
-                    type="text"
-                    placeholder="🔍 Search product, order ID, reviewer, mediator, profile link..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="filter-input-text"
-                    style={{ flex: "2 1 240px" }}
-                />
-
-                <select
-                    value={selectedMediator}
-                    onChange={(e) => setSelectedMediator(e.target.value)}
-                    className="filter-input-text"
-                    style={{ flex: "1 1 160px" }}
+            {/* Dribbble #3 High-Density Unified DataGrid Container */}
+            <div className="data-table-container" style={{ fontVariantNumeric: "tabular-nums" }}>
+                {/* Integrated DataGrid Toolbar */}
+                <div
+                    style={{
+                        padding: "12px 16px",
+                        borderBottom: "1px solid #eaecf0",
+                        background: "#ffffff",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "10px",
+                    }}
                 >
-                    <option value="all">👥 All Mediators ({mediatorList.length})</option>
-                    {mediatorList.map((m) => (
-                        <option key={m.id} value={m.id}>{m.name} ({m.code})</option>
-                    ))}
-                </select>
-
-                <select
-                    value={selectedBrand}
-                    onChange={(e) => setSelectedBrand(e.target.value)}
-                    className="filter-input-text"
-                    style={{ flex: "1 1 150px" }}
-                >
-                    <option value="all">🏷️ All Brands ({brandList.length})</option>
-                    {brandList.map((b) => (
-                        <option key={b} value={b}>{b}</option>
-                    ))}
-                </select>
-
-                <select
-                    value={reviewStateFilter}
-                    onChange={(e) => setReviewStateFilter(e.target.value)}
-                    className="filter-input-text"
-                    style={{ flex: "1 1 170px" }}
-                >
-                    <option value="all">📋 All Review States</option>
-                    <option value="pending">⏳ Ready to Verify</option>
-                    <option value="resubmitted">🆕 Resubmitted (Old + New)</option>
-                    <option value="rejected">🔄 Waiting Mediator Resubmit</option>
-                </select>
-            </div>
-
-            {/* Units List */}
-            {filteredUnits.length === 0 ? (
-                <div className="empty-state-card">
-                    <div className="empty-state-icon">⭐</div>
-                    <h2 className="empty-state-title">No Reviews Pending Verification</h2>
-                    <p className="empty-state-text">
-                        All verified deliveries either have their reviews approved or none match your filters.
-                    </p>
-                </div>
-            ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                    {filteredUnits.map(({ order, unit, unitNumber, totalUnitsInOrder, hasHistory, isRejected, isResubmitted }) => {
-                        const activeProfileUrl =
-                            editedUrls[unit._id] !== undefined
-                                ? editedUrls[unit._id]
-                                : (unit.liveReviewUrl || unit.reviewerProfileUrl || "");
-                        const clickableProfileHref = formatLink(activeProfileUrl);
-                        const clickableProductHref = formatLink(order.productLink);
-                        const historyList = Array.isArray(unit.reviewHistory) ? unit.reviewHistory : [];
-
-                        return (
-                            <div
-                                key={unit._id}
-                                className="saas-card"
-                                style={{
-                                    padding: "20px",
-                                    border: isRejected
-                                        ? "1.5px solid #fecdd3"
-                                        : isResubmitted
-                                        ? "1.5px solid #93c5fd"
-                                        : "1.5px solid #ddd6fe",
-                                    background: "#ffffff",
-                                }}
+                    <div className="studio-tabs-bar" style={{ marginBottom: 0 }}>
+                        {[
+                            { key: "all", label: "All Queue", count: allReviewUnits.length },
+                            { key: "pending", label: "Ready to Verify", count: Math.max(0, allReviewUnits.length - rejectedCount) },
+                            { key: "resubmitted", label: "Resubmitted", count: resubmittedCount },
+                            { key: "rejected", label: "Awaiting Resubmit", count: rejectedCount },
+                        ].map((tab) => (
+                            <button
+                                key={tab.key}
+                                type="button"
+                                onClick={() => setReviewStateFilter(tab.key)}
+                                className={`studio-tab-btn ${reviewStateFilter === tab.key ? "active" : ""}`}
                             >
-                                {/* Top Header Row */}
-                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", marginBottom: "14px", borderBottom: "1px solid #f1f5f9", paddingBottom: "12px" }}>
-                                    <div>
-                                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
-                                            <span style={{ background: "#f5f3ff", color: "#6d28d9", fontWeight: 800, fontSize: "11.5px", padding: "3px 8px", borderRadius: "6px" }}>
-                                                Unit #{unitNumber} of {totalUnitsInOrder}
-                                            </span>
-                                            <span style={{ background: "#eff6ff", color: "#1d4ed8", fontWeight: 700, fontSize: "11.5px", padding: "3px 8px", borderRadius: "6px" }}>
-                                                {order.brand} • {order.orderPlatform}
-                                            </span>
-                                            {isRejected && (
-                                                <span style={{ background: "#fff1f2", color: "#be123c", fontWeight: 700, fontSize: "11.5px", padding: "3px 8px", borderRadius: "6px", border: "1px solid #fecdd3" }}>
-                                                    🔄 Rejected — Waiting Mediator Resubmit
-                                                </span>
-                                            )}
-                                            {isResubmitted && (
-                                                <span style={{ background: "#ecfeff", color: "#0369a1", fontWeight: 700, fontSize: "11.5px", padding: "3px 8px", borderRadius: "6px", border: "1px solid #bae6fd" }}>
-                                                    🆕 Resubmitted Review (Compare Old vs New)
-                                                </span>
-                                            )}
+                                <span>{tab.label}</span>
+                                <span className="studio-tab-count">{tab.count}</span>
+                            </button>
+                        ))}
+                    </div>
+
+                    <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
+                        <div style={{ position: "relative", flex: "2 1 240px" }}>
+                            <SearchIcon size={14} style={{ position: "absolute", left: "11px", top: "50%", transform: "translateY(-50%)", color: "#9ca3af" }} />
+                            <input
+                                type="text"
+                                placeholder="Search order ID, product, reviewer, mediator, profile link..."
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                className="saas-input"
+                                style={{ paddingLeft: "32px" }}
+                            />
+                        </div>
+
+                        <select
+                            value={selectedMediator}
+                            onChange={(e) => setSelectedMediator(e.target.value)}
+                            className="saas-select"
+                            style={{ flex: "1 1 165px" }}
+                        >
+                            <option value="all">All Mediators ({mediatorList.length})</option>
+                            {mediatorList.map((m) => (
+                                <option key={m.id} value={m.id}>{m.name} ({m.code})</option>
+                            ))}
+                        </select>
+
+                        <select
+                            value={selectedBrand}
+                            onChange={(e) => setSelectedBrand(e.target.value)}
+                            className="saas-select"
+                            style={{ flex: "1 1 150px" }}
+                        >
+                            <option value="all">All Brands ({brandList.length})</option>
+                            {brandList.map((b) => (
+                                <option key={b} value={b}>{b}</option>
+                            ))}
+                        </select>
+                    </div>
+                </div>
+
+                {filteredUnits.length === 0 ? (
+                    <div style={{ padding: "48px 24px", textAlign: "center" }}>
+                        <div className="empty-state-icon"><StarIcon size={20} /></div>
+                        <h2 className="empty-state-title">No Reviews Pending Verification</h2>
+                        <p className="empty-state-text">
+                            All verified deliveries either have their reviews approved or none match your active filters.
+                        </p>
+                    </div>
+                ) : (
+                    <div className="data-table-responsive" style={{ maxHeight: "72vh", overflowY: "auto" }}>
+                        <table className="data-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: "12.5px" }}>
+                            <thead style={{ position: "sticky", top: 0, zIndex: 10 }}>
+                                <tr>
+                                    <th>Order ID &amp; Date</th>
+                                    <th>Product &amp; Brand</th>
+                                    <th>Mediator &amp; Reviewer</th>
+                                    <th style={{ textAlign: "right" }}>Price</th>
+                                    <th style={{ minWidth: "240px" }}>Profile / Live Review URL</th>
+                                    <th>Proofs &amp; History</th>
+                                    <th style={{ textAlign: "right" }}>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {filteredUnits.map(({ order, unit, unitNumber, totalUnitsInOrder, hasHistory, isRejected, isResubmitted }) => {
+                                    const activeProfileUrl =
+                                        editedUrls[unit._id] !== undefined
+                                            ? editedUrls[unit._id]
+                                            : (unit.liveReviewUrl || unit.reviewerProfileUrl || "");
+                                    const clickableProfileHref = formatLink(activeProfileUrl);
+                                    const clickableProductHref = formatLink(order.productLink);
+                                    const historyList = Array.isArray(unit.reviewHistory) ? unit.reviewHistory : [];
+                                    const displayPrice = resolveInclusiveUnitPrice(order) || unit.purchasePrice || order.price || 0;
+
+                                    return (
+                                        <tr
+                                            key={unit._id}
+                                            style={{
+                                                background: isRejected ? "#fffafa" : "#ffffff",
+                                            }}
+                                        >
+                                            <td style={{ whiteSpace: "nowrap" }}>
+                                                <div style={{ fontWeight: 600, color: "#111827", fontFamily: "var(--mono)", fontSize: "12px" }}>
+                                                    {unit.orderId || `#${order._id?.slice(-6)}`}
+                                                </div>
+                                                <div style={{ fontSize: "11px", color: "#6b7280", marginTop: "2px", display: "flex", alignItems: "center", gap: "6px" }}>
+                                                    <span>Unit {unitNumber}/{totalUnitsInOrder} · {new Date(unit.reviewSubmittedAt || unit.submittedForVerificationAt || order.createdAt).toLocaleDateString("en-IN")}</span>
+                                                    {isRejected && (
+                                                        <span className="dot-pill" style={{ background: "#fff1f2", color: "#be123c", borderColor: "#fecdd3", padding: "0 6px", fontSize: "10px" }}>
+                                                            Rejected
+                                                        </span>
+                                                    )}
+                                                    {isResubmitted && (
+                                                        <span className="dot-pill" style={{ background: "#eef2ff", color: "#3730a3", borderColor: "#c7d2fe", padding: "0 6px", fontSize: "10px" }}>
+                                                            Resubmitted
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </td>
+
+                                            <td style={{ maxWidth: "225px" }}>
+                                                <div
+                                                    style={{
+                                                        fontWeight: 600,
+                                                        color: "#111827",
+                                                        overflow: "hidden",
+                                                        textOverflow: "ellipsis",
+                                                        whiteSpace: "nowrap",
+                                                    }}
+                                                    title={order.productName}
+                                                >
+                                                    {order.productName}
+                                                </div>
+                                                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "3px" }}>
+                                                    <span className="dot-pill" style={{ fontSize: "10.5px", padding: "1px 7px" }}>{order.brand}</span>
+                                                    <span style={{ fontSize: "11px", color: "#6b7280" }}>{order.orderPlatform}</span>
+                                                    {clickableProductHref && (
+                                                        <a
+                                                            href={clickableProductHref}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            style={{ fontSize: "11px", color: "#4338ca", fontWeight: 600, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "2px" }}
+                                                        >
+                                                            Listing <ArrowUpRightIcon size={11} />
+                                                        </a>
+                                                    )}
+                                                </div>
+                                            </td>
+
+                                            <td style={{ whiteSpace: "nowrap" }}>
+                                                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                                    <AvatarInitial name={unit.mediatorId?.name || "M"} size={26} />
+                                                    <div>
+                                                        <div style={{ fontWeight: 600, color: "#111827" }}>{unit.mediatorId?.name || "N/A"}</div>
+                                                        <div style={{ fontSize: "11px", color: "#6b7280" }}>
+                                                            <span style={{ fontFamily: "var(--mono)" }}>{unit.mediatorId?.mediatorCode || "—"}</span> · {unit.reviewerName || "N/A"}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </td>
+
+                                            <td style={{ fontWeight: 700, color: "#111827", whiteSpace: "nowrap", textAlign: "right" }}>
+                                                ₹{Number(displayPrice).toLocaleString("en-IN")}
+                                            </td>
+
+                                            <td>
+                                                <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                                                    <input
+                                                        type="text"
+                                                        className="saas-input"
+                                                        value={activeProfileUrl}
+                                                        onChange={(e) => setEditedUrls((prev) => ({ ...prev, [unit._id]: e.target.value }))}
+                                                        placeholder="https://www.amazon.in/gp/profile/..."
+                                                        style={{ flex: 1, fontSize: "11.5px", padding: "5px 8px", minWidth: "155px" }}
+                                                    />
+                                                    {clickableProfileHref ? (
+                                                        <a
+                                                            href={clickableProfileHref}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="table-btn table-btn-primary"
+                                                            style={{ padding: "5px 9px", fontSize: "11px" }}
+                                                        >
+                                                            <span>Open</span>
+                                                            <ArrowUpRightIcon size={11} />
+                                                        </a>
+                                                    ) : (
+                                                        <span style={{ fontSize: "11px", color: "#dc2626", fontWeight: 600, whiteSpace: "nowrap" }}>Missing</span>
+                                                    )}
+                                                </div>
+                                            </td>
+
+                                            <td>
+                                                <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                                    {unit.postDeliveryDetails?.productReviewScreenshot && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setPreviewProof({ url: unit.postDeliveryDetails.productReviewScreenshot, title: `${order.productName} · Review Proof` })}
+                                                            className="table-btn table-btn-outline"
+                                                            style={{ padding: "3px 8px", fontSize: "11px" }}
+                                                        >
+                                                            <ProofThumbnail url={unit.postDeliveryDetails.productReviewScreenshot} size={18} />
+                                                            <span>Proof</span>
+                                                        </button>
+                                                    )}
+                                                    {(hasHistory || isRejected) && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setHistoryCompareItem({ order, unit, historyList, clickableProfileHref, isRejected })}
+                                                            className="table-btn"
+                                                            style={{
+                                                                padding: "4px 8px",
+                                                                border: "1px solid #fde68a",
+                                                                background: "#fffbeb",
+                                                                color: "#92400e",
+                                                                fontSize: "11px",
+                                                            }}
+                                                        >
+                                                            <HistoryIcon size={11} />
+                                                            <span>Old vs New ({historyList.length})</span>
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </td>
+
+                                            <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                                                <div style={{ display: "inline-flex", gap: "6px" }}>
+                                                    <button
+                                                        type="button"
+                                                        disabled={verifyingUnitId === unit._id}
+                                                        onClick={() => handleApproveReview(order._id, unit)}
+                                                        className="table-btn table-btn-primary"
+                                                        style={{ background: "#059669", borderColor: "#059669", padding: "5px 10px" }}
+                                                    >
+                                                        <CheckIcon size={12} />
+                                                        <span>{verifyingUnitId === unit._id ? "..." : "Live"}</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openRejectModal(order, unit)}
+                                                        className="table-btn table-btn-danger"
+                                                        style={{ padding: "5px 9px" }}
+                                                    >
+                                                        Reject
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+
+            {/* Old vs New Side-by-Side Comparison Modal */}
+            {historyCompareItem && (
+                <div className="image-modal-overlay" onClick={() => setHistoryCompareItem(null)}>
+                    <div
+                        className="image-modal-content"
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ maxWidth: "720px", width: "94vw", padding: "22px", borderRadius: "12px", background: "#fff", maxHeight: "88vh", overflowY: "auto", alignItems: "stretch" }}
+                    >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+                            <div>
+                                <span style={{ fontSize: "11px", fontWeight: 700, color: "#92400e", textTransform: "uppercase", letterSpacing: "0.05em" }}>Review Revision Audit</span>
+                                <h3 style={{ margin: "2px 0 0", fontSize: "16.5px", fontWeight: 700, color: "#111827" }}>
+                                    Old vs New Review — {historyCompareItem.order.productName}
+                                </h3>
+                            </div>
+                            <button type="button" onClick={() => setHistoryCompareItem(null)} style={{ border: "1px solid #e5e7eb", background: "#fff", width: "28px", height: "28px", borderRadius: "6px", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#6b7280" }}>
+                                <XIcon size={14} />
+                            </button>
+                        </div>
+
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))", gap: "12px" }}>
+                            {historyCompareItem.historyList.map((hist, hIdx) => {
+                                const oldHref = formatLink(hist.liveReviewUrl || hist.reviewerProfileUrl);
+                                return (
+                                    <div key={hist._id || hIdx} style={{ background: "#fff1f2", border: "1px solid #fecdd3", borderRadius: "9px", padding: "12px" }}>
+                                        <div style={{ fontSize: "11px", fontWeight: 700, color: "#be123c", textTransform: "uppercase", marginBottom: "6px" }}>
+                                            Old Review #{hIdx + 1} (Rejected)
                                         </div>
-
-                                        <h3 style={{ margin: "4px 0", fontSize: "16px", fontWeight: 800, color: "#0f172a" }}>
-                                            {order.productName}
-                                        </h3>
-
-                                        <div style={{ display: "flex", gap: "14px", flexWrap: "wrap", fontSize: "12.5px", color: "#475569" }}>
-                                            <span>Order ID: <b style={{ color: "#0f172a" }}>{unit.orderId || "N/A"}</b></span>
-                                            <span>Mediator: <b>{unit.mediatorId?.name || "N/A"}</b> ({unit.mediatorId?.mediatorCode || "—"})</span>
-                                            <span>Reviewer: <b style={{ color: "#0f172a" }}>{unit.reviewerName || "N/A"}</b></span>
-                                            <span>Price: <b style={{ color: "#059669" }}>₹{unit.purchasePrice ?? order.price}</b></span>
-                                            {clickableProductHref && (
-                                                <a href={clickableProductHref} target="_blank" rel="noreferrer" style={{ color: "#2563eb", fontWeight: 700, textDecoration: "none" }}>
-                                                    🛍️ Open Product Link ↗
+                                        {hist.rejectionReason && (
+                                            <div style={{ fontSize: "12px", color: "#881337", marginBottom: "8px" }}>
+                                                <b>Reason:</b> {hist.rejectionReason}
+                                            </div>
+                                        )}
+                                        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                                            {hist.productReviewScreenshot && (
+                                                <button type="button" onClick={() => setPreviewProof({ url: hist.productReviewScreenshot, title: `Old Review #${hIdx + 1}` })} className="table-btn table-btn-danger" style={{ background: "#fff", fontSize: "11px" }}>
+                                                    <ProofThumbnail url={hist.productReviewScreenshot} size={22} />
+                                                    <span>View Old SS</span>
+                                                </button>
+                                            )}
+                                            {oldHref && (
+                                                <a href={oldHref} target="_blank" rel="noreferrer" style={{ fontSize: "12px", color: "#be123c", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: "3px" }}>
+                                                    Old Link <ArrowUpRightIcon size={12} />
                                                 </a>
                                             )}
                                         </div>
                                     </div>
+                                );
+                            })}
 
-                                    {/* Primary Action Buttons */}
-                                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                                        <button
-                                            type="button"
-                                            disabled={verifyingUnitId === unit._id}
-                                            onClick={() => handleApproveReview(order._id, unit)}
-                                            style={{
-                                                padding: "9px 14px",
-                                                background: "#059669",
-                                                color: "#ffffff",
-                                                border: "none",
-                                                borderRadius: "8px",
-                                                fontSize: "12.5px",
-                                                fontWeight: 700,
-                                                cursor: "pointer",
-                                            }}
-                                        >
-                                            {verifyingUnitId === unit._id ? "Verifying..." : "✅ Review Active → Complete"}
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            onClick={() => openRejectModal(order, unit)}
-                                            style={{
-                                                padding: "9px 14px",
-                                                background: "#fff1f2",
-                                                color: "#be123c",
-                                                border: "1.5px solid #fecdd3",
-                                                borderRadius: "8px",
-                                                fontSize: "12.5px",
-                                                fontWeight: 700,
-                                                cursor: "pointer",
-                                            }}
-                                        >
-                                            🔄 Reject & Ask Resubmit
-                                        </button>
-                                    </div>
+                            <div style={{ background: historyCompareItem.isRejected ? "#f9fafb" : "#ecfdf5", border: `1px solid ${historyCompareItem.isRejected ? "#e5e7eb" : "#a7f3d0"}`, borderRadius: "9px", padding: "12px" }}>
+                                <div style={{ fontSize: "11px", fontWeight: 700, color: historyCompareItem.isRejected ? "#4b5563" : "#065f46", textTransform: "uppercase", marginBottom: "6px" }}>
+                                    {historyCompareItem.isRejected ? "Awaiting New Review Resubmit" : "Current Submission"}
                                 </div>
-
-                                {/* Profile / Live Review Link Check Box */}
-                                <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "12px 14px", marginBottom: hasHistory ? "14px" : "0" }}>
-                                    <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "12px", alignItems: "center" }}>
-                                        <div>
-                                            <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "#475569", textTransform: "uppercase", marginBottom: "4px" }}>
-                                                🔗 Reviewer Profile / Live Review Link
-                                            </label>
-                                            <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-                                                <input
-                                                    type="text"
-                                                    className="saas-input"
-                                                    value={activeProfileUrl}
-                                                    onChange={(e) => setEditedUrls((prev) => ({ ...prev, [unit._id]: e.target.value }))}
-                                                    placeholder="https://www.amazon.in/gp/profile/..."
-                                                    style={{ flex: "1 1 320px", fontSize: "12.5px", background: "#fff" }}
-                                                />
-                                                {clickableProfileHref ? (
-                                                    <a
-                                                        href={clickableProfileHref}
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                        style={{
-                                                            padding: "8px 14px",
-                                                            background: "#2563eb",
-                                                            color: "#fff",
-                                                            borderRadius: "7px",
-                                                            fontSize: "12.5px",
-                                                            fontWeight: 700,
-                                                            textDecoration: "none",
-                                                            whiteSpace: "nowrap",
-                                                        }}
-                                                    >
-                                                        🔍 Check Profile Review ↗
-                                                    </a>
-                                                ) : (
-                                                    <span style={{ fontSize: "12px", color: "#dc2626", fontWeight: 600 }}>
-                                                        ⚠️ No profile link attached
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
-
-                                        {/* Current Product Review Screenshot Thumbnail */}
-                                        {unit.postDeliveryDetails?.productReviewScreenshot && (
-                                            <div
-                                                onClick={() => setPreviewProof({ url: unit.postDeliveryDetails.productReviewScreenshot, title: "Current Product Review Proof" })}
-                                                style={{
-                                                    display: "flex",
-                                                    alignItems: "center",
-                                                    gap: "8px",
-                                                    padding: "6px 10px",
-                                                    background: "#fff",
-                                                    border: "1px solid #c7d2fe",
-                                                    borderRadius: "8px",
-                                                    cursor: "pointer",
-                                                }}
-                                            >
-                                                <ProofThumbnail url={unit.postDeliveryDetails.productReviewScreenshot} size={42} />
-                                                <div style={{ fontSize: "11.5px", fontWeight: 700, color: "#4338ca" }}>
-                                                    Current Review<br />Proof 🔍
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
+                                <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                                    {historyCompareItem.unit.postDeliveryDetails?.productReviewScreenshot && (
+                                        <button type="button" onClick={() => setPreviewProof({ url: historyCompareItem.unit.postDeliveryDetails.productReviewScreenshot, title: "Current Resubmitted Review" })} className="table-btn table-btn-success" style={{ background: "#fff", fontSize: "11px" }}>
+                                            <ProofThumbnail url={historyCompareItem.unit.postDeliveryDetails.productReviewScreenshot} size={22} />
+                                            <span>View New SS</span>
+                                        </button>
+                                    )}
+                                    {historyCompareItem.clickableProfileHref && (
+                                        <a href={historyCompareItem.clickableProfileHref} target="_blank" rel="noreferrer" style={{ fontSize: "12px", color: "#065f46", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: "3px" }}>
+                                            New Profile / Review Link <ArrowUpRightIcon size={12} />
+                                        </a>
+                                    )}
                                 </div>
-
-                                {/* SIDE-BY-SIDE OLD vs NEW REVIEW HISTORY */}
-                                {(hasHistory || isRejected) && (
-                                    <div style={{ marginTop: "12px", padding: "14px", background: "#fffbeb", border: "1.5px solid #fde68a", borderRadius: "10px" }}>
-                                        <div style={{ fontSize: "12.5px", fontWeight: 800, color: "#92400e", marginBottom: "10px", display: "flex", alignItems: "center", gap: "6px" }}>
-                                            <span>📜 Review Revision History (Both Old & New Visible)</span>
-                                        </div>
-
-                                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "12px" }}>
-                                            {historyList.map((hist, hIdx) => {
-                                                const oldHref = formatLink(hist.liveReviewUrl || hist.reviewerProfileUrl);
-                                                return (
-                                                    <div key={hist._id || hIdx} style={{ background: "#fff1f2", border: "1px solid #fecdd3", borderRadius: "8px", padding: "10px 12px" }}>
-                                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                                                            <span style={{ fontSize: "11px", fontWeight: 800, color: "#be123c", textTransform: "uppercase" }}>
-                                                                ❌ Old Review #{hIdx + 1} (Rejected)
-                                                            </span>
-                                                            {hist.rejectedAt && (
-                                                                <span style={{ fontSize: "10.5px", color: "#9f1239" }}>
-                                                                    {new Date(hist.rejectedAt).toLocaleString("en-IN")}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        {hist.rejectionReason && (
-                                                            <div style={{ fontSize: "12px", color: "#881337", marginBottom: "6px" }}>
-                                                                <b>Reason:</b> {hist.rejectionReason}
-                                                            </div>
-                                                        )}
-                                                        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                                                            {hist.productReviewScreenshot && (
-                                                                <div
-                                                                    onClick={() => setPreviewProof({ url: hist.productReviewScreenshot, title: `Old Rejected Review #${hIdx + 1}` })}
-                                                                    style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px", background: "#fff", padding: "4px 8px", borderRadius: "6px", border: "1px solid #fda4af" }}
-                                                                >
-                                                                    <ProofThumbnail url={hist.productReviewScreenshot} size={30} />
-                                                                    <span style={{ fontSize: "11px", fontWeight: 700, color: "#be123c" }}>View Old SS</span>
-                                                                </div>
-                                                            )}
-                                                            {oldHref && (
-                                                                <a href={oldHref} target="_blank" rel="noreferrer" style={{ fontSize: "11.5px", color: "#be123c", fontWeight: 700 }}>
-                                                                    🔗 Old Profile/Review Link ↗
-                                                                </a>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                );
-                                            })}
-
-                                            {/* New / Current Review Card */}
-                                            <div style={{ background: isRejected ? "#f8fafc" : "#ecfdf5", border: `1px solid ${isRejected ? "#cbd5e1" : "#a7f3d0"}`, borderRadius: "8px", padding: "10px 12px" }}>
-                                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                                                    <span style={{ fontSize: "11px", fontWeight: 800, color: isRejected ? "#475569" : "#047857", textTransform: "uppercase" }}>
-                                                        {isRejected ? "⏳ Waiting New Resubmitted Review" : "🆕 New / Current Submitted Review"}
-                                                    </span>
-                                                    {unit.reviewSubmittedAt && (
-                                                        <span style={{ fontSize: "10.5px", color: "#065f46" }}>
-                                                            {new Date(unit.reviewSubmittedAt).toLocaleString("en-IN")}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                                                    {unit.postDeliveryDetails?.productReviewScreenshot && (
-                                                        <div
-                                                            onClick={() => setPreviewProof({ url: unit.postDeliveryDetails.productReviewScreenshot, title: "New Resubmitted Review Proof" })}
-                                                            style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px", background: "#fff", padding: "4px 8px", borderRadius: "6px", border: "1px solid #6ee7b7" }}
-                                                        >
-                                                            <ProofThumbnail url={unit.postDeliveryDetails.productReviewScreenshot} size={30} />
-                                                            <span style={{ fontSize: "11px", fontWeight: 700, color: "#047857" }}>View New SS</span>
-                                                        </div>
-                                                    )}
-                                                    {clickableProfileHref && (
-                                                        <a href={clickableProfileHref} target="_blank" rel="noreferrer" style={{ fontSize: "11.5px", color: "#047857", fontWeight: 700 }}>
-                                                            🔗 New Profile/Review Link ↗
-                                                        </a>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                )}
                             </div>
-                        );
-                    })}
+                        </div>
+                    </div>
                 </div>
             )}
 
@@ -586,44 +625,40 @@ export default function ExecutiveVerifyReviews() {
                     <div
                         className="image-modal-content"
                         onClick={(e) => e.stopPropagation()}
-                        style={{ maxWidth: "480px", width: "92vw", padding: "24px", borderRadius: "14px", background: "#fff" }}
+                        style={{ maxWidth: "460px", width: "92vw", padding: "22px", borderRadius: "12px", background: "#fff", alignItems: "stretch" }}
                     >
-                        <h3 style={{ margin: "0 0 6px", fontSize: "18px", fontWeight: 800, color: "#0f172a" }}>
-                            🔄 Reject Review & Request Resubmit
-                        </h3>
-                        <p style={{ margin: "0 0 14px", fontSize: "13px", color: "#64748b" }}>
-                            Product: <b>{rejectModal.productName}</b> ({rejectModal.reviewerName})<br />
-                            The current review will be saved in history so both old and new reviews remain visible when resubmitted.
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+                            <h3 style={{ margin: 0, fontSize: "16.5px", fontWeight: 700, color: "#111827" }}>
+                                Reject Review &amp; Request Resubmit
+                            </h3>
+                            <button type="button" onClick={() => setRejectModal((p) => ({ ...p, isOpen: false }))} style={{ border: "1px solid #e5e7eb", background: "#fff", borderRadius: "6px", width: "26px", height: "26px", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#6b7280" }}>
+                                <XIcon size={13} />
+                            </button>
+                        </div>
+                        <p style={{ margin: "0 0 14px", fontSize: "12.5px", color: "#6b7280" }}>
+                            Product: <b style={{ color: "#111827" }}>{rejectModal.productName}</b> ({rejectModal.reviewerName})<br />
+                            The current review stays archived in history so both old and new versions remain visible.
                         </p>
 
                         <form onSubmit={handleRejectReviewSubmit}>
-                            <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "6px" }}>
-                                Rejection Reason / Instructions for Mediator *
+                            <label style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "#374151", marginBottom: "5px" }}>
+                                Rejection Reason / Instructions *
                             </label>
                             <textarea
                                 rows={3}
                                 required
                                 className="saas-input"
-                                placeholder="e.g. Review not visible on Amazon profile link, please repost or attach live review link"
+                                placeholder="e.g. Review not visible on profile link, please repost or attach live review link"
                                 value={rejectModal.reason}
                                 onChange={(e) => setRejectModal((p) => ({ ...p, reason: e.target.value }))}
                                 style={{ width: "100%", marginBottom: "14px" }}
                             />
                             <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
-                                <button
-                                    type="button"
-                                    className="table-btn table-btn-outline"
-                                    onClick={() => setRejectModal((p) => ({ ...p, isOpen: false }))}
-                                >
+                                <button type="button" className="table-btn table-btn-outline" onClick={() => setRejectModal((p) => ({ ...p, isOpen: false }))}>
                                     Cancel
                                 </button>
-                                <button
-                                    type="submit"
-                                    disabled={rejectModal.isSubmitting}
-                                    className="table-btn table-btn-danger"
-                                    style={{ background: "#e11d48", color: "#fff", border: "none", fontWeight: 700 }}
-                                >
-                                    {rejectModal.isSubmitting ? "Sending..." : "Reject & Ask Mediator to Resubmit"}
+                                <button type="submit" disabled={rejectModal.isSubmitting} className="table-btn" style={{ background: "#dc2626", color: "#fff", border: "none" }}>
+                                    {rejectModal.isSubmitting ? "Sending..." : "Reject & Ask Resubmit"}
                                 </button>
                             </div>
                         </form>

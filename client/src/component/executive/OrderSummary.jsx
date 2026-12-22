@@ -1,5 +1,18 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { resolveInclusiveUnitPrice } from "../../utils/campaignConfig";
+import {
+    AnalyticsIcon,
+    PackageIcon,
+    CreditCardIcon,
+    SendIcon,
+    ClockIcon,
+    RefreshIcon,
+    SearchIcon,
+    StarIcon,
+    CheckCircleIcon,
+    ArrowUpRightIcon,
+} from "../common/Icons";
 import "../../styles/orderSummary.css";
 
 export default function OrderSummary({ orders = [] }) {
@@ -7,7 +20,7 @@ export default function OrderSummary({ orders = [] }) {
     const [showDetails, setShowDetails] = useState(false);
 
     let totalQuantity = 0;
-    let totalOrders = orders.length;
+    const totalOrders = orders.length;
     let totalValue = 0;
     let completedValue = 0;
 
@@ -17,6 +30,7 @@ export default function OrderSummary({ orders = [] }) {
     let inProgressUnits = 0;
     let pendingRefundUnits = 0;
     let pendingVerificationUnits = 0;
+    let pendingReviewVerificationUnits = 0;
     let completedUnits = 0;
 
     let unassignedOrders = 0;
@@ -25,10 +39,11 @@ export default function OrderSummary({ orders = [] }) {
     let inProgressOrders = 0;
     let pendingRefundOrders = 0;
     let pendingVerificationOrders = 0;
+    let pendingReviewVerificationOrders = 0;
     let completedOrders = 0;
 
     orders.forEach((order) => {
-        const price = parseFloat(order.price) || 0;
+        const price = resolveInclusiveUnitPrice(order) || parseFloat(order.price) || 0;
         const qty = Number(order.quantity) || (Array.isArray(order.orderUnits) ? order.orderUnits.length : 0);
         totalQuantity += qty;
         totalValue += price * qty;
@@ -39,6 +54,7 @@ export default function OrderSummary({ orders = [] }) {
         let u_inProgress = 0;
         let u_pendingRefund = 0;
         let u_pendingVerification = 0;
+        let u_pendingReviewVerification = 0;
         let u_completed = 0;
 
         if (Array.isArray(order.orderUnits) && order.orderUnits.length > 0) {
@@ -49,6 +65,7 @@ export default function OrderSummary({ orders = [] }) {
                 else if (u.status === "in_progress") u_inProgress++;
                 else if (u.status === "pending_refund") u_pendingRefund++;
                 else if (u.status === "pending_verification") u_pendingVerification++;
+                else if (u.status === "pending_review_verification") u_pendingReviewVerification++;
                 else if (u.status === "completed") u_completed++;
             });
         } else if (order.summary) {
@@ -58,6 +75,7 @@ export default function OrderSummary({ orders = [] }) {
             u_inProgress = Number(order.summary.inProgress) || 0;
             u_pendingRefund = Number(order.summary.pendingRefund) || 0;
             u_pendingVerification = Number(order.summary.pendingVerification) || 0;
+            u_pendingReviewVerification = Number(order.summary.pendingReviewVerification) || 0;
             u_completed = Number(order.summary.completed) || 0;
         } else {
             if (order.status === "pending" || order.status === "unassigned") u_unassigned = qty;
@@ -66,6 +84,7 @@ export default function OrderSummary({ orders = [] }) {
             else if (order.status === "in_progress") u_inProgress = qty;
             else if (order.status === "pending_refund") u_pendingRefund = qty;
             else if (order.status === "pending_verification") u_pendingVerification = qty;
+            else if (order.status === "pending_review_verification") u_pendingReviewVerification = qty;
             else if (order.status === "completed") u_completed = qty;
         }
 
@@ -75,6 +94,7 @@ export default function OrderSummary({ orders = [] }) {
         inProgressUnits += u_inProgress;
         pendingRefundUnits += u_pendingRefund;
         pendingVerificationUnits += u_pendingVerification;
+        pendingReviewVerificationUnits += u_pendingReviewVerification;
         completedUnits += u_completed;
         completedValue += price * u_completed;
 
@@ -84,6 +104,7 @@ export default function OrderSummary({ orders = [] }) {
         if (u_inProgress > 0 || order.status === "in_progress") inProgressOrders++;
         if (u_pendingRefund > 0 || order.status === "pending_refund") pendingRefundOrders++;
         if (u_pendingVerification > 0 || order.status === "pending_verification") pendingVerificationOrders++;
+        if (u_pendingReviewVerification > 0 || order.status === "pending_review_verification") pendingReviewVerificationOrders++;
         if (u_completed > 0 || order.status === "completed") completedOrders++;
     });
 
@@ -93,312 +114,378 @@ export default function OrderSummary({ orders = [] }) {
         {
             title: "Unassigned",
             subtitle: "Stage 1",
-            icon: "📦",
+            Icon: PackageIcon,
             units: unassignedUnits,
             ordersCount: unassignedOrders,
             path: "/executive-pending-order",
-            className: "status-card-pending",
-            barColor: "#94a3b8",
+            barColor: "#9ca3af",
         },
         {
             title: "Advance Payment",
             subtitle: "Stage 2",
-            icon: "💳",
+            Icon: CreditCardIcon,
             units: pendingPaymentUnits,
             ordersCount: pendingPaymentOrders,
             path: "/executive-pending-payment",
-            className: "status-card-pay",
-            barColor: "#f59e0b",
+            barColor: "#d97706",
         },
         {
             title: "Assigned",
             subtitle: "Stage 3",
-            icon: "📤",
+            Icon: SendIcon,
             units: assignedUnits,
             ordersCount: assignedOrders,
             path: "/executive-assigned-order",
-            className: "status-card-assigned",
             barColor: "#3b82f6",
         },
         {
             title: "In Progress",
             subtitle: "Stage 4",
-            icon: "🚀",
+            Icon: ClockIcon,
             units: inProgressUnits,
             ordersCount: inProgressOrders,
             path: "/executive-in_progress-order",
-            className: "status-card-inprog",
-            barColor: "#2563eb",
+            barColor: "#4f46e5",
         },
         {
             title: "Pending Refund",
             subtitle: "Stage 5",
-            icon: "🔄",
+            Icon: RefreshIcon,
             units: pendingRefundUnits,
             ordersCount: pendingRefundOrders,
             path: "/executive-pending_refund-order",
-            className: "status-card-refund",
-            barColor: "#8b5cf6",
+            barColor: "#7c3aed",
         },
         {
             title: "Verify Deliveries",
             subtitle: "Stage 6",
-            icon: "🔍",
+            Icon: SearchIcon,
             units: pendingVerificationUnits,
             ordersCount: pendingVerificationOrders,
             path: "/executive-verify-orders",
-            className: "status-card-verify",
-            barColor: "#6366f1",
+            barColor: "#4338ca",
+        },
+        {
+            title: "Verify Reviews",
+            subtitle: "Stage 7",
+            Icon: StarIcon,
+            units: pendingReviewVerificationUnits,
+            ordersCount: pendingReviewVerificationOrders,
+            path: "/executive-verify-reviews",
+            barColor: "#9333ea",
         },
         {
             title: "Completed",
-            subtitle: "Stage 7",
-            icon: "✅",
+            subtitle: "Stage 8",
+            Icon: CheckCircleIcon,
             units: completedUnits,
             ordersCount: completedOrders,
             path: "/executive-completed-order",
-            className: "status-card-completed",
-            barColor: "#10b981",
+            barColor: "#059669",
         },
     ];
 
     return (
         <div className="summary-wrapper">
-            {/* HEADER & KEY METRICS */}
+            {/* Signalry Studio Overview Header */}
             <div className="summary-header">
                 <div>
                     <h2 className="summary-title">
-                        📊 Order Summary
+                        <AnalyticsIcon size={17} style={{ color: "#111827" }} />
+                        <span>Campaign Fulfillment Overview</span>
                     </h2>
                     <p className="summary-subtitle">
-                        Units, pipeline stages, and total value
+                        Live unit pipeline distribution, review verification queue, and capital value
                     </p>
                 </div>
 
                 <div className="summary-metric-chips">
                     <div className="summary-chip">
-                        <div className="summary-chip-label">Total Orders</div>
+                        <div className="summary-chip-label">Orders</div>
                         <div className="summary-chip-val">{totalOrders}</div>
                     </div>
-                    <div className="summary-chip summary-chip-blue">
+                    <div className="summary-chip">
                         <div className="summary-chip-label">Total Units</div>
                         <div className="summary-chip-val">
-                            {totalQuantity} <span className="summary-chip-val-sub">Units</span>
+                            {totalQuantity} <span className="summary-chip-val-sub">pcs</span>
                         </div>
                     </div>
-                    <div className="summary-chip summary-chip-green">
-                        <div className="summary-chip-label">Total Value</div>
-                        <div className="summary-chip-val">₹{totalValue.toLocaleString()}</div>
-                    </div>
                     <div className="summary-chip">
-                        <div className="summary-chip-label">Completed</div>
-                        <div className="summary-chip-val" style={{ color: "#16a34a" }}>{completionRate}%</div>
+                        <div className="summary-chip-label">Gross Value</div>
+                        <div className="summary-chip-val">₹{Math.round(totalValue).toLocaleString("en-IN")}</div>
+                    </div>
+                    <div className="summary-chip summary-chip-green">
+                        <div className="summary-chip-label">Completion</div>
+                        <div className="summary-chip-val">{completionRate}%</div>
                     </div>
                 </div>
             </div>
 
-            {/* STACKED PIPELINE PROGRESS BAR */}
+            {/* Signalry 2-Column Bento: Pipeline Distribution + Value Snapshot */}
             {totalQuantity > 0 && (
-                <div className="summary-pipeline-bar-wrapper">
-                    <div className="summary-pipeline-header">
-                        <span>Unit Pipeline Distribution ({totalQuantity} Total Units)</span>
-                        <span>Completed Value: <b>₹{completedValue.toLocaleString()}</b> / ₹{totalValue.toLocaleString()}</span>
+                <div className="summary-bento-grid">
+                    <div className="summary-pipeline-bar-wrapper">
+                        <div className="summary-pipeline-header">
+                            <span>Unit Pipeline Distribution ({totalQuantity} Units)</span>
+                            <span style={{ color: "#6b7280", fontWeight: 500 }}>Click any stage to filter</span>
+                        </div>
+                        <div className="summary-pipeline-progress">
+                            {statusCards.map((card, idx) => {
+                                const pct = totalQuantity > 0 ? (card.units / totalQuantity) * 100 : 0;
+                                if (pct === 0) return null;
+                                return (
+                                    <div
+                                        key={idx}
+                                        className="summary-pipeline-segment"
+                                        style={{
+                                            width: `${pct}%`,
+                                            minWidth: "6px",
+                                            backgroundColor: card.barColor,
+                                        }}
+                                        title={`${card.title}: ${card.units} Units (${Math.round(pct)}%)`}
+                                    />
+                                );
+                            })}
+                        </div>
+
+                        <div
+                            style={{
+                                display: "grid",
+                                gridTemplateColumns: "repeat(auto-fill, minmax(185px, 1fr))",
+                                gap: "6px 12px",
+                                marginTop: "12px",
+                            }}
+                        >
+                            {statusCards.map((card, idx) => {
+                                const pct = totalQuantity > 0 ? Math.round((card.units / totalQuantity) * 100) : 0;
+                                return (
+                                    <button
+                                        key={idx}
+                                        type="button"
+                                        onClick={() => navigate(card.path)}
+                                        style={{
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "space-between",
+                                            padding: "5px 8px",
+                                            borderRadius: "6px",
+                                            border: "1px solid #f3f4f6",
+                                            background: card.units > 0 ? "#fafafa" : "#ffffff",
+                                            cursor: "pointer",
+                                            fontSize: "12px",
+                                            color: "#374151",
+                                        }}
+                                    >
+                                        <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
+                                            <span
+                                                style={{
+                                                    width: "7px",
+                                                    height: "7px",
+                                                    borderRadius: "999px",
+                                                    backgroundColor: card.barColor,
+                                                    flexShrink: 0,
+                                                }}
+                                            />
+                                            <span style={{ fontWeight: card.units > 0 ? 600 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                                {card.title}
+                                            </span>
+                                        </span>
+                                        <span style={{ fontWeight: 700, color: "#111827", marginLeft: "6px", whiteSpace: "nowrap" }}>
+                                            {card.units} <span style={{ color: "#9ca3af", fontWeight: 500 }}>({pct}%)</span>
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
                     </div>
-                    <div className="summary-pipeline-progress">
-                        {statusCards.map((card, idx) => {
-                            const pct = totalQuantity > 0 ? (card.units / totalQuantity) * 100 : 0;
-                            if (pct === 0) return null;
-                            return (
-                                <div
-                                    key={idx}
-                                    className="summary-pipeline-segment"
-                                    style={{
-                                        width: `${pct}%`,
-                                        backgroundColor: card.barColor,
-                                    }}
-                                    title={`${card.title}: ${card.units} Units (${Math.round(pct)}%)`}
-                                />
-                            );
-                        })}
+
+                    <div className="summary-pulse-panel">
+                        <div>
+                            <div style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "#6b7280" }}>
+                                Completed Campaign Value
+                            </div>
+                            <div style={{ fontSize: "26px", fontWeight: 700, color: "#111827", letterSpacing: "-0.03em", marginTop: "4px" }}>
+                                ₹{Math.round(completedValue).toLocaleString("en-IN")}
+                                <span style={{ fontSize: "13px", fontWeight: 500, color: "#6b7280", marginLeft: "6px" }}>
+                                    / ₹{Math.round(totalValue).toLocaleString("en-IN")}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11.5px", color: "#6b7280", marginBottom: "5px", fontWeight: 600 }}>
+                                <span>Verified &amp; Completed Progress</span>
+                                <span style={{ color: "#111827" }}>{completedUnits} of {totalQuantity} units</span>
+                            </div>
+                            <div style={{ height: "7px", borderRadius: "999px", background: "#e5e7eb", overflow: "hidden" }}>
+                                <div style={{ width: `${completionRate}%`, height: "100%", background: "#059669", borderRadius: "999px" }} />
+                            </div>
+                        </div>
+
+                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11.5px", color: "#6b7280", borderTop: "1px solid #e5e7eb", paddingTop: "10px" }}>
+                            <span>Awaiting Delivery Check: <b style={{ color: "#111827" }}>{pendingVerificationUnits}</b></span>
+                            <span>Awaiting Review Check: <b style={{ color: "#111827" }}>{pendingReviewVerificationUnits}</b></span>
+                        </div>
                     </div>
                 </div>
             )}
 
-            {/* STATUS CARDS GRID */}
+            {/* Monochrome Stage Bento Tiles */}
             <div className="summary-body">
                 <div className="summary-cards-grid">
                     {statusCards.map((card, index) => {
                         const unitPercentage = totalQuantity > 0 ? Math.round((card.units / totalQuantity) * 100) : 0;
+                        const CardIcon = card.Icon;
                         return (
                             <div
                                 key={index}
                                 onClick={() => navigate(card.path)}
-                                className={`summary-status-card ${card.className}`}
+                                className="summary-status-card"
                             >
                                 <div className="summary-card-top">
-                                    <span className="summary-card-icon">{card.icon}</span>
-                                    <span className="summary-card-badge">{unitPercentage}%</span>
+                                    <span className="summary-card-icon">
+                                        <CardIcon size={15} />
+                                    </span>
+                                    <span className="summary-stage-pill">{card.subtitle} · {unitPercentage}%</span>
                                 </div>
 
+                                <div className="summary-card-count">{card.units}</div>
                                 <div className="summary-card-title">{card.title}</div>
-                                {card.subtitle && <div className="summary-card-subtitle">{card.subtitle}</div>}
-
-                                <div className="summary-card-units">
-                                    <span className="summary-card-unit-num">{card.units}</span>
-                                    <span className="summary-card-unit-label">Units</span>
-                                </div>
-
-                                <div className="summary-card-orders">
-                                    in <b>{card.ordersCount}</b> {card.ordersCount === 1 ? "order" : "orders"}
-                                </div>
-
-                                <div className="summary-card-action">
-                                    <span>View List</span>
-                                    <span>→</span>
+                                <div className="summary-card-sub" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                    <span>{card.ordersCount} {card.ordersCount === 1 ? "order" : "orders"}</span>
+                                    <ArrowUpRightIcon size={13} style={{ color: "#9ca3af" }} />
                                 </div>
                             </div>
                         );
                     })}
                 </div>
 
-                {/* FOOTER & DETAILS ACCORDION TOGGLE */}
-                <div className="summary-footer-bar">
+                {/* Footer Toggle */}
+                <div
+                    style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: "10px",
+                        marginTop: "16px",
+                        paddingTop: "14px",
+                        borderTop: "1px solid #f3f4f6",
+                    }}
+                >
                     <button
                         type="button"
                         onClick={() => setShowDetails(!showDetails)}
-                        className="btn-quick-preview"
+                        style={{
+                            padding: "6px 12px",
+                            borderRadius: "7px",
+                            border: "1px solid #d1d5db",
+                            background: "#ffffff",
+                            color: "#111827",
+                            fontSize: "12.5px",
+                            fontWeight: 600,
+                            cursor: "pointer",
+                        }}
                     >
-                        <span>{showDetails ? "▲ Hide Order Breakdown" : "▼ View Detailed Order Breakdown"}</span>
-                        <span style={{ color: "#64748b", fontSize: "11px", marginLeft: "4px" }}>({orders.length} Orders)</span>
+                        {showDetails ? "Hide Order Breakdown" : "Show Order Breakdown"} ({orders.length})
                     </button>
 
-                    <div style={{ fontSize: "12px", color: "var(--slate-500)" }}>
-                        💡 <i>Tip: Click any status card above to immediately view and manage those orders.</i>
-                    </div>
+                    <span style={{ fontSize: "12px", color: "#6b7280" }}>
+                        Prices reflect inclusive per-product rate across all stages.
+                    </span>
                 </div>
 
-                {/* EXPANDABLE DETAILS TABLE */}
                 {showDetails && (
-                    <div className="summary-table-container">
-                        <table className="summary-table">
-                            <thead>
-                                <tr>
-                                    <th>Product & Brand</th>
-                                    <th style={{ textAlign: "center" }}>Unit Price</th>
-                                    <th style={{ textAlign: "center" }}>Total Qty</th>
-                                    <th>Unit Status Breakdown</th>
-                                    <th style={{ textAlign: "right" }}>Total Value</th>
-                                    <th style={{ textAlign: "center" }}>Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {orders.length === 0 ? (
+                    <div className="data-table-container" style={{ marginTop: "14px", marginBottom: 0 }}>
+                        <div className="data-table-responsive">
+                            <table className="data-table">
+                                <thead>
                                     <tr>
-                                        <td colSpan="6" style={{ padding: "20px", textAlign: "center", color: "#94a3b8" }}>
-                                            No orders found in your team.
-                                        </td>
+                                        <th>Product &amp; Brand</th>
+                                        <th style={{ textAlign: "right" }}>Unit Price</th>
+                                        <th style={{ textAlign: "center" }}>Qty</th>
+                                        <th>Unit Pipeline Split</th>
+                                        <th style={{ textAlign: "right" }}>Total Value</th>
+                                        <th style={{ textAlign: "right" }}>Action</th>
                                     </tr>
-                                ) : (
-                                    orders.map((ord, idx) => {
-                                        const price = parseFloat(ord.price) || 0;
-                                        const qty = Number(ord.quantity) || (ord.orderUnits ? ord.orderUnits.length : 0);
-                                        const val = price * qty;
-                                        const sum = ord.summary || {};
+                                </thead>
+                                <tbody>
+                                    {orders.length === 0 ? (
+                                        <tr>
+                                            <td colSpan="6" style={{ padding: "24px", textAlign: "center", color: "#6b7280" }}>
+                                                No orders found in your team.
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        orders.map((ord, idx) => {
+                                            const price = resolveInclusiveUnitPrice(ord) || parseFloat(ord.price) || 0;
+                                            const qty = Number(ord.quantity) || (ord.orderUnits ? ord.orderUnits.length : 0);
+                                            const val = price * qty;
+                                            const units = ord.orderUnits || [];
 
-                                        let unassigned = sum.unassigned || 0;
-                                        let pendingPay = sum.pendingPayment || 0;
-                                        let assigned = sum.assigned || 0;
-                                        let inProg = sum.inProgress || 0;
-                                        let pendRef = sum.pendingRefund || 0;
-                                        let completed = sum.completed || 0;
+                                            const counts = {
+                                                unassigned: units.length > 0 ? units.filter((u) => u.status === "unassigned").length : (ord.summary?.unassigned || 0),
+                                                pendingPay: units.length > 0 ? units.filter((u) => u.status === "pending_payment").length : (ord.summary?.pendingPayment || 0),
+                                                assigned: units.length > 0 ? units.filter((u) => u.status === "assigned").length : (ord.summary?.assigned || 0),
+                                                inProg: units.length > 0 ? units.filter((u) => u.status === "in_progress").length : (ord.summary?.inProgress || 0),
+                                                pendRef: units.length > 0 ? units.filter((u) => u.status === "pending_refund").length : (ord.summary?.pendingRefund || 0),
+                                                verifyDeliv: units.length > 0 ? units.filter((u) => u.status === "pending_verification").length : (ord.summary?.pendingVerification || 0),
+                                                verifyRev: units.length > 0 ? units.filter((u) => u.status === "pending_review_verification").length : (ord.summary?.pendingReviewVerification || 0),
+                                                completed: units.length > 0 ? units.filter((u) => u.status === "completed").length : (ord.summary?.completed || 0),
+                                            };
 
-                                        if (Array.isArray(ord.orderUnits) && ord.orderUnits.length > 0) {
-                                            unassigned = ord.orderUnits.filter((u) => u.status === "unassigned").length;
-                                            pendingPay = ord.orderUnits.filter((u) => u.status === "pending_payment").length;
-                                            assigned = ord.orderUnits.filter((u) => u.status === "assigned").length;
-                                            inProg = ord.orderUnits.filter((u) => u.status === "in_progress").length;
-                                            pendRef = ord.orderUnits.filter((u) => u.status === "pending_refund").length;
-                                            completed = ord.orderUnits.filter((u) => u.status === "completed").length;
-                                        }
-
-                                        return (
-                                            <tr key={ord._id || idx}>
-                                                <td>
-                                                    <div style={{ fontWeight: "700", color: "var(--slate-900)" }}>
-                                                        {ord.productName || "Unnamed Product"}
-                                                    </div>
-                                                    <div style={{ fontSize: "12px", color: "var(--slate-500)" }}>
-                                                        Brand: <b>{ord.brand || ord.brandUserId?.brand || "N/A"}</b>
-                                                    </div>
-                                                </td>
-                                                <td style={{ textAlign: "center", fontWeight: "600" }}>
-                                                    ₹{price}
-                                                </td>
-                                                <td style={{ textAlign: "center" }}>
-                                                    <span style={{ fontSize: "15px", fontWeight: "800", color: "var(--primary-600)" }}>{qty}</span>
-                                                    <span style={{ fontSize: "11px", color: "var(--slate-500)" }}> pcs</span>
-                                                </td>
-                                                <td>
-                                                    <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", fontSize: "11px" }}>
-                                                        {unassigned > 0 && (
-                                                            <span className="status-pill" style={{ backgroundColor: "#f1f5f9", color: "#475569", borderColor: "#cbd5e1" }}>
-                                                                Pending: <b>{unassigned}</b>
-                                                            </span>
-                                                        )}
-                                                        {pendingPay > 0 && (
-                                                            <span className="status-pill" style={{ backgroundColor: "#fef3c7", color: "#92400e", borderColor: "#fcd34d" }}>
-                                                                Pay Advance: <b>{pendingPay}</b>
-                                                            </span>
-                                                        )}
-                                                        {assigned > 0 && (
-                                                            <span className="status-pill" style={{ backgroundColor: "#ffedd5", color: "#9a3412", borderColor: "#fdba74" }}>
-                                                                Assigned: <b>{assigned}</b>
-                                                            </span>
-                                                        )}
-                                                        {inProg > 0 && (
-                                                            <span className="status-pill" style={{ backgroundColor: "#ccfbf1", color: "#115e59", borderColor: "#99f6e4" }}>
-                                                                In Progress: <b>{inProg}</b>
-                                                            </span>
-                                                        )}
-                                                        {pendRef > 0 && (
-                                                            <span className="status-pill" style={{ backgroundColor: "#f3e8ff", color: "#6b21a8", borderColor: "#d8b4fe" }}>
-                                                                Refund: <b>{pendRef}</b>
-                                                            </span>
-                                                        )}
-                                                        {completed > 0 && (
-                                                            <span className="status-pill" style={{ backgroundColor: "#dcfce7", color: "#166534", borderColor: "#86efac" }}>
-                                                                Done: <b>{completed}</b>
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </td>
-                                                <td style={{ textAlign: "right", fontWeight: "700", color: "#0f766e" }}>
-                                                    ₹{val.toLocaleString()}
-                                                </td>
-                                                <td style={{ textAlign: "center" }}>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => navigate(`/order/${ord._id}`)}
-                                                        style={{
-                                                            padding: "4px 10px",
-                                                            backgroundColor: "#f1f5f9",
-                                                            border: "1px solid #cbd5e1",
-                                                            borderRadius: "4px",
-                                                            cursor: "pointer",
-                                                            fontSize: "12px",
-                                                            fontWeight: "600",
-                                                            color: "var(--primary-600)",
-                                                        }}
-                                                    >
-                                                        Details
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        );
-                                    })
-                                )}
-                            </tbody>
-                        </table>
+                                            return (
+                                                <tr key={ord._id || idx}>
+                                                    <td style={{ maxWidth: "250px" }}>
+                                                        <div
+                                                            title={ord.productName}
+                                                            style={{
+                                                                fontWeight: 600,
+                                                                color: "#111827",
+                                                                overflow: "hidden",
+                                                                textOverflow: "ellipsis",
+                                                                whiteSpace: "nowrap",
+                                                            }}
+                                                        >
+                                                            {ord.productName || "Unnamed Product"}
+                                                        </div>
+                                                        <div style={{ fontSize: "11.5px", color: "#6b7280" }}>
+                                                            {ord.brand || ord.brandUserId?.brand || "N/A"}
+                                                        </div>
+                                                    </td>
+                                                    <td style={{ textAlign: "right", fontWeight: 600 }}>₹{price.toLocaleString("en-IN")}</td>
+                                                    <td style={{ textAlign: "center", fontWeight: 700, color: "#111827" }}>{qty}</td>
+                                                    <td>
+                                                        <div style={{ display: "flex", gap: "5px", flexWrap: "wrap", fontSize: "11px" }}>
+                                                            {counts.unassigned > 0 && <span className="dot-pill"><span className="dot" style={{ background: "#9ca3af" }} />Unassigned {counts.unassigned}</span>}
+                                                            {counts.pendingPay > 0 && <span className="dot-pill"><span className="dot" style={{ background: "#d97706" }} />Pay {counts.pendingPay}</span>}
+                                                            {counts.assigned > 0 && <span className="dot-pill"><span className="dot" style={{ background: "#3b82f6" }} />Assigned {counts.assigned}</span>}
+                                                            {counts.inProg > 0 && <span className="dot-pill"><span className="dot" style={{ background: "#4f46e5" }} />Progress {counts.inProg}</span>}
+                                                            {counts.pendRef > 0 && <span className="dot-pill"><span className="dot" style={{ background: "#7c3aed" }} />Refund {counts.pendRef}</span>}
+                                                            {counts.verifyDeliv > 0 && <span className="dot-pill"><span className="dot" style={{ background: "#4338ca" }} />Deliv {counts.verifyDeliv}</span>}
+                                                            {counts.verifyRev > 0 && <span className="dot-pill"><span className="dot" style={{ background: "#9333ea" }} />Review {counts.verifyRev}</span>}
+                                                            {counts.completed > 0 && <span className="dot-pill"><span className="dot" style={{ background: "#059669" }} />Done {counts.completed}</span>}
+                                                        </div>
+                                                    </td>
+                                                    <td style={{ textAlign: "right", fontWeight: 700, color: "#111827" }}>
+                                                        ₹{Math.round(val).toLocaleString("en-IN")}
+                                                    </td>
+                                                    <td style={{ textAlign: "right" }}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => navigate(`/order/${ord._id}`)}
+                                                            className="table-btn table-btn-outline"
+                                                        >
+                                                            Details
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 )}
             </div>
