@@ -1,0 +1,18 @@
+{
+  "name": "Universal Nexus",
+  "short_name": "Universal Nexus",
+  "description": "Smart Order Management, Fulfillment & Settlement System",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f7f9",
+  "theme_color": "#2563eb",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

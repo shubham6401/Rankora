@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { loginExecutiveUser, loginUser, loginBrandUser } from "../services/authService";
-import { ShieldIcon, UsersIcon, BuildingIcon, KeyIcon, ArrowUpRightIcon } from "../component/common/Icons";
+import { APK_DOWNLOAD_URL, isRunningInsideAndroidApp } from "../config/appLinks";
+import { ShieldIcon, UsersIcon, BuildingIcon, KeyIcon, ArrowUpRightIcon, DownloadIcon, SmartphoneIcon } from "../component/common/Icons";
 import "../styles/roleSelection.css";
 
 export default function RoleSelection() {
     const navigate = useNavigate();
     const [loggingInRole, setLoggingInRole] = useState(null);
+    const insideAndroidApp = isRunningInsideAndroidApp();
 
     const handleInstantDemo = async (role) => {
         try {
@@ -51,6 +53,30 @@ export default function RoleSelection() {
                     <span className="demo-banner-text">
                         Explore pre-loaded campaigns and workflows. Click <b>Instant Demo Preview</b> on any workspace below.
                     </span>
+                    {!insideAndroidApp && (
+                        <Link
+                            to="/download-apk"
+                            style={{
+                                marginLeft: "auto",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "6px",
+                                padding: "5px 11px",
+                                borderRadius: "999px",
+                                background: "#ecfdf5",
+                                color: "#047857",
+                                border: "1px solid #a7f3d0",
+                                fontSize: "12px",
+                                fontWeight: 700,
+                                textDecoration: "none",
+                                whiteSpace: "nowrap",
+                            }}
+                        >
+                            <SmartphoneIcon size={13} />
+                            <span>Android App (.apk)</span>
+                            <DownloadIcon size={12} />
+                        </Link>
+                    )}
                 </div>
 
                 <h1 className="role-hero-title">
@@ -211,7 +237,13 @@ export default function RoleSelection() {
                     <span>•</span>
                     <span>Role-Based Encrypted Sessions</span>
                     <span>•</span>
-                    <span>Multi-Role Fulfillment Pipeline</span>
+                    {!insideAndroidApp ? (
+                        <a href={APK_DOWNLOAD_URL} download="Universal-Nexus.apk" style={{ color: "#047857", fontWeight: 700, textDecoration: "none" }}>
+                            Download Android APK
+                        </a>
+                    ) : (
+                        <span>Multi-Role Fulfillment Pipeline</span>
+                    )}
                 </div>
             </div>
         </div>

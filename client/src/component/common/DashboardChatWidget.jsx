@@ -166,8 +166,6 @@ export default function DashboardChatWidget({ compact = false, preselectPeerId =
         );
     };
 
-    const heightVal = compact ? "340px" : "520px";
-
     return (
         <div
             className="saas-card"
@@ -262,15 +260,9 @@ export default function DashboardChatWidget({ compact = false, preselectPeerId =
             </div>
 
             {/* Split Body */}
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(180px, 235px) 1fr", minHeight: heightVal, maxHeight: heightVal }}>
+            <div className={`unx-chat-split ${compact ? "" : "is-full"}`}>
                 {/* Peer Roster */}
-                <div style={{
-                    borderRight: "1px solid #e2e8f0",
-                    background: "#f8fafc",
-                    overflowY: "auto",
-                    display: "flex",
-                    flexDirection: "column",
-                }}>
+                <div className="unx-chat-roster">
                     {loadingThreads ? (
                         <div style={{ padding: "20px", fontSize: "12px", color: "#64748b", textAlign: "center" }}>Loading contacts...</div>
                     ) : threads.length === 0 ? (
@@ -344,7 +336,7 @@ export default function DashboardChatWidget({ compact = false, preselectPeerId =
                 </div>
 
                 {/* Conversation Thread */}
-                <div style={{ display: "flex", flexDirection: "column", minWidth: 0, height: heightVal }}>
+                <div className="unx-chat-thread">
                     {activePeer ? (
                         <>
                             <div style={{

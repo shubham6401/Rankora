@@ -41,7 +41,7 @@ export default function MessagesPage() {
     };
 
     return (
-        <div style={{ padding: "20px 24px 60px", maxWidth: "1480px", margin: "0 auto" }}>
+        <div className="unx-page-wrap">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px", flexWrap: "wrap", gap: "12px" }}>
                 <div>
                     <h1 style={{ margin: 0, fontSize: "23px", fontWeight: 800, color: "#0f172a" }}>
@@ -53,7 +53,7 @@ export default function MessagesPage() {
                 </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.45fr) minmax(300px, 1fr)", gap: "18px", alignItems: "start" }}>
+            <div className="unx-split-grid">
                 <DashboardChatWidget compact={false} />
 
                 <div className="saas-card" style={{ overflow: "hidden" }}>

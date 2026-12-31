@@ -616,7 +616,7 @@ export default function ExecutiveMediatorEarnings() {
                         </div>
                     )}
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                    <div className="unx-form-grid-2">
                         <div style={{ padding: "12px 14px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
                             <div style={{ fontSize: "11px", fontWeight: 600, color: "#64748b", textTransform: "uppercase" }}>Completed Units</div>
                             <div style={{ fontSize: "20px", fontWeight: 700, color: "#0f172a", marginTop: "3px" }}>{activeCompletedCount}</div>

@@ -429,6 +429,15 @@ export function EditIcon({ size = 15, className = "", style }) {
     );
 }
 
+export function SmartphoneIcon({ size = 15, className = "", style }) {
+    return (
+        <svg {...baseProps(size, className, style)}>
+            <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+            <path d="M12 18h.01" />
+        </svg>
+    );
+}
+
 const AVATAR_TONES = [
     { bg: "#F1F5F9", color: "#334155", border: "#E2E8F0" },
     { bg: "#EEF2FF", color: "#3730A3", border: "#E0E7FF" },

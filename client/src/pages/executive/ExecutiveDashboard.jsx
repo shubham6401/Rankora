@@ -162,7 +162,7 @@ export default function ExecutiveDashboard() {
             <PipelineStepper role="executive" />
 
             {/* FRONT DASHBOARD COLLABORATION: DIRECT CHAT + TEAM CHECKLIST OVERSIGHT */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "18px", marginBottom: "18px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: "18px", marginBottom: "18px" }}>
                 <DashboardChatWidget compact />
 
                 <div className="saas-card" style={{ padding: "18px 20px", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#ffffff", border: "1px solid #e2e8f0" }}>

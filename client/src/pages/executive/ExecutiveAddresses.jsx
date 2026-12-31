@@ -409,7 +409,7 @@ export default function ExecutiveAddresses() {
                 )}
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(320px, 430px) 1fr", gap: "24px", alignItems: "start" }}>
+            <div className="unx-split-grid">
                 {/* Form to Add / Edit Address */}
                 <div className="saas-card" style={{ padding: "22px", border: editingId ? "2px solid #2563eb" : undefined }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
@@ -443,7 +443,7 @@ export default function ExecutiveAddresses() {
                             />
                         </div>
 
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                        <div className="unx-form-grid-2">
                             <div>
                                 <label style={{ display: "block", fontSize: "11.5px", fontWeight: "700", color: "var(--slate-700)", marginBottom: "4px", textTransform: "uppercase" }}>
                                     Recipient Name *
@@ -499,7 +499,7 @@ export default function ExecutiveAddresses() {
                             />
                         </div>
 
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px" }}>
+                        <div className="unx-form-grid-3">
                             <div>
                                 <label style={{ display: "block", fontSize: "11.5px", fontWeight: "700", color: "var(--slate-700)", marginBottom: "4px", textTransform: "uppercase" }}>
                                     City *
@@ -549,7 +549,7 @@ export default function ExecutiveAddresses() {
                             </div>
                         )}
 
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                        <div className="unx-form-grid-2">
                             <div>
                                 <label style={{ display: "block", fontSize: "11.5px", fontWeight: "700", color: "var(--slate-700)", marginBottom: "4px", textTransform: "uppercase" }}>
                                     Region (Auto / Select)

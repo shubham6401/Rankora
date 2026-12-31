@@ -1,0 +1,23 @@
+{
+  "appId": "com.universalnexus.app",
+  "appName": "Universal Nexus",
+  "webDir": "dist",
+  "server": {
+    "url": "https://rankora-client-2o1q.vercel.app",
+    "cleartext": false,
+    "androidScheme": "https",
+    "errorPath": "offline.html",
+    "allowNavigation": [
+      "rankora-client-2o1q.vercel.app",
+      "rankora-xbvm.onrender.com",
+      "*.vercel.app",
+      "*.onrender.com"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false,
+    "appendUserAgent": "UniversalNexusAndroid/1.0"
+  }
+}

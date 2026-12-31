@@ -1,8 +1,10 @@
 import { useNavigate, Link } from "react-router-dom";
+import { APK_DOWNLOAD_URL, isRunningInsideAndroidApp } from "../config/appLinks";
 import "../styles/landingPage.css";
 
 export default function LandingPage() {
     const navigate = useNavigate();
+    const insideAndroidApp = isRunningInsideAndroidApp();
 
     return (
         <div className="landing-page">
@@ -64,6 +66,16 @@ export default function LandingPage() {
                         >
                             <span>⚡ Try 1-Click Demo</span>
                         </button>
+                        {!insideAndroidApp && (
+                            <a
+                                href={APK_DOWNLOAD_URL}
+                                download="Universal-Nexus.apk"
+                                className="hero-btn-secondary"
+                                style={{ background: "#ecfdf5", borderColor: "#a7f3d0", color: "#047857", textDecoration: "none" }}
+                            >
+                                <span>📱 Download Android APK</span>
+                            </a>
+                        )}
                     </div>
 
                     {/* HERO STATS BANNER */}
@@ -354,6 +366,7 @@ export default function LandingPage() {
 
                     <div className="footer-links">
                         <Link to="/role-selection" className="footer-link">Role Selection</Link>
+                        {!insideAndroidApp && <Link to="/download-apk" className="footer-link">Android App (.apk)</Link>}
                         <Link to="/login-executive" className="footer-link">Executive Login</Link>
                         <Link to="/login-mediator" className="footer-link">Mediator Login</Link>
                         <Link to="/login-brand" className="footer-link">Brand Login</Link>

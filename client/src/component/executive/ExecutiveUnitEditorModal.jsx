@@ -143,7 +143,7 @@ export default function ExecutiveUnitEditorModal({
                             </div>
                         )}
 
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", marginBottom: "14px" }}>
+                        <div className="unx-form-grid-2" style={{ gap: "14px", marginBottom: "14px" }}>
                             {/* Marketplace Order ID */}
                             <div>
                                 <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#334155", marginBottom: "5px" }}>
@@ -190,7 +190,7 @@ export default function ExecutiveUnitEditorModal({
                             </div>
                         </div>
 
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", marginBottom: "14px" }}>
+                        <div className="unx-form-grid-2" style={{ gap: "14px", marginBottom: "14px" }}>
                             {/* Reviewer Account Name */}
                             <div>
                                 <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#334155", marginBottom: "5px" }}>
@@ -235,7 +235,7 @@ export default function ExecutiveUnitEditorModal({
                             </div>
                         </div>
 
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", marginBottom: "14px" }}>
+                        <div className="unx-form-grid-2" style={{ gap: "14px", marginBottom: "14px" }}>
                             {/* Unit Classification */}
                             <div>
                                 <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#334155", marginBottom: "5px" }}>
@@ -309,7 +309,7 @@ export default function ExecutiveUnitEditorModal({
                         </div>
 
                         {/* Season & Payment Note */}
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
+                        <div className="unx-form-grid-2" style={{ gap: "14px" }}>
                             <div>
                                 <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#334155", marginBottom: "5px" }}>
                                     Season (Number)

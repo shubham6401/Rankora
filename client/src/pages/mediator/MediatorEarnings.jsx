@@ -507,7 +507,7 @@ export default function MediatorEarnings() {
                                         ₹{ratePerOrder}/order
                                     </span>
                                 </div>
-                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" }}>
+                                <div className="unx-form-grid-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))" }}>
                                     <div style={{ padding: "10px 12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
                                         <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>Settled</div>
                                         <div style={{ fontSize: "16px", fontWeight: 700, color: "#059669", marginTop: "2px" }}>₹{(s.settledPayoutAmount || 0).toLocaleString("en-IN")}</div>

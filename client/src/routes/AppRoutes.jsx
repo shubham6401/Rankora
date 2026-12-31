@@ -6,6 +6,7 @@ import AppLayout from "../component/layout/AppLayout";
 // Eager public & primary entry routes for immediate first paint
 import LandingPage from "../pages/LandingPage";
 import RoleSelection from "../pages/RoleSelection";
+import AppDownloadPage from "../pages/AppDownloadPage";
 import Login from "../pages/mediator/Login";
 import SignUP from "../pages/mediator/SignUp";
 import ExecutiveLogin from "../pages/executive/ExecutiveLogin";
@@ -88,6 +89,8 @@ export default function AppRoutes() {
             {/* Public Routes */}
             <Route path="/" element={<LandingPage />} />
             <Route path="/role-selection" element={<RoleSelection />} />
+            <Route path="/download-apk" element={<AppDownloadPage />} />
+            <Route path="/get-app" element={<AppDownloadPage />} />
 
             {/* Public Auth Routes */}
             <Route path="/login-mediator" element={<Login />} />

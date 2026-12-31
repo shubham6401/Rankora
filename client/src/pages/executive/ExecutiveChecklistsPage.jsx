@@ -81,7 +81,7 @@ export default function ExecutiveChecklistsPage() {
     };
 
     return (
-        <div style={{ padding: "20px 24px 60px", maxWidth: "1440px", margin: "0 auto" }}>
+        <div className="unx-page-wrap">
             <div className="saas-card" style={{ padding: "20px 24px", marginBottom: "18px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "14px", borderTop: "3px solid #2563eb" }}>
                 <div>
                     <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11.5px", fontWeight: 700, color: "#1d4ed8", background: "#eff6ff", border: "1px solid #bfdbfe", padding: "3px 10px", borderRadius: "999px", marginBottom: "6px" }}>
@@ -152,7 +152,7 @@ export default function ExecutiveChecklistsPage() {
                     No mediators registered in your team yet.
                 </div>
             ) : (
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(380px, 1fr))", gap: "16px" }}>
+                <div className="unx-card-grid">
                     {entries.map((entry) => {
                         const med = entry.mediator;
                         const cl = entry.checklist || {};

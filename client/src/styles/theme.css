@@ -318,6 +318,123 @@ h1, h2, h3, h4, h5, h6 {
     }
 }
 
+/* Mobile-First Responsive Workspace Helpers */
+html,
+body {
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+.unx-page-wrap {
+    padding: 20px 24px 60px;
+    max-width: 1480px;
+    margin: 0 auto;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.unx-split-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+    gap: 18px;
+    align-items: start;
+}
+
+.unx-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+    gap: 16px;
+}
+
+.unx-form-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.unx-form-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.unx-chat-split {
+    display: grid;
+    grid-template-columns: minmax(180px, 235px) minmax(0, 1fr);
+    min-height: 340px;
+    height: 340px;
+}
+
+.unx-chat-split.is-full {
+    min-height: 520px;
+    height: 520px;
+}
+
+.unx-chat-roster {
+    border-right: 1px solid #e2e8f0;
+    background: #f8fafc;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.unx-chat-thread {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+}
+
+@media (max-width: 900px) {
+    .unx-split-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .unx-page-wrap {
+        padding: 14px 12px 68px;
+    }
+
+    .unx-form-grid-2,
+    .unx-form-grid-3 {
+        grid-template-columns: 1fr;
+    }
+
+    .unx-chat-split,
+    .unx-chat-split.is-full {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 1fr;
+        height: auto;
+        min-height: 410px;
+        max-height: none;
+    }
+
+    .unx-chat-roster {
+        border-right: none;
+        border-bottom: 1px solid #e2e8f0;
+        flex-direction: row;
+        overflow-x: auto;
+        overflow-y: hidden;
+        max-height: 68px;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .unx-chat-roster button {
+        width: auto !important;
+        min-width: 150px;
+        flex-shrink: 0;
+        border-bottom: none !important;
+        border-right: 1px solid #e2e8f0;
+        border-left: none !important;
+    }
+
+    .unx-chat-thread {
+        height: 360px;
+    }
+}
+
 /* Animations */
 @keyframes fadeIn {
     from {

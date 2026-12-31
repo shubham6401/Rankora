@@ -204,7 +204,7 @@ export default function OrderPlanningPage() {
     };
 
     return (
-        <div style={{ padding: "20px 24px 60px", maxWidth: "1440px", margin: "0 auto" }}>
+        <div className="unx-page-wrap">
             {/* Top Header */}
             <div className="saas-card" style={{ padding: "20px 24px", marginBottom: "18px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "14px", borderTop: "3px solid #2563eb" }}>
                 <div>
@@ -279,7 +279,7 @@ export default function OrderPlanningPage() {
                     </p>
                 </div>
             ) : (
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(390px, 1fr))", gap: "16px" }}>
+                <div className="unx-card-grid">
                     {plans.map((p) => {
                         const pr = priorityStyle[p.priority] || priorityStyle.normal;
                         const prog = p.progress || {};
@@ -462,7 +462,7 @@ export default function OrderPlanningPage() {
                                 <input type="text" required className="saas-input" placeholder="e.g. Week 4 Amazon Empty/Warehouse Push" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
                             </div>
 
-                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px" }}>
+                            <div className="unx-form-grid-3">
                                 <div>
                                     <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "4px" }}>Brand</label>
                                     <select
@@ -497,7 +497,7 @@ export default function OrderPlanningPage() {
                                 </div>
                             </div>
 
-                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px" }}>
+                            <div className="unx-form-grid-3">
                                 <div>
                                     <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "4px" }}>Target Units</label>
                                     <input type="number" min="0" className="saas-input" placeholder="e.g. 50" value={form.targetUnits} onChange={(e) => setForm({ ...form, targetUnits: e.target.value })} />
@@ -576,7 +576,7 @@ export default function OrderPlanningPage() {
                                 <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "4px" }}>Dispatch &amp; Allocation Strategy</label>
                                 <input type="text" className="saas-input" value={form.dispatchStrategy} onChange={(e) => setForm({ ...form, dispatchStrategy: e.target.value })} />
                             </div>
-                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                            <div className="unx-form-grid-2">
                                 <div>
                                     <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "4px" }}>Buyer ID Safety Rule</label>
                                     <input type="text" className="saas-input" value={form.idSafetyRule} onChange={(e) => setForm({ ...form, idSafetyRule: e.target.value })} />

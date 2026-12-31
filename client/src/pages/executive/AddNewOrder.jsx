@@ -262,7 +262,7 @@ export default function AddNewOrder() {
     const currentCalc = computeLineCalc(formData);
 
     return (
-        <div className="form-page-container" style={{ maxWidth: "1360px", margin: "0 auto", padding: "20px 24px 60px" }}>
+        <div className="unx-page-wrap" style={{ maxWidth: "1360px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px", flexWrap: "wrap", gap: "10px" }}>
                 <button
                     type="button"
@@ -272,7 +272,7 @@ export default function AddNewOrder() {
                 >
                     ← Back to Executive Dashboard
                 </button>
-                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
                     <button
                         type="button"
                         onClick={() => setShowTemplates((v) => !v)}
@@ -441,7 +441,7 @@ export default function AddNewOrder() {
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "16px", marginBottom: "18px" }}>
                         <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "16px" }}>
                             <h4 style={{ margin: "0 0 10px", fontSize: "14px", fontWeight: 800, color: "#0f172a" }}>Combined Payment Summary (Optional Proof)</h4>
-                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "10px" }}>
+                            <div className="unx-form-grid-2" style={{ marginBottom: "10px" }}>
                                 <div>
                                     <label style={{ fontSize: "11.5px", fontWeight: 700, color: "#475569", display: "block", marginBottom: "3px" }}>Payment Mode</label>
                                     <select className="saas-select" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value)}>
@@ -505,7 +505,7 @@ export default function AddNewOrder() {
                 </div>
             ) : (
                 /* STEP 1: COMPOSER + LIVE COMBINED CART */
-                <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.3fr) minmax(320px, 1fr)", gap: "18px", alignItems: "start" }}>
+                <div className="unx-split-grid">
                     <div className="form-card" style={{ margin: 0, maxWidth: "none" }}>
                         <div className="form-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "10px" }}>
                             <div>

@@ -126,7 +126,7 @@ export default function MediatorDashboard() {
             <PipelineStepper role="mediator" />
 
             {/* FRONT DASHBOARD COLLABORATION & DAILY CHECKLIST ROW */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "18px", marginBottom: "18px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: "18px", marginBottom: "18px" }}>
                 {/* Daily Auto Checklist Quick Widget */}
                 <div className="saas-card" style={{ padding: "18px 20px", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#ffffff", border: "1px solid #e2e8f0" }}>
                     <div>

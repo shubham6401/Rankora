@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import Logout from "../Logout";
 import PopupNotificationManager from "../common/PopupNotificationManager";
+import { isRunningInsideAndroidApp } from "../../config/appLinks";
 import {
     DashboardIcon,
     AnalyticsIcon,
@@ -29,6 +30,7 @@ import {
     AvatarInitial,
     MessageSquareIcon,
     ClipboardCheckIcon,
+    SmartphoneIcon,
 } from "../common/Icons";
 import "../../styles/appLayout.css";
 
@@ -424,6 +426,30 @@ export default function AppLayout({ children }) {
                         </div>
                     ))}
                 </nav>
+
+                {!isRunningInsideAndroidApp() && (
+                    <div style={{ padding: "8px 14px 4px" }}>
+                        <Link
+                            to="/download-apk"
+                            style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "8px",
+                                padding: "8px 10px",
+                                borderRadius: "8px",
+                                background: "#ecfdf5",
+                                border: "1px solid #a7f3d0",
+                                color: "#047857",
+                                textDecoration: "none",
+                                fontSize: "12px",
+                                fontWeight: 700,
+                            }}
+                        >
+                            <SmartphoneIcon size={14} />
+                            <span>Get Android App (.apk)</span>
+                        </Link>
+                    </div>
+                )}
 
                 <div className="app-sidebar-footer">
                     <div className="sidebar-user-info">
