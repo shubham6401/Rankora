@@ -1,15 +1,15 @@
 {
-  "name": "rankora",
+  "name": "universal-nexus",
   "version": "1.0.0",
   "private": true,
-  "description": "Rankora - Multi-Role E-Commerce Operations & Settlement Platform",
+  "description": "Universal Nexus - Multi-Role E-Commerce Operations & Settlement Platform",
   "scripts": {
     "start": "node server/app.js",
     "build": "cd client && npm install --legacy-peer-deps && npm run build && cp -r dist ../dist 2>/dev/null || true",
     "server": "cd server && npm install && npm start",
     "client": "cd client && npm install && npm run dev"
   },
-  "keywords": ["ecommerce", "operations", "settlement", "platform"],
-  "author": "Rankora",
+  "keywords": ["ecommerce", "operations", "settlement", "platform", "universal-nexus"],
+  "author": "Universal Nexus",
   "license": "ISC"
 }

@@ -79,10 +79,87 @@ const getBrandOrders = async (req, res, next) => {
             });
         });
 
+        // Aggregate live dashboard financial & review metrics for Brand Dashboard
+        let totalAmountPaid = 0;
+        let totalAmountInProgress = 0;
+        let pendingOrdersCount = 0;
+        let pendingOrdersAmount = 0;
+        let underVerificationCount = 0;
+        let underVerificationAmount = 0;
+        let completedUnitsCount = 0;
+        let completedAmount = 0;
+        let totalLiveReviews = 0;
+        let totalNotLiveReviews = 0;
+        let totalUnitsCount = 0;
+
+        orders.forEach((ord) => {
+            const pb = ord.paymentBreakdown || {};
+            const unitInclusive = resolveInclusiveUnitPrice(ord) || parseFloat(ord.price) || 0;
+            const units = ord.orderUnits || [];
+            const qty = units.length || Number(ord.quantity) || 0;
+            const batchTotal = Number(pb.totalPayable || Math.round(unitInclusive * qty)) || 0;
+            const batchPaid = Number(pb.paidAmount) || 0;
+
+            if (pb.paymentStatus === "verified" || ord.approvalStatus === "approved") {
+                totalAmountPaid += batchPaid > 0 ? batchPaid : batchTotal;
+            } else if (batchPaid > 0) {
+                totalAmountPaid += batchPaid;
+            }
+
+            if (ord.approvalStatus && ord.approvalStatus !== "approved") {
+                // Entire batch still in Brand <-> Anuj approval/payment pipeline
+                if (ord.approvalStatus === "pending_verification") {
+                    underVerificationCount += qty;
+                    underVerificationAmount += batchTotal;
+                } else {
+                    pendingOrdersCount += qty;
+                    pendingOrdersAmount += batchTotal;
+                }
+                return;
+            }
+
+            units.forEach((u) => {
+                totalUnitsCount++;
+                const uVal = unitInclusive || Number(u.purchasePrice ?? ord.price) || 0;
+
+                if (u.status === "unassigned" || u.status === "pending_payment") {
+                    pendingOrdersCount++;
+                    pendingOrdersAmount += uVal;
+                } else if (["assigned", "in_progress", "pending_refund"].includes(u.status)) {
+                    totalAmountInProgress += uVal;
+                } else if (["pending_verification", "pending_review_verification"].includes(u.status)) {
+                    underVerificationCount++;
+                    underVerificationAmount += uVal;
+                } else if (u.status === "completed") {
+                    completedUnitsCount++;
+                    completedAmount += uVal;
+                }
+
+                if (isUnitReviewVerified(u)) {
+                    totalLiveReviews++;
+                } else {
+                    totalNotLiveReviews++;
+                }
+            });
+        });
+
         return res.status(200).json({
             success: true,
             message: "Brand orders fetched successfully",
             orders,
+            dashboardMetrics: {
+                totalUnitsCount,
+                totalAmountPaid: Math.round(totalAmountPaid),
+                totalAmountInProgress: Math.round(totalAmountInProgress),
+                pendingOrdersCount,
+                pendingOrdersAmount: Math.round(pendingOrdersAmount),
+                underVerificationCount,
+                underVerificationAmount: Math.round(underVerificationAmount),
+                completedUnitsCount,
+                completedAmount: Math.round(completedAmount),
+                totalLiveReviews,
+                totalNotLiveReviews,
+            },
         });
     } catch (err) {
         next(err);
@@ -881,7 +958,7 @@ const getBrandPaymentHistory = async (req, res, next) => {
                     note: [pb.paymentMode, pb.transactionId ? `UTR: ${pb.transactionId}` : "", pb.paymentNotes].filter(Boolean).join(" • "),
                     screenshot: pb.paymentScreenshot || null,
                     combinedPaymentGroupId: pb.combinedPaymentGroupId || null,
-                    counterparty: "Rankora Operations / Anuj Kashyap",
+                    counterparty: "Universal Nexus Operations / Anuj Kashyap",
                 };
             });
 

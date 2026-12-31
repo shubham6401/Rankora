@@ -468,7 +468,7 @@ const impersonateUser = async (req, res, next) => {
                     targetUser = new User({
                         name: userId,
                         brand: userId,
-                        email: `${cleanSlug || "brand"}_${Date.now()}@rankora.local`,
+                        email: `${cleanSlug || "brand"}_${Date.now()}@universalnexus.local`,
                         password: hashedPassword,
                         role: "brand",
                     });

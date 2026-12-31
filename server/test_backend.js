@@ -1319,7 +1319,383 @@ async function runTests() {
         // Clean up temporary Brand test batches from DB so real production data stays clean
         await Order.deleteMany({ _id: { $in: [batchOrder._id, createFlipkartBatch.data.order._id] } });
 
-        console.log("\n🎉 ALL 42 TEST SUITES PASSED PERFECTLY! EXACT CASING, BRAND BATCH ROUTING, TRANSFER ISOLATION & CASCADING DELETES 100% VERIFIED!");
+        // 43. Universal Nexus Phase: Collaboration, Planning, Checklists, Batch Cart, Bidirectional Brand Balance, Review Resubmission, Reconciled Earnings & Brand Metrics
+        console.log("\n👉 Test 43: Universal Nexus Collaboration, Planning, Checklists, Batch Cart, Bidirectional Balance, Resubmission & Reconciled Ledger");
+        {
+
+        // 43.1 Product Templates & Executive Batch Cart (mixed new + saved, directly approved -> unassigned)
+        const tplRes = await request("/executive/product-templates", {
+            method: "GET",
+            headers: execHeaders,
+        });
+        assert(tplRes.status === 200 && Array.isArray(tplRes.data.templates), "Executive product templates endpoint returns 200 + templates array");
+
+        const cartCreateRes = await request("/executive/order/batch-cart", {
+            method: "POST",
+            headers: execHeaders,
+            body: {
+                items: [
+                    {
+                        brandUserId: brandUserId,
+                        productName: "Universal Cart Saved Item",
+                        productLink: "https://amazon.in/dp/B0UNIVCART1",
+                        orderPlatform: "Amazon",
+                        price: 500,
+                        quantity: 2,
+                        additionalFeePerUnit: 25,
+                        season: "4",
+                    },
+                    {
+                        brandUserId: brandUserId,
+                        productName: "Universal Cart Second Item",
+                        productLink: "https://flipkart.com/p/UNIVCART2",
+                        orderPlatform: "Flipkart",
+                        price: 300,
+                        quantity: 1,
+                        additionalFeePerUnit: 0,
+                        season: "4",
+                    },
+                ],
+                paymentMode: "UPI Combined",
+                transactionId: `ECART_TXN_${timestamp}`,
+                verified: true,
+            },
+        });
+        assert(cartCreateRes.status === 201, "Executive Batch Cart creates combined verified batches (201)");
+        assert((cartCreateRes.data.orders || []).length === 2, "Batch Cart created 2 order batches");
+        assert(cartCreateRes.data.orders.every((o) => o.approvalStatus === "approved"), "Verified Batch Cart orders released directly as approved/unassigned");
+        assert(Boolean(cartCreateRes.data.combinedPaymentGroupId), "Batch Cart attaches shared combinedPaymentGroupId");
+        const cartOrder1 = cartCreateRes.data.orders[0];
+        const cartOrder2 = cartCreateRes.data.orders[1];
+
+        // 43.2 Communication (Executive <-> Mediator chat & auto-popup notifications)
+        const chatSendRes = await request("/comm/messages", {
+            method: "POST",
+            headers: execHeaders,
+            body: {
+                receiverId: mediatorUserId,
+                message: "Priority batch ready — start placements today.",
+            },
+        });
+        assert(chatSendRes.status === 201 && chatSendRes.data.chatMessage?.message.includes("Priority batch"), "Executive sends chat message to mediator (201)");
+
+        const medUnreadRes = await request("/comm/unread", { method: "GET", headers: medHeaders });
+        assert(medUnreadRes.status === 200 && medUnreadRes.data.unreadChatCount >= 1, "Mediator unread summary reflects new executive chat & popup");
+        assert((medUnreadRes.data.popupNotifications || []).length >= 1, "Popup notifications queued for mediator");
+
+        const seenPopupsRes = await request("/comm/popups/seen", {
+            method: "POST",
+            headers: medHeaders,
+            body: { notificationIds: medUnreadRes.data.popupNotifications.map((n) => n._id) },
+        });
+        assert(seenPopupsRes.status === 200, "Popups marked as seen cleanly");
+
+        const medThreadsRes = await request("/comm/threads", { method: "GET", headers: medHeaders });
+        assert(medThreadsRes.status === 200 && (medThreadsRes.data.threads || []).some((t) => String(t._id) === String(testExecUserId)), "Mediator chat threads include executive");
+
+        // 43.3 Planning Section (Executive CRUD, Mediator 403 block, Mediator read + acknowledge)
+        const medPlanWriteBlocked = await request("/planning", {
+            method: "POST",
+            headers: medHeaders,
+            body: { title: "Unauthorized Plan" },
+        });
+        assert(medPlanWriteBlocked.status === 403, "Mediator strictly blocked from creating order plans (403)");
+
+        const createPlanRes = await request("/planning", {
+            method: "POST",
+            headers: execHeaders,
+            body: {
+                title: "Phase 1 Amazon Dispatch Plan",
+                brandUserId,
+                linkedOrderIds: [cartOrder1._id],
+                platform: "Amazon",
+                targetUnits: 2,
+                dailyTargetUnits: 2,
+                priority: "high",
+                dispatchStrategy: "Stagger across 2 buyer IDs",
+                reviewGuidelines: "Attach unboxing photo",
+                idSafetyRule: "Max 1 per week per ID",
+            },
+        });
+        assert(createPlanRes.status === 201 && createPlanRes.data.plan?.title === "Phase 1 Amazon Dispatch Plan", "Executive creates Order Plan (201)");
+        const createdPlanId = createPlanRes.data.plan._id;
+
+        const medPlansRes = await request("/planning", { method: "GET", headers: medHeaders });
+        assert(medPlansRes.status === 200 && (medPlansRes.data.plans || []).some((p) => p._id === createdPlanId && p.canEdit === false), "Mediator reads team plans strictly read-only");
+
+        const ackPlanRes = await request(`/planning/${createdPlanId}/acknowledge`, { method: "POST", headers: medHeaders });
+        assert(ackPlanRes.status === 200 && (ackPlanRes.data.acknowledgments || []).some((a) => String(a.mediatorId) === String(mediatorUserId)), "Mediator acknowledges order plan cleanly");
+
+        // 43.4 Auto Daily Checklist + History + Executive Team Oversight & Nudge
+        const myChecklistRes = await request("/checklists/my-today", { method: "GET", headers: medHeaders });
+        assert(myChecklistRes.status === 200 && Array.isArray(myChecklistRes.data.checklist?.tasks) && myChecklistRes.data.checklist.tasks.length > 0, "Auto-generated today checklist returns tasks");
+        const firstTaskKey = myChecklistRes.data.checklist.tasks[0].key;
+
+        const toggleTaskRes = await request(`/checklists/my-today/task/${firstTaskKey}`, {
+            method: "PATCH",
+            headers: medHeaders,
+            body: { completed: true, mediatorNote: "Checked via test" },
+        });
+        assert(toggleTaskRes.status === 200 && toggleTaskRes.data.checklist.completedCount >= 1, "Mediator checks off daily checklist task");
+
+        const teamChecklistRes = await request("/checklists/team", { method: "GET", headers: execHeaders });
+        assert(teamChecklistRes.status === 200 && (teamChecklistRes.data.entries || []).some((e) => String(e.mediator._id) === String(mediatorUserId)), "Executive team checklists show mediator completion rate");
+
+        const nudgeRes = await request(`/checklists/nudge/${mediatorUserId}`, {
+            method: "POST",
+            headers: execHeaders,
+            body: { message: "Please finish pending checklist tasks." },
+        });
+        assert(nudgeRes.status === 200, "Executive sends checklist nudge notification + chat to mediator");
+
+        // 43.5 Review Rejection + Mediator Resubmission Bug Fix + 7-Bucket Mediator Ledger Reconciliation
+        const cartUnit1Id = cartOrder1.orderUnits[0]._id;
+        const cartUnit2Id = cartOrder1.orderUnits[1]._id;
+        // Put Unit 1 into pending_review_verification (delivered + advance paid) and Unit 2 into unfunded pending_payment (no advance sent yet)
+        await Order.updateOne(
+            { _id: cartOrder1._id, "orderUnits._id": cartUnit1Id },
+            {
+                $set: {
+                    "orderUnits.$.mediatorId": mediatorUserId,
+                    "orderUnits.$.status": "pending_review_verification",
+                    "orderUnits.$.orderId": "UNIV-REV-1001",
+                    "orderUnits.$.paymentScreenshot": "https://res.cloudinary.com/demo/image/upload/exec_advance.jpg",
+                    "orderUnits.$.paymentSentAt": new Date(),
+                    "orderUnits.$.purchasePrice": 555,
+                    "orderUnits.$.postDeliveryDetails": {
+                        success: true,
+                        productReviewScreenshot: "https://res.cloudinary.com/demo/image/upload/old_review.jpg",
+                        invoiceScreenshot: "https://res.cloudinary.com/demo/image/upload/invoice_keep.jpg",
+                        sellerFeedbackScreenShot: null,
+                    },
+                    "orderUnits.$.liveReviewUrl": "amazon.in/gp/profile/old",
+                },
+            }
+        );
+        await Order.updateOne(
+            { _id: cartOrder1._id, "orderUnits._id": cartUnit2Id },
+            {
+                $set: {
+                    "orderUnits.$.mediatorId": mediatorUserId,
+                    "orderUnits.$.status": "pending_payment",
+                    "orderUnits.$.orderId": "UNIV-AWAIT-ADV",
+                },
+            }
+        );
+
+        const rejectRevRes = await request("/executive/order/reject-review", {
+            method: "POST",
+            headers: execHeaders,
+            body: { orderId: cartOrder1._id, unitId: cartUnit1Id, reason: "Review screenshot cropped — upload full URL" },
+        });
+        assert(rejectRevRes.status === 200, "Executive rejects review proof with reason (200)");
+
+        const cartResubmitRes = await request(`/mediator/review/resubmit/${cartUnit1Id}`, {
+            method: "POST",
+            headers: medHeaders,
+            body: {
+                productReviewScreenshot: "https://res.cloudinary.com/demo/image/upload/new_review.jpg",
+                liveReviewUrl: "www.amazon.in/gp/customer-reviews/R_NEW_123",
+            },
+        });
+        assert(cartResubmitRes.status === 200 && cartResubmitRes.data.success === true, "Mediator review resubmission succeeds (200)");
+        assert(cartResubmitRes.data.unit.liveReviewUrl === "https://www.amazon.in/gp/customer-reviews/R_NEW_123", "Resubmitted URL auto-normalized with https://");
+        assert(cartResubmitRes.data.unit.rejectedAt === null || cartResubmitRes.data.unit.rejectedAt === undefined, "Resubmission clears rejectedAt flag so card updates out of rejected state");
+        assert(Boolean(cartResubmitRes.data.unit.reviewResubmittedAt), "Resubmission stamps reviewResubmittedAt");
+        assert(cartResubmitRes.data.unit.postDeliveryDetails?.invoiceScreenshot === "https://res.cloudinary.com/demo/image/upload/invoice_keep.jpg", "Resubmission preserves original invoiceScreenshot (subdocument spread fixed)");
+        assert((cartResubmitRes.data.unit.reviewHistory || []).length >= 1, "Resubmission archives old review proof in reviewHistory");
+
+        const medEarningsRes = await request("/mediator/earnings", { method: "GET", headers: medHeaders });
+        assert(medEarningsRes.status === 200 && medEarningsRes.data.summary !== undefined, "Mediator earnings returns 7-bucket ledger & reconciliation summary");
+        assert(medEarningsRes.data.summary?.awaitingAdvanceCount >= 1, "Unfunded pending_payment unit isolated in awaitingAdvanceCount (not deducted from cash advance)");
+        assert(medEarningsRes.data.summary?.pendingReviewVerificationCount >= 1, "Resubmitted review unit counted cleanly in pendingReviewVerificationCount bucket");
+        assert(typeof medEarningsRes.data.summary?.netCapitalRemaining === "number", "Net capital remaining cashflow reconciliation computed");
+
+        const execEarningsRes = await request("/executive/mediators-earnings", { method: "GET", headers: execHeaders });
+        assert(execEarningsRes.status === 200 && Array.isArray(execEarningsRes.data.mediators), "Executive mediator earnings oversight returns aligned ledgers");
+
+        // 43.6 Bidirectional Executive <-> Brand Balance Payments
+        const execToBrandRes = await request("/balance/send", {
+            method: "POST",
+            headers: execHeaders,
+            body: {
+                partyType: "brand",
+                receiverId: brandUserId,
+                amount: 750,
+                reason: "Cancelled Order Refund Back to Brand",
+                paymentScreenshot: "https://res.cloudinary.com/demo/image/upload/brand_refund.jpg",
+            },
+        });
+        assert(execToBrandRes.status === 201 && execToBrandRes.data.transaction.direction === "executive_to_brand", "Executive records payment to Brand (executive_to_brand)");
+
+        const brandVerifyRes = await request(`/balance/verify/${execToBrandRes.data.transaction._id}`, {
+            method: "POST",
+            headers: brandHeaders,
+        });
+        assert(brandVerifyRes.status === 200 && brandVerifyRes.data.transaction.status === "verified", "Brand verifies Executive -> Brand payment");
+
+        const brandToExecRes = await request("/balance/send", {
+            method: "POST",
+            headers: brandHeaders,
+            body: {
+                receiverId: testExecUserId,
+                amount: 1200,
+                reason: "Campaign Balance Top-Up",
+                paymentScreenshot: "https://res.cloudinary.com/demo/image/upload/brand_topup.jpg",
+            },
+        });
+        assert(brandToExecRes.status === 201 && brandToExecRes.data.transaction.direction === "brand_to_executive", "Brand records payment to Executive (brand_to_executive)");
+
+        const execVerifyBrandPay = await request(`/balance/verify/${brandToExecRes.data.transaction._id}`, {
+            method: "POST",
+            headers: execHeaders,
+        });
+        assert(execVerifyBrandPay.status === 200 && execVerifyBrandPay.data.transaction.status === "verified", "Executive verifies Brand -> Executive balance payment");
+
+        // 43.7 Brand Dashboard Financial & Live Review Metrics
+        const brandDashRes = await request("/brand/order", { method: "GET", headers: brandHeaders });
+        const dm = brandDashRes.data.dashboardMetrics;
+        assert(brandDashRes.status === 200 && dm !== undefined, "Brand orders returns dashboardMetrics");
+        assert(
+            typeof dm.totalAmountPaid === "number" &&
+            typeof dm.totalAmountInProgress === "number" &&
+            typeof dm.pendingOrdersCount === "number" &&
+            typeof dm.underVerificationCount === "number" &&
+            typeof dm.completedUnitsCount === "number" &&
+            typeof dm.totalLiveReviews === "number" &&
+            typeof dm.totalNotLiveReviews === "number",
+            "Brand dashboardMetrics exposes Paid, In Progress, Pending, Verification, Completed, Live & Not-Live Review metrics"
+        );
+
+        // 43.8 Edge-Case Lifecycle: Legacy Fee Guard, Reassigned Unit returnReason Isolation, refundHistory Archival & Direct Return Verification
+        const { resolveInclusiveUnitPrice } = require("./utils/platformFees");
+        const { computeMediatorLedger } = require("./utils/earningsHelper");
+        const legacyExecBatch = {
+            source: "executive",
+            price: "454",
+            paymentBreakdown: { unitPrice: 454, platformFeePerUnit: 30, inclusiveUnitPrice: 0 },
+        };
+        assert(
+            resolveInclusiveUnitPrice(legacyExecBatch) === 454,
+            "Legacy Dec 17 executive batch price (454) does not falsely inflate mediator advance with platformFee"
+        );
+
+        // Create second mediator in test team to test cross-mediator reassignment isolation
+        const medBCode = `MEDB_${timestamp}`;
+        const medBSignup = await request("/auth/signup/mediator", {
+            method: "POST",
+            headers: execHeaders,
+            body: { name: "Bob Second Mediator", password: "medPassword123", mediatorCode: medBCode, teamCode: testTeamCode },
+        });
+        assert(medBSignup.status === 201, "Second mediator created for reassignment ledger test");
+        const medBUser = medBSignup.data.user;
+
+        // Simulate Mediator A (mediatorUserId) returning cartOrder2's unit earlier (`refundedByMediatorId` + `returnReason`)
+        const c2UnitId = cartOrder2.orderUnits[0]._id;
+        await Order.updateOne(
+            { _id: cartOrder2._id, "orderUnits._id": c2UnitId },
+            {
+                $set: {
+                    "orderUnits.$.status": "unassigned",
+                    "orderUnits.$.mediatorId": null,
+                    "orderUnits.$.refundedByMediatorId": mediatorUserId,
+                    "orderUnits.$.returnReason": "Buyer Cancelled: Legacy Leftover",
+                    "orderUnits.$.mediatorPaymentStatus": null,
+                },
+            }
+        );
+
+        // Assign that previously returned unit to Mediator B -> archives Med A into refundHistory as verified automatically & wipes live returnReason
+        const reassignToMedB = await request(`/executive/order/assign/${cartOrder2._id}`, {
+            method: "POST",
+            headers: execHeaders,
+            body: { mediatorId: medBUser.id, quantity: 1, paymentScreenshot: "https://res.cloudinary.com/demo/image/upload/adv_b.jpg" },
+        });
+        assert(reassignToMedB.status === 200, "Previously refunded unit reassigned to Mediator B (200)");
+        const reassignedOrderDoc = await Order.findById(cartOrder2._id).lean();
+        const reassignedUnit = reassignedOrderDoc.orderUnits.find((u) => String(u._id) === String(c2UnitId));
+        assert(
+            Array.isArray(reassignedUnit.refundHistory) &&
+            reassignedUnit.refundHistory.length === 1 &&
+            String(reassignedUnit.refundHistory[0].mediatorId) === String(mediatorUserId) &&
+            reassignedUnit.refundHistory[0].paymentStatus === "verified",
+            "Reassignment archives Mediator A return safely into unit.refundHistory and auto-marks it verified"
+        );
+        assert(!reassignedUnit.returnReason && !reassignedUnit.refundedByMediatorId, "Reassignment clears stale returnReason & refundedByMediatorId so Mediator B is not polluted");
+
+        // Move Mediator B's unit to in_progress & compute both ledgers
+        await Order.updateOne(
+            { _id: cartOrder2._id, "orderUnits._id": c2UnitId },
+            { $set: { "orderUnits.$.status": "in_progress", "orderUnits.$.returnReason": "Stale Reason Leftover Guard Test" } }
+        );
+        const reloadedOrdersForLedger = await Order.find({ _id: { $in: [cartOrder1._id, cartOrder2._id] } }).lean();
+        const ledgerMedB = computeMediatorLedger({ mediatorUser: { _id: medBUser.id, name: medBUser.name }, orders: reloadedOrdersForLedger, balanceTransactions: [] });
+        assert(ledgerMedB.summary.inProgressCount === 1 && ledgerMedB.summary.cancelledCount === 0, "Mediator B active in_progress unit strictly counted in inProgress (never misclassified by stale returnReason)");
+
+        // Set up an unassigned (not-reassigned) return unit on Mediator A to test manual Proof Upload + Executive 1-click Verification
+        await Order.updateOne(
+            { _id: cartOrder1._id, "orderUnits._id": cartUnit2Id },
+            {
+                $set: {
+                    "orderUnits.$.status": "unassigned",
+                    "orderUnits.$.mediatorId": null,
+                    "orderUnits.$.refundedByMediatorId": mediatorUserId,
+                    "orderUnits.$.returnReason": "Cancelled awaiting manual verify",
+                    "orderUnits.$.mediatorPaymentStatus": null,
+                    "orderUnits.$.mediatorPaymentScreenshot": null,
+                },
+            }
+        );
+
+        const medASubmitProof = await request("/mediator/return-refund-submit", {
+            method: "POST",
+            headers: medHeaders,
+            body: {
+                orderDocId: cartOrder1._id,
+                unitId: cartUnit2Id,
+                amount: 555,
+                paymentScreenshot: "https://res.cloudinary.com/demo/image/upload/med_a_return.jpg",
+                message: "Returned via UPI ref #555TEST",
+            },
+        });
+        assert(medASubmitProof.status === 200, "Mediator A uploads refund return proof directly from Earnings (200)");
+
+        const medEarningsPendingProof = await request("/mediator/earnings", { method: "GET", headers: medHeaders });
+        assert(medEarningsPendingProof.data.summary.refundProofPendingVerifyCount >= 1, "Submitted return proof reflected in refundProofPendingVerifyCount");
+        assert((medEarningsPendingProof.data.stageUnits?.cancelledReturned || []).length >= 2, "Earnings exposes stageUnits.cancelledReturned (both auto-verified reassigned + pending un-reassigned)");
+
+        const execVerifyReturnRes = await request(`/executive/mediators/${mediatorUserId}/verify-return`, {
+            method: "POST",
+            headers: execHeaders,
+            body: {
+                orderDocId: cartOrder1._id,
+                unitId: cartUnit2Id,
+                actualRefundAmount: 555,
+                note: "Verified bank receipt",
+            },
+        });
+        assert(execVerifyReturnRes.status === 200, "Executive 1-click verifies non-reassigned return refund (200)");
+
+        const medEarningsAfterVerify = await request("/mediator/earnings", { method: "GET", headers: medHeaders });
+        assert(medEarningsAfterVerify.data.summary.refundReturnedVerifiedCount >= 2, "Verified returns include both reassigned auto-verified and manually verified units");
+
+        // Clean up Test 43 temporary artifacts
+        const OrderPlan = require("./models/orderPlan");
+        const DailyChecklist = require("./models/dailyChecklist");
+        const ChatMessage = require("./models/chatMessage");
+        const Notification = require("./models/notification");
+        await Promise.all([
+            Order.deleteMany({ _id: { $in: [cartOrder1._id, cartOrder2._id] } }),
+            OrderPlan.deleteMany({ _id: createdPlanId }),
+            DailyChecklist.deleteMany({ mediatorId: mediatorUserId }),
+            ChatMessage.deleteMany({ $or: [{ senderId: testExecUserId }, { senderId: mediatorUserId }, { senderId: medBUser.id }] }),
+            Notification.deleteMany({ userId: { $in: [testExecUserId, mediatorUserId, medBUser.id, brandUserId] } }),
+            BalanceTransaction.deleteMany({ _id: { $in: [execToBrandRes.data.transaction._id, brandToExecRes.data.transaction._id] } }),
+            User.deleteMany({ _id: medBUser.id }),
+        ]);
+        }
+
+        console.log("\n🎉 ALL 43 TEST SUITES PASSED PERFECTLY! EVERY LEGACY + UNIVERSAL NEXUS FEATURE 100% VERIFIED!");
     } catch (err) {
         console.error("\n❌ Test failed with error:", err);
         process.exitCode = 1;

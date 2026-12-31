@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import Logout from "../Logout";
+import PopupNotificationManager from "../common/PopupNotificationManager";
 import {
     DashboardIcon,
     AnalyticsIcon,
@@ -26,6 +27,8 @@ import {
     ReceiptIcon,
     XIcon,
     AvatarInitial,
+    MessageSquareIcon,
+    ClipboardCheckIcon,
 } from "../common/Icons";
 import "../../styles/appLayout.css";
 
@@ -168,6 +171,9 @@ export default function AppLayout({ children }) {
             title: "Overview",
             items: [
                 { title: "Dashboard", path: "/dashboard-executive", Icon: DashboardIcon },
+                { title: "Planning Section", path: "/executive-planning", Icon: TargetIcon },
+                { title: "Daily Checklists", path: "/executive-checklists", Icon: ClipboardCheckIcon },
+                { title: "Messages & Chat", path: "/messages", Icon: MessageSquareIcon },
                 ...(isVerifierExec
                     ? [{ title: "Brand Approvals", path: "/executive-brand-approvals", Icon: ShieldCheckIcon }]
                     : []),
@@ -213,7 +219,11 @@ export default function AppLayout({ children }) {
         {
             title: "Workspace",
             items: [
-                { title: "Order Tracker", path: "/mediator-tracker", Icon: TargetIcon },
+                { title: "Dashboard", path: "/panel-mediator", Icon: DashboardIcon },
+                { title: "Daily Checklist", path: "/mediator-checklist", Icon: ClipboardCheckIcon },
+                { title: "Planning Section", path: "/mediator-planning", Icon: TargetIcon },
+                { title: "Messages & Chat", path: "/messages", Icon: MessageSquareIcon },
+                { title: "Order Tracker", path: "/mediator-tracker", Icon: LayersIcon },
                 { title: "Buyer Platform IDs", path: "/mediator-ids", Icon: CreditCardIcon },
             ],
         },
@@ -367,8 +377,8 @@ export default function AppLayout({ children }) {
                         }
                         className="app-brand"
                     >
-                        <div className="app-brand-icon">R</div>
-                        <span className="app-brand-text">Rankora</span>
+                        <div className="app-brand-icon">UN</div>
+                        <span className="app-brand-text">Universal Nexus</span>
                     </Link>
                     <button
                         type="button"
@@ -502,6 +512,8 @@ export default function AppLayout({ children }) {
                                     <span>Earnings</span>
                                 </button>
                             )}
+
+                            <PopupNotificationManager />
 
                             <Logout className="topbar-logout-btn" />
                         </div>

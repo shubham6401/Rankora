@@ -106,12 +106,25 @@ const resolveInclusiveUnitPrice = (order = {}) => {
     if (pb.inclusiveUnitPrice && Number(pb.inclusiveUnitPrice) > 0) {
         return Number(pb.inclusiveUnitPrice);
     }
-    const base = Number(order?.basePrice ?? pb.unitPrice ?? order?.price) || 0;
     const feeU = Number(pb.platformFeePerUnit) || 0;
     let addU = Number(pb.additionalFeePerUnit) || 0;
     if (!addU && pb.additionalFee && (order?.quantity || pb.quantity)) {
         addU = Number(pb.additionalFee) / Math.max(1, Number(order?.quantity || pb.quantity));
     }
+
+    // Legacy executive batches created before inclusiveUnitPrice stored order.price === pb.unitPrice
+    // as the actual advance price already sent to mediators without adding Brand platform fees on top.
+    if (
+        order?.source !== "brand" &&
+        (order?.basePrice === undefined || order?.basePrice === null) &&
+        Number(order?.price) > 0 &&
+        Number(pb.unitPrice) === Number(order?.price) &&
+        addU === 0
+    ) {
+        return Number(order.price);
+    }
+
+    const base = Number(order?.basePrice ?? pb.unitPrice ?? order?.price) || 0;
     if (feeU > 0 || addU > 0) {
         return Number((base + feeU + addU).toFixed(2));
     }

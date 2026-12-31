@@ -11,7 +11,7 @@ export default function LandingPage() {
                 <nav className="landing-nav">
                     <Link to="/" className="landing-brand">
                         <div className="landing-logo-icon">✦</div>
-                        <span className="landing-brand-name">Rankora</span>
+                        <span className="landing-brand-name">Universal Nexus</span>
                     </Link>
 
                     <div className="landing-nav-links">
@@ -249,7 +249,7 @@ export default function LandingPage() {
                 <section id="workflow" className="landing-section" style={{ paddingTop: "20px" }}>
                     <div className="section-header-wrap">
                         <span className="section-tag-badge">End-to-End Pipeline</span>
-                        <h2 className="section-title">How Rankora Works</h2>
+                        <h2 className="section-title">How Universal Nexus Works</h2>
                         <p className="section-subtitle">
                             A friction-free lifecycle from brand creation to delivery verification and net balance clearance.
                         </p>
@@ -348,7 +348,7 @@ export default function LandingPage() {
                 <footer className="landing-footer">
                     <div className="footer-left">
                         <div className="landing-logo-icon" style={{ width: "32px", height: "32px", fontSize: "16px" }}>✦</div>
-                        <span style={{ fontWeight: 800, color: "#ffffff", fontSize: "16px" }}>Rankora Platform</span>
+                        <span style={{ fontWeight: 800, color: "#ffffff", fontSize: "16px" }}>Universal Nexus Platform</span>
                         <span className="footer-credits">© {new Date().getFullYear()} All rights reserved.</span>
                     </div>
 

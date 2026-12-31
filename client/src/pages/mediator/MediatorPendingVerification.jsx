@@ -27,6 +27,7 @@ export default function MediatorPendingVerification() {
     const [loading, setLoading] = useState(true);
     const [selectedProof, setSelectedProof] = useState(null);
     const [activeTab, setActiveTab] = useState("all"); // "all" | "delivery" | "review" | "rejected_review"
+    const [toastMsg, setToastMsg] = useState("");
 
     // Review resubmission modal
     const [resubmitModal, setResubmitModal] = useState({
@@ -81,12 +82,13 @@ export default function MediatorPendingVerification() {
             if (resubmitModal.file) {
                 formData.append("productReviewScreenshot", resubmitModal.file);
             }
-            if (resubmitModal.liveReviewUrl.trim()) {
-                formData.append("liveReviewUrl", resubmitModal.liveReviewUrl.trim());
+            const rawUrl = resubmitModal.liveReviewUrl.trim();
+            if (rawUrl) {
+                const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+                formData.append("liveReviewUrl", normalizedUrl);
             }
 
             await resubmitMediatorUnitReview(resubmitModal.unit._id, formData);
-            alert("✓ Updated review submitted! Both your old and new reviews are preserved for Executive verification.");
             setResubmitModal({
                 isOpen: false,
                 unit: null,
@@ -96,6 +98,8 @@ export default function MediatorPendingVerification() {
                 submitting: false,
                 error: "",
             });
+            setToastMsg("Updated review submitted! Both your previous and updated reviews are now queued for Executive verification.");
+            setTimeout(() => setToastMsg(""), 5000);
             await loadPendingVerificationOrders();
         } catch (err) {
             console.error("Failed to resubmit review:", err);
@@ -170,6 +174,12 @@ export default function MediatorPendingVerification() {
                     </button>
                 </div>
             </div>
+
+            {toastMsg && (
+                <div style={{ background: "#ecfdf5", border: "1px solid #a7f3d0", color: "#047857", padding: "11px 16px", borderRadius: "9px", marginBottom: "14px", fontSize: "13px", fontWeight: 700 }}>
+                    {toastMsg}
+                </div>
+            )}
 
             {rejectedReviewUnits.length > 0 && (
                 <div
@@ -415,23 +425,34 @@ export default function MediatorPendingVerification() {
 
                                             <td>
                                                 {!isReviewStage ? (
-                                                    <span className="dot-pill" style={{ background: "#f3f4f6", color: "#374151" }}>
-                                                        <span className="dot" style={{ background: "#6366f1" }} /> Delivery Verify
+                                                    <span className="dot-pill" style={{ background: "#eff6ff", color: "#1d4ed8", borderColor: "#bfdbfe" }}>
+                                                        <span className="dot" style={{ background: "#2563eb" }} /> Delivery Verify
                                                     </span>
                                                 ) : isReviewRejected ? (
                                                     <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
                                                         <span className="dot-pill" style={{ background: "#fff1f2", color: "#be123c", borderColor: "#fecdd3" }}>
-                                                            <span className="dot" style={{ background: "#e11d48" }} /> Rejected · Resubmit
+                                                            <span className="dot" style={{ background: "#e11d48" }} /> Rejected · Action Required
                                                         </span>
                                                         {unit.reviewRejectionReason && (
-                                                            <span style={{ fontSize: "11px", color: "#9f1239", maxWidth: "170px", whiteSpace: "normal" }}>
+                                                            <span style={{ fontSize: "11px", color: "#9f1239", maxWidth: "180px", whiteSpace: "normal" }}>
                                                                 {unit.reviewRejectionReason}
                                                             </span>
                                                         )}
                                                     </div>
+                                                ) : historyList.length > 0 ? (
+                                                    <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
+                                                        <span className="dot-pill" style={{ background: "#ecfdf5", color: "#047857", borderColor: "#a7f3d0" }}>
+                                                            <span className="dot" style={{ background: "#059669" }} /> Resubmitted · Sent to Executive
+                                                        </span>
+                                                        {(unit.reviewResubmittedAt || unit.reviewSubmittedAt) && (
+                                                            <span style={{ fontSize: "10.5px", color: "#047857" }}>
+                                                                Updated {new Date(unit.reviewResubmittedAt || unit.reviewSubmittedAt).toLocaleDateString("en-IN")}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 ) : (
-                                                    <span className="dot-pill" style={{ background: "#eef2ff", color: "#3730a3", borderColor: "#c7d2fe" }}>
-                                                        <span className="dot" style={{ background: "#7c3aed" }} /> Verifying Review
+                                                    <span className="dot-pill" style={{ background: "#eff6ff", color: "#1d4ed8", borderColor: "#bfdbfe" }}>
+                                                        <span className="dot" style={{ background: "#2563eb" }} /> Awaiting Review Check
                                                     </span>
                                                 )}
                                             </td>
@@ -442,11 +463,21 @@ export default function MediatorPendingVerification() {
                                                         <button
                                                             type="button"
                                                             onClick={() => openResubmitModal(order, unit)}
-                                                            className="table-btn table-btn-primary"
-                                                            style={{ background: isReviewRejected ? "#dc2626" : "#111827", borderColor: isReviewRejected ? "#dc2626" : "#111827" }}
+                                                            className={isReviewRejected ? "table-btn" : "table-btn table-btn-outline"}
+                                                            style={
+                                                                isReviewRejected
+                                                                    ? { background: "#059669", borderColor: "#059669", color: "#ffffff", fontWeight: 700 }
+                                                                    : { borderColor: "#bfdbfe", color: "#1d4ed8", background: "#eff6ff" }
+                                                            }
                                                         >
                                                             <RefreshIcon size={12} />
-                                                            <span>{isReviewRejected ? "Resubmit" : "Update"}</span>
+                                                            <span>
+                                                                {isReviewRejected
+                                                                    ? "Resubmit Review"
+                                                                    : historyList.length > 0
+                                                                      ? "Edit Resubmission"
+                                                                      : "Edit Review"}
+                                                            </span>
                                                         </button>
                                                     )}
                                                     {order.productLink && (
@@ -520,7 +551,7 @@ export default function MediatorPendingVerification() {
                                     Live Review / Buyer Profile URL *
                                 </label>
                                 <input
-                                    type="url"
+                                    type="text"
                                     className="saas-input"
                                     placeholder="https://www.amazon.in/gp/profile/..."
                                     value={resubmitModal.liveReviewUrl}

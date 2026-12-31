@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { loginBrandUser } from "../../services/authService";
 import { useNavigate, Link } from "react-router-dom";
+import { BuildingIcon } from "../../component/common/Icons";
 import "../../styles/auth.css";
 
 export default function BrandLogin() {
@@ -41,21 +42,23 @@ export default function BrandLogin() {
         <div className="auth-page-container">
             <div className="auth-card">
                 <div className="auth-header">
-                    <span className="auth-role-pill pill-brand">Brand Portal</span>
+                    <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", marginBottom: "10px", padding: "5px 12px", borderRadius: "999px", background: "#eff6ff", border: "1px solid #bfdbfe", color: "#0284c7", fontSize: "11.5px", fontWeight: 700 }}>
+                        <BuildingIcon size={13} /> Universal Nexus · Brand Partner
+                    </div>
                     <h1 className="auth-title">Brand Sign In</h1>
-                    <p className="auth-subtitle">Monitor your brand campaigns & live fulfillment pipeline</p>
+                    <p className="auth-subtitle">Monitor live reviews, batch payments, and campaign analytics</p>
                 </div>
 
                 {/* DEMO CREDENTIALS QUICK FILL */}
                 <div className="auth-demo-box">
                     <div className="auth-demo-header">
-                        <span className="auth-demo-badge">✨ Try Demo Account</span>
+                        <span className="auth-demo-badge">Try Demo Account</span>
                         <button 
                             type="button" 
                             className="auth-demo-btn auth-demo-btn-brand"
                             onClick={handleFillDemo}
                         >
-                            ⚡ Fill Demo Details
+                            Fill Demo Details
                         </button>
                     </div>
                     <div className="auth-demo-details">

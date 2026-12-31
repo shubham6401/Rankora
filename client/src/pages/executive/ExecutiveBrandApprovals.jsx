@@ -494,7 +494,7 @@ export default function ExecutiveBrandApprovals() {
                                                     disabled={processingId === ord._id}
                                                     onClick={() => handleVerifyAndApprove(ord)}
                                                     className="table-btn table-btn-primary"
-                                                    style={{ background: isSpecPending ? "#111827" : "#059669", borderColor: isSpecPending ? "#111827" : "#059669" }}
+                                                    style={{ background: isSpecPending ? "#2563eb" : "#059669", borderColor: isSpecPending ? "#2563eb" : "#059669" }}
                                                 >
                                                     <CheckIcon size={12} />
                                                     <span>

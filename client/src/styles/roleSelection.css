@@ -1,5 +1,6 @@
 /* ==========================================================================
-   ROLE SELECTION - ULTRA-PREMIUM MODERN DESIGN SYSTEM
+   UNIVERSAL NEXUS — BRIGHT ENTERPRISE ROLE PORTAL DESIGN SYSTEM
+   (Light Canvas, Crisp White Cards, Royal Blue & Emerald Green Accents)
    ========================================================================== */
 
 .role-page-container {
@@ -11,49 +12,32 @@
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    padding: clamp(24px, 4vh, 48px) clamp(16px, 3vw, 28px);
+    padding: clamp(28px, 4vh, 48px) clamp(16px, 3vw, 28px);
     box-sizing: border-box;
-    background-color: #080c14;
-    background-image: 
-        radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.18) 0px, transparent 50%),
-        radial-gradient(at 100% 0%, rgba(13, 148, 136, 0.18) 0px, transparent 50%),
-        radial-gradient(at 50% 100%, rgba(244, 63, 94, 0.15) 0px, transparent 60%),
-        radial-gradient(at 50% 40%, rgba(15, 23, 42, 0.95) 0px, transparent 100%);
+    background-color: #f8fafc;
+    background-image:
+        radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.11) 0px, transparent 50%),
+        radial-gradient(at 100% 0%, rgba(5, 150, 105, 0.11) 0px, transparent 50%),
+        radial-gradient(at 50% 100%, rgba(14, 165, 233, 0.08) 0px, transparent 58%);
     overflow-x: hidden;
     font-family: var(--font-body);
-    animation: fadeIn 0.4s ease-out;
+    animation: fadeIn 0.35s ease-out;
 }
 
-/* Background Ambient Glow Orbs */
 .role-page-container::before {
     content: '';
     position: absolute;
-    width: 700px;
-    height: 700px;
-    top: -150px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: radial-gradient(circle, rgba(99, 102, 241, 0.12) 0%, rgba(6, 182, 212, 0.05) 50%, transparent 70%);
-    pointer-events: none;
-    z-index: 0;
-    filter: blur(80px);
-}
-
-.role-page-container::after {
-    content: '';
-    position: absolute;
     inset: 0;
-    background-size: 40px 40px;
-    background-image: 
-        linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+    background-size: 36px 36px;
+    background-image:
+        linear-gradient(to right, rgba(37, 99, 235, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(37, 99, 235, 0.04) 1px, transparent 1px);
     pointer-events: none;
     z-index: 0;
 }
 
-/* Central Wrapper */
 .role-selection-wrapper {
-    max-width: 1200px;
+    max-width: 1220px;
     width: 100%;
     position: relative;
     z-index: 1;
@@ -63,57 +47,87 @@
     text-align: center;
 }
 
-/* Header Section */
 .role-hero-badge {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 18px;
-    border-radius: var(--radius-full);
-    background: rgba(255, 255, 255, 0.05);
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    color: #e2e8f0;
-    font-size: 12.5px;
+    padding: 6px 16px;
+    border-radius: 9999px;
+    background: #ffffff;
+    border: 1px solid #dbeafe;
+    color: #1d4ed8;
+    font-size: 12px;
     font-weight: 700;
-    letter-spacing: 1px;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    margin-bottom: 20px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    margin-bottom: 18px;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.08);
 }
 
 .role-hero-badge span.badge-dot {
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: #10b981;
-    box-shadow: 0 0 10px #10b981;
-    animation: pulseDot 2s infinite;
+    background: #059669;
+    box-shadow: 0 0 8px rgba(5, 150, 105, 0.6);
 }
 
 .role-hero-title {
-    font-size: clamp(32px, 5vw, 52px);
-    font-weight: 900;
-    color: #ffffff;
-    margin: 0 0 16px 0;
+    font-size: clamp(30px, 4.5vw, 46px);
+    font-weight: 800;
+    color: #0f172a;
+    margin: 0 0 12px 0;
     letter-spacing: -0.03em;
     font-family: var(--font-heading);
     line-height: 1.15;
-    background: linear-gradient(180deg, #ffffff 30%, #94a3b8 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
 }
 
 .role-hero-subtitle {
-    font-size: clamp(14px, 1.4vw, 16.5px);
-    color: #94a3b8;
+    font-size: clamp(14px, 1.35vw, 16px);
+    color: #475569;
     max-width: 640px;
-    margin: 0 auto clamp(20px, 3vh, 38px) auto;
+    margin: 0 auto clamp(20px, 3vh, 32px) auto;
     line-height: 1.6;
-    font-weight: 400;
 }
 
-/* Cards Grid - 4 Columns on desktop for all 4 roles */
+.role-demo-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 18px;
+    background: #ffffff;
+    border: 1px solid #bfdbfe;
+    border-radius: 9999px;
+    margin-bottom: 26px;
+    max-width: 780px;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.07);
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.demo-banner-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 9999px;
+    background: linear-gradient(135deg, #2563eb 0%, #059669 100%);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.demo-banner-text {
+    font-size: 13px;
+    color: #475569;
+}
+
+.demo-banner-text b {
+    color: #0f172a;
+}
+
 .role-cards-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -122,31 +136,26 @@
     text-align: left;
 }
 
-/* Base Glass Card */
 .role-card {
-    background: rgba(17, 24, 39, 0.72);
-    backdrop-filter: blur(20px);
-    border-radius: 20px;
-    padding: clamp(22px, 3vh, 32px) clamp(18px, 2.5vw, 26px);
+    background: #ffffff;
+    border-radius: 18px;
+    padding: clamp(20px, 2.5vh, 28px) clamp(18px, 2vw, 24px);
     box-sizing: border-box;
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    border: 1px solid #e2e8f0;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     position: relative;
     overflow: hidden;
-    transition: all 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
-    box-shadow: 
-        0 10px 30px -10px rgba(0, 0, 0, 0.5),
-        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    transition: all 0.25s ease;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
 }
 
 .role-card:hover {
-    transform: translateY(-8px);
-    background: rgba(22, 31, 50, 0.82);
+    transform: translateY(-5px);
+    box-shadow: 0 16px 32px -8px rgba(37, 99, 235, 0.14);
 }
 
-/* Top Accent Glow Bar */
 .role-card::before {
     content: '';
     position: absolute;
@@ -154,274 +163,164 @@
     left: 0;
     right: 0;
     height: 4px;
-    transition: height 0.3s ease, opacity 0.3s ease;
-    opacity: 0.85;
 }
 
-.role-card:hover::before {
-    height: 5px;
-    opacity: 1;
-}
-
-/* Ambient Radial Glow on Hover */
-.role-card::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: 24px;
-    opacity: 0;
-    transition: opacity 0.4s ease;
-    pointer-events: none;
-    z-index: 0;
-}
-
-.role-card:hover::after {
-    opacity: 1;
-}
-
-.role-card > * {
-    position: relative;
-    z-index: 1;
-}
-
-/* ==========================================================================
-   ROLE 1: EXECUTIVE OPERATIONS (Electric Indigo / Cyan Theme)
-   ========================================================================== */
 .role-card-executive::before {
-    background: linear-gradient(90deg, #6366f1 0%, #38bdf8 100%);
+    background: linear-gradient(90deg, #2563eb, #38bdf8);
 }
-
-.role-card-executive::after {
-    background: radial-gradient(circle at 50% 0%, rgba(99, 102, 241, 0.15) 0%, transparent 70%);
-}
-
 .role-card-executive:hover {
-    border-color: rgba(99, 102, 241, 0.45);
-    box-shadow: 
-        0 20px 40px -10px rgba(99, 102, 241, 0.25),
-        0 0 25px rgba(56, 189, 248, 0.12),
-        inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    border-color: #93c5fd;
 }
-
 .role-card-executive .role-icon-box {
-    background: linear-gradient(135deg, rgba(99, 102, 241, 0.2) 0%, rgba(56, 189, 248, 0.1) 100%);
-    border: 1px solid rgba(99, 102, 241, 0.35);
-    box-shadow: 0 0 20px rgba(99, 102, 241, 0.2);
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #2563eb;
 }
-
 .role-card-executive .role-pill-badge {
-    background: rgba(99, 102, 241, 0.15);
-    color: #a5b4fc;
-    border: 1px solid rgba(99, 102, 241, 0.35);
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
 }
-
 .role-card-executive .role-action-btn {
-    background: linear-gradient(135deg, #4f46e5 0%, #6366f1 50%, #0284c7 100%);
+    background: #2563eb;
     color: #ffffff;
-    box-shadow: 0 4px 20px rgba(79, 70, 229, 0.4);
 }
-
 .role-card-executive .role-action-btn:hover {
-    background: linear-gradient(135deg, #4338ca 0%, #4f46e5 50%, #0369a1 100%);
-    box-shadow: 0 6px 25px rgba(79, 70, 229, 0.6);
+    background: #1d4ed8;
 }
 
-/* ==========================================================================
-   ROLE 2: MEDIATOR NETWORK (Teal / Emerald Mint Theme)
-   ========================================================================== */
 .role-card-mediator::before {
-    background: linear-gradient(90deg, #0d9488 0%, #10b981 50%, #34d399 100%);
+    background: linear-gradient(90deg, #059669, #10b981);
 }
-
-.role-card-mediator::after {
-    background: radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.15) 0%, transparent 70%);
-}
-
 .role-card-mediator:hover {
-    border-color: rgba(16, 185, 129, 0.45);
-    box-shadow: 
-        0 20px 40px -10px rgba(16, 185, 129, 0.25),
-        0 0 25px rgba(52, 211, 153, 0.12),
-        inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    border-color: #6ee7b7;
 }
-
 .role-card-mediator .role-icon-box {
-    background: linear-gradient(135deg, rgba(13, 148, 136, 0.2) 0%, rgba(16, 185, 129, 0.1) 100%);
-    border: 1px solid rgba(16, 185, 129, 0.35);
-    box-shadow: 0 0 20px rgba(16, 185, 129, 0.2);
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #059669;
 }
-
 .role-card-mediator .role-pill-badge {
-    background: rgba(16, 185, 129, 0.15);
-    color: #6ee7b7;
-    border: 1px solid rgba(16, 185, 129, 0.35);
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
 }
-
 .role-card-mediator .role-action-btn {
-    background: linear-gradient(135deg, #0f766e 0%, #0d9488 50%, #059669 100%);
+    background: #059669;
     color: #ffffff;
-    box-shadow: 0 4px 20px rgba(13, 148, 136, 0.4);
 }
-
 .role-card-mediator .role-action-btn:hover {
-    background: linear-gradient(135deg, #115e59 0%, #0f766e 50%, #047857 100%);
-    box-shadow: 0 6px 25px rgba(13, 148, 136, 0.6);
+    background: #047857;
 }
 
-/* ==========================================================================
-   ROLE 3: BRAND PARTNER (Sunset Amber / Crimson Rose Theme)
-   ========================================================================== */
 .role-card-brand::before {
-    background: linear-gradient(90deg, #f59e0b 0%, #f43f5e 50%, #ec4899 100%);
+    background: linear-gradient(90deg, #0284c7, #2563eb);
 }
-
-.role-card-brand::after {
-    background: radial-gradient(circle at 50% 0%, rgba(244, 63, 94, 0.15) 0%, transparent 70%);
-}
-
 .role-card-brand:hover {
-    border-color: rgba(244, 63, 94, 0.45);
-    box-shadow: 
-        0 20px 40px -10px rgba(244, 63, 94, 0.25),
-        0 0 25px rgba(236, 72, 153, 0.12),
-        inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    border-color: #7dd3fc;
 }
-
 .role-card-brand .role-icon-box {
-    background: linear-gradient(135deg, rgba(245, 158, 11, 0.2) 0%, rgba(244, 63, 94, 0.1) 100%);
-    border: 1px solid rgba(244, 63, 94, 0.35);
-    box-shadow: 0 0 20px rgba(244, 63, 94, 0.2);
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+    color: #0284c7;
 }
-
 .role-card-brand .role-pill-badge {
-    background: rgba(244, 63, 94, 0.15);
-    color: #fda4af;
-    border: 1px solid rgba(244, 63, 94, 0.35);
+    background: #f0f9ff;
+    color: #0369a1;
+    border: 1px solid #bae6fd;
 }
-
 .role-card-brand .role-action-btn {
-    background: linear-gradient(135deg, #d97706 0%, #e11d48 50%, #db2777 100%);
+    background: #0284c7;
     color: #ffffff;
-    box-shadow: 0 4px 20px rgba(225, 29, 72, 0.4);
 }
-
 .role-card-brand .role-action-btn:hover {
-    background: linear-gradient(135deg, #b45309 0%, #be123c 50%, #be185d 100%);
-    box-shadow: 0 6px 25px rgba(225, 29, 72, 0.6);
+    background: #0369a1;
 }
 
-/* ==========================================================================
-   ROLE 4: SYSTEM ADMINISTRATOR (Royal Purple / Violet Theme)
-   ========================================================================== */
 .role-card-admin::before {
-    background: linear-gradient(90deg, #7c3aed 0%, #a855f7 100%);
+    background: linear-gradient(90deg, #4f46e5, #2563eb);
 }
-
-.role-card-admin::after {
-    background: radial-gradient(circle at 50% 0%, rgba(124, 58, 237, 0.15) 0%, transparent 70%);
-}
-
 .role-card-admin:hover {
-    border-color: rgba(124, 58, 237, 0.45);
-    box-shadow: 
-        0 20px 40px -10px rgba(124, 58, 237, 0.25),
-        0 0 25px rgba(168, 85, 247, 0.12),
-        inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    border-color: #a5b4fc;
 }
-
 .role-card-admin .role-icon-box {
-    background: linear-gradient(135deg, rgba(124, 58, 237, 0.2) 0%, rgba(168, 85, 247, 0.1) 100%);
-    border: 1px solid rgba(124, 58, 237, 0.35);
-    box-shadow: 0 0 20px rgba(124, 58, 237, 0.2);
+    background: #eef2ff;
+    border: 1px solid #c7d2fe;
+    color: #4f46e5;
 }
-
 .role-card-admin .role-pill-badge {
-    background: rgba(124, 58, 237, 0.15);
-    color: #d8b4fe;
-    border: 1px solid rgba(124, 58, 237, 0.35);
+    background: #eef2ff;
+    color: #4338ca;
+    border: 1px solid #c7d2fe;
 }
-
 .role-card-admin .role-action-btn {
-    background: linear-gradient(135deg, #6d28d9 0%, #7c3aed 50%, #9333ea 100%);
+    background: #4f46e5;
     color: #ffffff;
-    box-shadow: 0 4px 15px rgba(124, 58, 237, 0.4);
 }
-
 .role-card-admin .role-action-btn:hover {
-    background: linear-gradient(135deg, #5b21b6 0%, #6d28d9 50%, #7e22ce 100%);
-    box-shadow: 0 6px 20px rgba(124, 58, 237, 0.6);
+    background: #4338ca;
 }
 
-/* ==========================================================================
-   ROLE CARD INTERNAL ELEMENTS
-   ========================================================================== */
 .role-card-top {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 24px;
+    margin-bottom: 18px;
 }
 
 .role-icon-box {
-    width: 64px;
-    height: 64px;
-    border-radius: 18px;
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 30px;
-    transition: transform 0.3s ease;
-}
-
-.role-card:hover .role-icon-box {
-    transform: scale(1.08) rotate(3deg);
 }
 
 .role-pill-badge {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 4px 12px;
-    border-radius: var(--radius-full);
-    font-size: 11.5px;
+    padding: 3px 10px;
+    border-radius: 9999px;
+    font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
 }
 
 .role-title {
-    font-size: 24px;
+    font-size: 20px;
     font-weight: 800;
-    color: #ffffff;
-    margin: 0 0 10px 0;
+    color: #0f172a;
+    margin: 0 0 8px 0;
     letter-spacing: -0.02em;
     font-family: var(--font-heading);
 }
 
 .role-description {
-    font-size: 14px;
-    color: #94a3b8;
-    line-height: 1.65;
-    margin: 0 0 24px 0;
-    min-height: 48px;
+    font-size: 13.5px;
+    color: #475569;
+    line-height: 1.6;
+    margin: 0 0 18px 0;
+    min-height: 44px;
 }
 
-/* Features List */
 .role-features-list {
     list-style: none;
     padding: 0;
-    margin: 0 0 32px 0;
+    margin: 0 0 24px 0;
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 9px;
 }
 
 .role-features-list li {
-    font-size: 13.5px;
-    color: #cbd5e1;
+    font-size: 13px;
+    color: #334155;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 9px;
     line-height: 1.4;
 }
 
@@ -432,81 +331,64 @@
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.08);
-    color: #38bdf8;
+    background: #eff6ff;
+    color: #2563eb;
     font-size: 11px;
     font-weight: 900;
     flex-shrink: 0;
 }
 
 .role-card-mediator .role-features-list li span.check-icon {
-    color: #34d399;
+    background: #ecfdf5;
+    color: #059669;
 }
 
-.role-card-brand .role-features-list li span.check-icon {
-    color: #fb7185;
+.role-card-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
 }
 
-/* Action Button */
 .role-action-btn {
     width: 100%;
-    padding: 15px 20px;
-    border-radius: 14px;
-    font-weight: 800;
-    font-size: 15px;
+    padding: 12px 16px;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 14px;
     cursor: pointer;
     border: none;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
-    transition: all 0.25s ease;
+    gap: 8px;
+    transition: all 0.18s ease;
     text-decoration: none;
     font-family: var(--font-body);
-    letter-spacing: 0.2px;
-}
-
-.role-action-btn span.arrow-symbol {
-    transition: transform 0.2s ease;
-    font-size: 17px;
-}
-
-.role-action-btn:hover span.arrow-symbol {
-    transform: translateX(4px);
-}
-
-/* Card Button Group */
-.role-card-actions {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    width: 100%;
 }
 
 .role-demo-action-btn {
     width: 100%;
-    padding: 11px 16px;
-    border-radius: 12px;
-    font-weight: 700;
-    font-size: 13.5px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    font-weight: 600;
+    font-size: 12.5px;
     cursor: pointer;
-    background: rgba(255, 255, 255, 0.06);
-    color: #e2e8f0;
-    border: 1px dashed rgba(255, 255, 255, 0.2);
+    background: #f8fafc;
+    color: #334155;
+    border: 1px dashed #cbd5e1;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    transition: all 0.2s ease;
-    backdrop-filter: blur(10px);
+    gap: 6px;
+    transition: all 0.15s ease;
     font-family: inherit;
 }
 
 .role-demo-action-btn:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.12);
-    border-color: rgba(255, 255, 255, 0.4);
-    color: #ffffff;
-    transform: translateY(-1px);
+    background: #eff6ff;
+    border-color: #2563eb;
+    color: #1d4ed8;
 }
 
 .role-demo-action-btn:disabled {
@@ -514,49 +396,8 @@
     cursor: not-allowed;
 }
 
-/* Demo Announcement Banner */
-.role-demo-banner {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 18px;
-    background: rgba(15, 23, 42, 0.7);
-    border: 1px solid rgba(99, 102, 241, 0.3);
-    border-radius: var(--radius-full);
-    margin-bottom: 28px;
-    max-width: 780px;
-    backdrop-filter: blur(12px);
-    box-shadow: 0 4px 20px rgba(99, 102, 241, 0.15);
-    flex-wrap: wrap;
-    justify-content: center;
-}
-
-.demo-banner-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 10px;
-    border-radius: var(--radius-full);
-    background: linear-gradient(135deg, #4f46e5, #06b6d4);
-    color: #ffffff;
-    font-size: 11.5px;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
-
-.demo-banner-text {
-    font-size: 13px;
-    color: #cbd5e1;
-}
-
-.demo-banner-text b {
-    color: #ffffff;
-}
-
-/* Footer Credits */
 .role-portal-footer {
-    margin-top: 50px;
+    margin-top: 38px;
     font-size: 13px;
     color: #64748b;
     display: flex;
@@ -567,60 +408,28 @@
 }
 
 .role-portal-footer a {
-    color: #94a3b8;
+    color: #2563eb;
+    font-weight: 600;
     text-decoration: none;
-    transition: color 0.2s ease;
 }
 
 .role-portal-footer a:hover {
-    color: #ffffff;
+    text-decoration: underline;
 }
 
-/* Responsive adjustments */
 @media (max-width: 1200px) {
     .role-cards-grid {
         grid-template-columns: repeat(2, 1fr);
-        gap: 18px;
+        gap: 16px;
     }
 }
 
 @media (max-width: 768px) {
     .role-page-container {
-        padding: 32px 16px;
+        padding: 28px 16px;
         min-height: auto;
-    }
-    .role-hero-title {
-        font-size: clamp(26px, 6vw, 34px);
     }
     .role-cards-grid {
         grid-template-columns: 1fr;
-        gap: 16px;
-    }
-    .role-portal-footer {
-        margin-top: 32px;
     }
 }
-
-@media (max-width: 480px) {
-    .role-page-container {
-        padding: 24px 12px;
-    }
-    .role-card {
-        padding: 20px 16px;
-    }
-    .role-demo-banner {
-        border-radius: var(--radius-lg);
-        text-align: center;
-        padding: 10px 12px;
-    }
-}
-
-@media (max-width: 360px) {
-    .role-page-container {
-        padding: 18px 10px;
-    }
-    .role-card {
-        padding: 18px 12px;
-    }
-}
-

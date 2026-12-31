@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { loginAdminApi } from "../../services/admin";
+import { ShieldIcon, AlertTriangleIcon } from "../../component/common/Icons";
 import "../../styles/auth.css";
 
 export default function AdminLogin() {
@@ -45,22 +46,22 @@ export default function AdminLogin() {
                         display: "inline-flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        width: "56px",
-                        height: "56px",
+                        width: "52px",
+                        height: "52px",
                         borderRadius: "14px",
-                        background: "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
-                        boxShadow: "0 8px 20px rgba(124, 58, 237, 0.35)",
-                        fontSize: "26px",
+                        background: "linear-gradient(135deg, #2563eb 0%, #059669 100%)",
+                        boxShadow: "0 8px 20px rgba(37, 99, 235, 0.25)",
+                        color: "#ffffff",
                         marginBottom: "12px"
                     }}>
-                        🛡️
+                        <ShieldIcon size={24} />
                     </div>
                     <div style={{ display: "flex", justifyContent: "center" }}>
-                        <span className="auth-role-pill pill-admin">System Administrator</span>
+                        <span className="auth-role-pill pill-admin">Universal Nexus · Administrator</span>
                     </div>
                     <h1 className="auth-title">Admin Control Console</h1>
                     <p className="auth-subtitle">
-                        Root operations oversight, executive creation & brand tracking
+                        Root operations oversight, executive creation &amp; brand tracking
                     </p>
                 </div>
 
@@ -77,7 +78,7 @@ export default function AdminLogin() {
                         alignItems: "center",
                         gap: "8px"
                     }}>
-                        <span>⚠️</span>
+                        <AlertTriangleIcon size={15} />
                         <span>{error}</span>
                     </div>
                 )}

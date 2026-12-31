@@ -357,7 +357,7 @@ function BrandBatchPaymentModalContent({ targetOrders, onClose, onSuccess }) {
                         <button
                             type="submit"
                             disabled={submitting}
-                            style={{ padding: "8px 18px", borderRadius: "8px", border: "none", background: "#0f172a", color: "#fff", fontWeight: "700", cursor: submitting ? "not-allowed" : "pointer" }}
+                            style={{ padding: "8px 18px", borderRadius: "8px", border: "none", background: "linear-gradient(135deg, #2563eb, #1d4ed8)", color: "#fff", fontWeight: "700", cursor: submitting ? "not-allowed" : "pointer", boxShadow: "0 4px 12px rgba(37, 99, 235, 0.25)" }}
                         >
                             {submitting
                                 ? "Submitting..."

@@ -198,7 +198,7 @@
 
 .summary-alert-btn {
     padding: 6px 12px;
-    background: #111827;
+    background: #2563eb;
     color: #ffffff;
     border: none;
     border-radius: 6px;
@@ -206,6 +206,9 @@
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
+}
+.summary-alert-btn:hover {
+    background: #1d4ed8;
 }
 
 /* Cards Grid */
@@ -233,8 +236,8 @@
 }
 
 .summary-status-card:hover {
-    border-color: #111827;
-    box-shadow: 0 2px 6px rgba(16, 24, 40, 0.04);
+    border-color: #2563eb;
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.08);
 }
 
 .summary-card-top {

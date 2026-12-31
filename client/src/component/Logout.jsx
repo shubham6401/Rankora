@@ -13,7 +13,7 @@ export default function Logout({ className }) {
             type="button"
             onClick={handleLogout}
             className={className || "topbar-logout-btn"}
-            title="Sign out of Rankora"
+            title="Sign out of Universal Nexus"
             aria-label="Sign out"
         >
             <svg

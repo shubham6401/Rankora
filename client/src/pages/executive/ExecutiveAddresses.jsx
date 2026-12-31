@@ -683,7 +683,7 @@ export default function ExecutiveAddresses() {
                                                 onClick={() => handleViewShippedOrders(addr)}
                                                 style={{
                                                     padding: "6px 12px",
-                                                    background: "#0f172a",
+                                                    background: "#2563eb",
                                                     color: "#ffffff",
                                                     border: "none",
                                                     borderRadius: "7px",

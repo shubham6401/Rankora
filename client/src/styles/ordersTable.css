@@ -105,13 +105,14 @@
 }
 
 .nav-btn-primary {
-    background: #111827;
+    background: #2563eb;
     color: #ffffff;
-    border-color: #111827;
+    border-color: #2563eb;
 }
 
 .nav-btn-primary:hover {
-    background: #1f2937;
+    background: #1d4ed8;
+    border-color: #1d4ed8;
 }
 
 /* Unified Segmented Metrics Strip (Dribbble #1 / #3) */
@@ -417,13 +418,14 @@
 }
 
 .table-btn-primary {
-    background: #111827;
-    border-color: #111827;
+    background: #2563eb;
+    border-color: #2563eb;
     color: #ffffff;
 }
 
 .table-btn-primary:hover {
-    background: #1f2937;
+    background: #1d4ed8;
+    border-color: #1d4ed8;
 }
 
 .table-btn-danger {

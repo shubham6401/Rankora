@@ -27,6 +27,51 @@ const reviewHistoryItemSchema = new mongoose.Schema({
     },
 }, { _id: true });
 
+const refundHistoryItemSchema = new mongoose.Schema({
+    mediatorId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null,
+    },
+    advanceAmount: {
+        type: Number,
+        default: 0,
+    },
+    refundAmount: {
+        type: Number,
+        default: 0,
+    },
+    returnReason: {
+        type: String,
+        default: null,
+    },
+    paymentScreenshot: {
+        type: String,
+        default: null,
+    },
+    paymentMessage: {
+        type: String,
+        default: "",
+    },
+    paymentStatus: {
+        type: String,
+        enum: ["pending", "verified", "rejected"],
+        default: "pending",
+    },
+    submittedAt: {
+        type: Date,
+        default: null,
+    },
+    verifiedAt: {
+        type: Date,
+        default: null,
+    },
+    rejectedAt: {
+        type: Date,
+        default: null,
+    },
+}, { _id: true });
+
 const postDeliveryDetailsSchema = new mongoose.Schema({
     success: {
         type: Boolean,
@@ -265,6 +310,10 @@ const orderUnitSchema = new mongoose.Schema({
         type: Date,
         default: null,
     },
+    reviewResubmittedAt: {
+        type: Date,
+        default: null,
+    },
     reviewVerifiedAt: {
         type: Date,
         default: null,
@@ -274,6 +323,7 @@ const orderUnitSchema = new mongoose.Schema({
         default: null,
     },
     reviewHistory: [reviewHistoryItemSchema],
+    refundHistory: [refundHistoryItemSchema],
     // Feature 2: Executive-to-Executive Transfer
     assignedExecutiveId: {
         type: mongoose.Schema.Types.ObjectId,
@@ -556,6 +606,8 @@ orderSchema.index({ teamCode: 1, createdAt: -1 });
 orderSchema.index({ createdBy: 1, createdAt: -1 });
 orderSchema.index({ brandUserId: 1, createdAt: -1 });
 orderSchema.index({ "orderUnits.mediatorId": 1, "orderUnits.status": 1 });
+orderSchema.index({ "orderUnits.refundedByMediatorId": 1 });
+orderSchema.index({ "orderUnits.refundHistory.mediatorId": 1 });
 orderSchema.index({ "orderUnits.assignedExecutiveId": 1, createdAt: -1 });
 orderSchema.index({ "orderUnits.transferredByExecutiveId": 1, createdAt: -1 });
 orderSchema.index({ "summary.unassigned": 1, teamCode: 1 });

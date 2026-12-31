@@ -4,6 +4,8 @@ const verifyToken = require("../middleware/authMiddleware");
 const { upload } = require("../config/cloudinary");
 const {
     addOrder,
+    getProductTemplates,
+    createBatchCartOrders,
     assignOrder,
     getOrders,
     getPendingOrders,
@@ -36,6 +38,7 @@ const {
     getSettledOrders,
     settleExecutivePayout,
     getExecutiveMediatorEarnings,
+    verifyMediatorReturnUnit,
     updateMediatorCommissionRate,
     deleteOrderBatch,
     getExecutiveMediatorIds,
@@ -69,7 +72,9 @@ router.get("/orders/pending_review_verification", getPendingReviewVerificationOr
 router.get("/orders/completed", getCompletedOrders);
 router.get("/orders/settled", getSettledOrders);
 
+router.get("/product-templates", getProductTemplates);
 router.post("/order/add", addOrder);
+router.post("/order/batch-cart", upload.single("paymentScreenshot"), createBatchCartOrders);
 router.post("/order/assign/:orderId", assignOrder);
 router.post("/order/unassign", unassignOrderUnit);
 router.delete("/order/:orderId", deleteOrderBatch);
@@ -115,6 +120,7 @@ router.get("/analytics", getExecutiveMasterAnalytics);
 // Mediator Earnings & Remaining Balances Oversight
 router.get("/mediators-earnings", getExecutiveMediatorEarnings);
 router.get("/earnings", getExecutiveMediatorEarnings);
+router.post("/mediators/:mediatorId/verify-return", verifyMediatorReturnUnit);
 router.put("/mediators/:mediatorId/commission-rate", updateMediatorCommissionRate);
 
 // Mediator Platform IDs Oversight

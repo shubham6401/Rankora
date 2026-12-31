@@ -347,6 +347,88 @@ export function CalendarIcon({ size = 15, className = "", style }) {
     );
 }
 
+export function ShieldIcon({ size = 16, className = "", style }) {
+    return (
+        <svg {...baseProps(size, className, style)}>
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+        </svg>
+    );
+}
+
+export function KeyIcon({ size = 16, className = "", style }) {
+    return (
+        <svg {...baseProps(size, className, style)}>
+            <circle cx="7.5" cy="15.5" r="5.5" />
+            <path d="m21 2-9.6 9.6" />
+            <path d="m15.5 7.5 3 3L22 7l-3-3" />
+        </svg>
+    );
+}
+
+export function MessageSquareIcon({ size = 16, className = "", style }) {
+    return (
+        <svg {...baseProps(size, className, style)}>
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        </svg>
+    );
+}
+
+export function BellIcon({ size = 16, className = "", style }) {
+    return (
+        <svg {...baseProps(size, className, style)}>
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+        </svg>
+    );
+}
+
+export function ClipboardCheckIcon({ size = 16, className = "", style }) {
+    return (
+        <svg {...baseProps(size, className, style)}>
+            <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+            <path d="m9 14 2 2 4-4" />
+        </svg>
+    );
+}
+
+export function ShoppingCartIcon({ size = 16, className = "", style }) {
+    return (
+        <svg {...baseProps(size, className, style)}>
+            <circle cx="8" cy="21" r="1" />
+            <circle cx="19" cy="21" r="1" />
+            <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
+        </svg>
+    );
+}
+
+export function CopyIcon({ size = 15, className = "", style }) {
+    return (
+        <svg {...baseProps(size, className, style)}>
+            <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+            <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+        </svg>
+    );
+}
+
+export function TrashIcon({ size = 15, className = "", style }) {
+    return (
+        <svg {...baseProps(size, className, style)}>
+            <path d="M3 6h18" />
+            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+        </svg>
+    );
+}
+
+export function EditIcon({ size = 15, className = "", style }) {
+    return (
+        <svg {...baseProps(size, className, style)}>
+            <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+        </svg>
+    );
+}
+
 const AVATAR_TONES = [
     { bg: "#F1F5F9", color: "#334155", border: "#E2E8F0" },
     { bg: "#EEF2FF", color: "#3730A3", border: "#E0E7FF" },

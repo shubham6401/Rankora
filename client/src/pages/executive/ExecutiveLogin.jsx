@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { loginExecutiveUser } from "../../services/authService";
 import { useNavigate, Link } from "react-router-dom";
+import { KeyIcon } from "../../component/common/Icons";
 import "../../styles/auth.css";
 
 export default function ExecutiveLogin() {
@@ -41,21 +42,23 @@ export default function ExecutiveLogin() {
         <div className="auth-page-container">
             <div className="auth-card">
                 <div className="auth-header">
-                    <span className="auth-role-pill pill-executive">Executive Portal</span>
+                    <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", marginBottom: "10px", padding: "5px 12px", borderRadius: "999px", background: "#eff6ff", border: "1px solid #bfdbfe", color: "#1d4ed8", fontSize: "11.5px", fontWeight: 700 }}>
+                        <KeyIcon size={13} /> Universal Nexus · Executive
+                    </div>
                     <h1 className="auth-title">Executive Sign In</h1>
-                    <p className="auth-subtitle">Access executive operations and campaign pipelines</p>
+                    <p className="auth-subtitle">Access executive operations, planning, and fulfillment pipelines</p>
                 </div>
 
                 {/* DEMO CREDENTIALS QUICK FILL */}
                 <div className="auth-demo-box">
                     <div className="auth-demo-header">
-                        <span className="auth-demo-badge">✨ Try Demo Account</span>
+                        <span className="auth-demo-badge">Try Demo Account</span>
                         <button 
                             type="button" 
                             className="auth-demo-btn auth-demo-btn-executive"
                             onClick={handleFillDemo}
                         >
-                            ⚡ Fill Demo Details
+                            Fill Demo Details
                         </button>
                     </div>
                     <div className="auth-demo-details">

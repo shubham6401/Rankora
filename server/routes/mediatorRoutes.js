@@ -23,6 +23,7 @@ const {
     getMediatorSummary,
     confirmSettlementPayment,
     getMediatorEarnings,
+    submitReturnRefundProofForUnit,
     getMediatorPlatformIds,
     addMediatorPlatformId,
     updateMediatorPlatformId,
@@ -91,5 +92,6 @@ router.get("/orders/settled", getSettledOrders);
 router.post("/order/confirm-settlement", confirmSettlementPayment);
 router.post("/orders/confirm-settlement", confirmSettlementPayment);
 router.get("/earnings", getMediatorEarnings);
+router.post("/return-refund-submit", upload.single("paymentScreenshot"), submitReturnRefundProofForUnit);
 
 module.exports = router;

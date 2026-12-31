@@ -1,6 +1,6 @@
 /* ==========================================================================
-   RANKORA STUDIO SAAS WORKSPACE CHROME
-   Clean Alabaster Rail + Crisp Hairlines + Obsidian Controls
+   UNIVERSAL NEXUS STUDIO SAAS WORKSPACE CHROME
+   Clean Alabaster Rail + Crisp Hairlines + Royal Blue & Emerald Controls
    ========================================================================== */
 
 .app-shell {
@@ -70,12 +70,12 @@
     width: 30px;
     height: 30px;
     border-radius: 8px;
-    background: #111827;
+    background: linear-gradient(135deg, #2563eb 0%, #059669 100%);
     display: flex;
     align-items: center;
     justify-content: center;
     font-weight: 800;
-    font-size: 14px;
+    font-size: 13px;
     color: #ffffff;
     letter-spacing: -0.02em;
 }
@@ -188,16 +188,16 @@
 }
 
 .nav-item:hover {
-    color: #111827;
-    background: #f3f4f6;
+    color: #1d4ed8;
+    background: #eff6ff;
 }
 
 .nav-item.active {
-    color: #111827;
-    background: #f3f4f6;
-    border-color: #e5e7eb;
+    color: #1d4ed8;
+    background: #eff6ff;
+    border-color: #bfdbfe;
     font-weight: 600;
-    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+    box-shadow: 0 1px 2px rgba(37, 99, 235, 0.05);
 }
 
 .nav-item-icon {
@@ -210,7 +210,7 @@
 }
 
 .nav-item.active .nav-item-icon {
-    color: #111827;
+    color: #2563eb;
 }
 
 .nav-item-text {
@@ -506,13 +506,13 @@
 }
 
 .pipeline-step-item:hover {
-    background: #f3f4f6;
-    color: #111827;
+    background: #eff6ff;
+    color: #1d4ed8;
 }
 
 .pipeline-step-item.active {
-    background: #111827;
-    border-color: #111827;
+    background: #2563eb;
+    border-color: #2563eb;
     color: #ffffff;
     font-weight: 600;
 }
@@ -599,8 +599,8 @@
 }
 
 .action-card:hover {
-    border-color: #111827;
-    box-shadow: 0 2px 8px rgba(16, 24, 40, 0.05);
+    border-color: #2563eb;
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.08);
 }
 
 .action-card-top {
@@ -625,8 +625,8 @@
 }
 
 .action-card:hover .action-card-icon {
-    background: #111827;
-    border-color: #111827;
+    background: #2563eb;
+    border-color: #2563eb;
     color: #ffffff;
 }
 
@@ -675,12 +675,13 @@
 }
 
 .app-btn-primary {
-    background: #111827;
+    background: #2563eb;
     color: #ffffff;
-    border-color: #111827;
+    border-color: #2563eb;
 }
 .app-btn-primary:hover:not(:disabled) {
-    background: #1f2937;
+    background: #1d4ed8;
+    border-color: #1d4ed8;
 }
 
 .app-btn-secondary {

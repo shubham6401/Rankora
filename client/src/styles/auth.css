@@ -9,14 +9,13 @@
     align-items: center;
     padding: clamp(20px, 4vh, 48px) clamp(14px, 3vw, 24px);
     box-sizing: border-box;
-    background-color: #080c14;
+    background-color: #f8fafc;
     background-image: 
-        radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.15) 0px, transparent 50%),
-        radial-gradient(at 100% 0%, rgba(13, 148, 136, 0.15) 0px, transparent 50%),
-        radial-gradient(at 50% 100%, rgba(244, 63, 94, 0.12) 0px, transparent 60%),
-        radial-gradient(at 50% 40%, rgba(15, 23, 42, 0.95) 0px, transparent 100%);
+        radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.12) 0px, transparent 52%),
+        radial-gradient(at 100% 0%, rgba(5, 150, 105, 0.12) 0px, transparent 52%),
+        radial-gradient(at 50% 100%, rgba(14, 165, 233, 0.10) 0px, transparent 58%);
     font-family: var(--font-body);
-    animation: fadeIn 0.4s ease-out;
+    animation: fadeIn 0.35s ease-out;
 }
 
 /* =========================================================
@@ -220,13 +219,13 @@
    AUTH FORMS (LOGIN & SIGNUP)
 ========================================================= */
 .auth-card {
-    max-width: min(440px, 94vw);
+    max-width: min(460px, 94vw);
     width: 100%;
     background: #ffffff;
-    border-radius: var(--radius-xl);
-    padding: clamp(24px, 3.5vh, 36px) clamp(18px, 3vw, 32px);
-    box-shadow: 0 20px 35px -5px rgba(0, 0, 0, 0.4), 0 10px 10px -5px rgba(0, 0, 0, 0.2);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 18px;
+    padding: clamp(24px, 3.5vh, 36px) clamp(20px, 3vw, 34px);
+    box-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.08), 0 4px 12px -4px rgba(37, 99, 235, 0.06);
+    border: 1px solid #e2e8f0;
     box-sizing: border-box;
     animation: fadeIn 0.35s ease-out;
 }
@@ -418,12 +417,21 @@
 }
 
 .auth-btn-brand {
-    background: #7c3aed;
+    background: #2563eb;
     color: white;
 }
 .auth-btn-brand:hover:not(:disabled) {
-    background: #6d28d9;
-    box-shadow: 0 4px 12px rgba(124, 58, 237, 0.35);
+    background: #1d4ed8;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+}
+
+.btn-admin {
+    background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+    color: #ffffff;
+}
+.btn-admin:hover:not(:disabled) {
+    background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%);
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
 }
 
 /* =========================================================

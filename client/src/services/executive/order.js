@@ -1,50 +1,75 @@
-import api from "../api";
+import api, { clearApiReadCache, getCacheEpoch } from "../api";
 
-// In-Memory Fast Cache with Stale-While-Revalidate (15s TTL)
+// In-Memory Fast Cache with In-Flight Coalescing (25s TTL + global mutation epoch)
 const executiveCache = new Map();
-const CACHE_TTL = 15000;
+const inFlightExec = new Map();
+const CACHE_TTL = 25000;
 
 export const clearExecutiveCache = () => {
     executiveCache.clear();
+    clearApiReadCache();
 };
 
 const cachedGet = async (url, config = {}) => {
     const key = `GET:${url}:${config.params ? JSON.stringify(config.params) : ""}`;
     const now = Date.now();
+    const epoch = getCacheEpoch();
     const hit = executiveCache.get(key);
 
-    if (hit && now - hit.timestamp < CACHE_TTL) {
-        // Return cached response instantly and revalidate in background
-        api.get(url, config).then((fresh) => {
-            executiveCache.set(key, { data: fresh, timestamp: Date.now() });
-        }).catch(() => {});
+    if (hit && hit.epoch === epoch && now - hit.timestamp < CACHE_TTL) {
         return hit.data;
     }
 
-    const res = await api.get(url, config);
-    executiveCache.set(key, { data: res, timestamp: now });
-    return res;
+    if (inFlightExec.has(key)) {
+        return inFlightExec.get(key);
+    }
+
+    const reqPromise = api.get(url, config)
+        .then((res) => {
+            executiveCache.set(key, { data: res, timestamp: Date.now(), epoch: getCacheEpoch() });
+            return res;
+        })
+        .finally(() => {
+            inFlightExec.delete(key);
+        });
+
+    inFlightExec.set(key, reqPromise);
+    return reqPromise;
 };
 
 const cachedPost = async (url, payload = {}) => {
     const key = `POST:${url}:${JSON.stringify(payload)}`;
     const now = Date.now();
+    const epoch = getCacheEpoch();
     const hit = executiveCache.get(key);
 
-    if (hit && now - hit.timestamp < CACHE_TTL) {
-        api.post(url, payload).then((fresh) => {
-            executiveCache.set(key, { data: fresh, timestamp: Date.now() });
-        }).catch(() => {});
+    if (hit && hit.epoch === epoch && now - hit.timestamp < CACHE_TTL) {
         return hit.data;
     }
 
-    const res = await api.post(url, payload);
-    executiveCache.set(key, { data: res, timestamp: now });
-    return res;
+    if (inFlightExec.has(key)) {
+        return inFlightExec.get(key);
+    }
+
+    const reqPromise = api.post(url, payload)
+        .then((res) => {
+            executiveCache.set(key, { data: res, timestamp: Date.now(), epoch: getCacheEpoch() });
+            return res;
+        })
+        .finally(() => {
+            inFlightExec.delete(key);
+        });
+
+    inFlightExec.set(key, reqPromise);
+    return reqPromise;
 };
 
 export const fetchAllExecutiveOrders = () => {
     return cachedPost("/executive/orders");
+};
+
+export const fetchExecutiveSummaryOrders = () => {
+    return cachedPost("/executive/orders", { summaryOnly: true, lite: true });
 };
 
 export const fetchAllExecutivePendingOrders = () => {
@@ -105,6 +130,18 @@ export const rejectExecutiveOrderUnitVerification = async (data) => {
 export const addExecutiveOrder = async (data) => {
     clearExecutiveCache();
     return api.post("/executive/order/add", data);
+};
+
+export const fetchProductTemplates = () => {
+    return api.get("/executive/product-templates");
+};
+
+export const createExecutiveBatchCart = async (formDataOrPayload) => {
+    clearExecutiveCache();
+    const isFormData = typeof FormData !== "undefined" && formDataOrPayload instanceof FormData;
+    return api.post("/executive/order/batch-cart", formDataOrPayload, {
+        headers: isFormData ? { "Content-Type": "multipart/form-data" } : { "Content-Type": "application/json" },
+    });
 };
 
 export const fetchAllMediators = () => {
@@ -254,6 +291,11 @@ export const rejectExecutiveUnitReview = async (data) => {
 export const updateExecutiveMediatorCommissionRate = async (mediatorId, commissionPerOrder) => {
     clearExecutiveCache();
     return api.put(`/executive/mediators/${mediatorId}/commission-rate`, { commissionPerOrder });
+};
+
+export const verifyExecutiveMediatorReturnUnit = async (mediatorId, data) => {
+    clearExecutiveCache();
+    return api.post(`/executive/mediators/${mediatorId}/verify-return`, data);
 };
 
 // Anuj Executive: Brand Order Batch Verification Queue

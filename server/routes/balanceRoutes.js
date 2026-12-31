@@ -8,6 +8,8 @@ const {
     verifyBalance,
     rejectBalance,
     getTeamMediators,
+    getBalanceBrands,
+    getBalanceExecutives,
 } = require("../controllers/balanceController");
 
 // All balance routes require authentication
@@ -18,5 +20,7 @@ router.get("/my-transactions", getMyTransactions);
 router.post("/verify/:id", verifyBalance);
 router.post("/reject/:id", rejectBalance);
 router.get("/team-mediators", getTeamMediators);
+router.get("/brands", getBalanceBrands);
+router.get("/executives", getBalanceExecutives);
 
 module.exports = router;

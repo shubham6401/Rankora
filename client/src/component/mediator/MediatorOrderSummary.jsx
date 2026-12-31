@@ -1,6 +1,17 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchMediatorSummary } from "../../services/mediator/orders";
+import {
+    AnalyticsIcon,
+    PackageIcon,
+    SendIcon,
+    RefreshIcon,
+    ClockIcon,
+    CheckCircleIcon,
+    WalletIcon,
+    FileTextIcon,
+    ArrowUpRightIcon,
+} from "../common/Icons";
 import "../../styles/orderSummary.css";
 
 export default function MediatorOrderSummary() {
@@ -54,18 +65,18 @@ export default function MediatorOrderSummary() {
         {
             title: "New Offers",
             subtitle: "Stage 1",
-            icon: "📥",
+            icon: <PackageIcon size={16} />,
             units: summary.newAssignedUnits || 0,
             ordersCount: summary.newAssignedOrders || 0,
             path: "/mediator-neworders",
             actionLabel: "Review & Accept",
             className: "status-card-pending",
-            barColor: "#94a3b8",
+            barColor: "#64748b",
         },
         {
             title: "In Progress",
             subtitle: "Stage 2",
-            icon: "🚀",
+            icon: <SendIcon size={16} />,
             units: summary.inProgressUnits || 0,
             ordersCount: summary.inProgressOrders || 0,
             path: "/mediator-pending-orders",
@@ -76,46 +87,46 @@ export default function MediatorOrderSummary() {
         {
             title: "Pending Refund",
             subtitle: "Stage 3",
-            icon: "🔄",
+            icon: <RefreshIcon size={16} />,
             units: summary.pendingRefundUnits || 0,
             ordersCount: summary.pendingRefundOrders || 0,
             path: "/mediator-refund_pending-orders",
-            actionLabel: "Submit Reviews",
+            actionLabel: "Submit Proofs",
             className: "status-card-refund",
-            barColor: "#8b5cf6",
+            barColor: "#0284c7",
         },
         {
             title: "Pending Verification",
             subtitle: "Stage 4",
-            icon: "⏳",
+            icon: <ClockIcon size={16} />,
             units: summary.pendingVerificationUnits || 0,
             ordersCount: summary.pendingVerificationOrders || 0,
             path: "/mediator-pending-verification",
             actionLabel: "Awaiting Review",
             className: "status-card-verify",
-            barColor: "#6366f1",
+            barColor: "#4f46e5",
         },
         {
             title: "Completed",
             subtitle: "Stage 5",
-            icon: "✅",
+            icon: <CheckCircleIcon size={16} />,
             units: summary.completedUnits || 0,
             ordersCount: summary.completedOrders || 0,
             path: "/mediator-completed-orders",
             actionLabel: "View Completed",
             className: "status-card-completed",
-            barColor: "#10b981",
+            barColor: "#059669",
         },
         {
             title: "Settled Orders",
             subtitle: "Stage 6",
-            icon: "💰",
+            icon: <WalletIcon size={16} />,
             units: summary.settledUnits || 0,
             ordersCount: summary.settledOrders || 0,
             path: "/mediator-settled-orders",
             actionLabel: "View Settled",
             className: "status-card-settled",
-            barColor: "#059669",
+            barColor: "#10b981",
         },
     ];
 
@@ -125,7 +136,7 @@ export default function MediatorOrderSummary() {
             <div className="summary-header">
                 <div>
                     <h2 className="summary-title">
-                        📊 Mediator Summary
+                        <AnalyticsIcon size={17} style={{ color: "#2563eb" }} /> Mediator Operations Summary
                     </h2>
                     <p className="summary-subtitle">
                         Order pipeline, unit counts, and settled payouts
@@ -197,7 +208,7 @@ export default function MediatorOrderSummary() {
                     title="Click to view and upload proofs for rejected order refunds"
                 >
                     <div className="summary-alert-content">
-                        <span className="summary-alert-icon">↩️</span>
+                        <span className="summary-alert-icon"><RefreshIcon size={17} /></span>
                         <div>
                             <div className="summary-alert-title">
                                 Rejected Orders: {summary.pendingPaymentUnits} Unit(s) Pending Return Refund
@@ -265,11 +276,12 @@ export default function MediatorOrderSummary() {
                             onClick={() => navigate("/mediator-assigned-orders-breakdown")}
                             className="btn-breakdown-page"
                         >
-                            <span>📋 View Detailed Assigned Orders Breakdown</span>
+                            <FileTextIcon size={14} />
+                            <span>View Detailed Assigned Orders Breakdown</span>
                             <span style={{ backgroundColor: "rgba(255,255,255,0.2)", padding: "1px 7px", borderRadius: "10px", fontSize: "11px" }}>
                                 {orders.length} Orders
                             </span>
-                            <span>↗</span>
+                            <ArrowUpRightIcon size={13} />
                         </button>
 
                         <button
@@ -277,12 +289,12 @@ export default function MediatorOrderSummary() {
                             onClick={() => setShowDetails(!showDetails)}
                             className="btn-quick-preview"
                         >
-                            {showDetails ? "▲ Hide Quick Preview" : "▼ Quick Preview Inline"}
+                            {showDetails ? "Hide Quick Preview" : "Quick Preview Inline"}
                         </button>
                     </div>
 
                     <div style={{ fontSize: "12px", color: "var(--slate-500)" }}>
-                        💡 <i>Tip: Click any status card to jump straight into action and manage those units.</i>
+                        <i>Tip: Click any status card to jump straight into action and manage those units.</i>
                     </div>
                 </div>
 
@@ -400,7 +412,8 @@ export default function MediatorOrderSummary() {
                                                             }}
                                                             title="Open product link in new tab"
                                                         >
-                                                            🛍️ View Product ↗
+                                                            <span>View Product</span>
+                                                            <ArrowUpRightIcon size={12} />
                                                         </a>
                                                     ) : (
                                                         <span style={{ fontSize: "11px", color: "var(--slate-400)", fontStyle: "italic" }}>No link</span>

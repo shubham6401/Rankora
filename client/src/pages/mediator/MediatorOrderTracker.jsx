@@ -280,19 +280,19 @@ export default function MediatorOrderTracker() {
                 </div>
 
                 <div className="saas-card" style={{ padding: "16px 18px" }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "11px", fontWeight: 600, color: "#6b7280", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "11px", fontWeight: 600, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.04em" }}>
                         <span>Used Amount (Placed)</span>
-                        <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: "#111827" }} />
+                        <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: "#2563eb" }} />
                     </div>
-                    <div style={{ fontSize: "24px", fontWeight: 700, color: "#111827", marginTop: "5px", letterSpacing: "-0.02em" }}>
+                    <div style={{ fontSize: "24px", fontWeight: 700, color: "#1e3a8a", marginTop: "5px", letterSpacing: "-0.02em" }}>
                         ₹{(summary.usedAmount || 0).toLocaleString("en-IN")}
                     </div>
-                    <div style={{ marginTop: "6px", height: "4px", borderRadius: "999px", background: "#f3f4f6", overflow: "hidden" }}>
+                    <div style={{ marginTop: "6px", height: "4px", borderRadius: "999px", background: "#eff6ff", overflow: "hidden" }}>
                         <div
                             style={{
                                 width: `${summary.totalAmountPaid > 0 ? Math.min(100, Math.round(((summary.usedAmount || 0) / summary.totalAmountPaid) * 100)) : 0}%`,
                                 height: "100%",
-                                background: "#111827",
+                                background: "#2563eb",
                             }}
                         />
                     </div>
@@ -1107,7 +1107,7 @@ export default function MediatorOrderTracker() {
                                 <button type="button" onClick={() => setShowPayLeftModal(false)} style={{ padding: "8px 14px", borderRadius: "8px", border: "1px solid #cbd5e1", background: "#fff", fontWeight: "700", cursor: "pointer" }}>
                                     Cancel
                                 </button>
-                                <button type="submit" disabled={paySubmitting} style={{ padding: "8px 16px", borderRadius: "8px", border: "none", background: "#0f172a", color: "#fff", fontWeight: "700", cursor: "pointer" }}>
+                                <button type="submit" disabled={paySubmitting} style={{ padding: "8px 16px", borderRadius: "8px", border: "none", background: "linear-gradient(135deg, #059669, #047857)", color: "#fff", fontWeight: "700", cursor: "pointer", boxShadow: "0 4px 12px rgba(5, 150, 105, 0.22)" }}>
                                     {paySubmitting ? "Sending..." : "Submit Payment to Executive"}
                                 </button>
                             </div>

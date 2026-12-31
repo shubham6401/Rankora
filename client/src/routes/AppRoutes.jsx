@@ -1,72 +1,82 @@
+import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import ProtectedRoutes from "./ProtectedRoutes";
 import AppLayout from "../component/layout/AppLayout";
 
-// Landing & General Public Pages
+// Eager public & primary entry routes for immediate first paint
 import LandingPage from "../pages/LandingPage";
 import RoleSelection from "../pages/RoleSelection";
-
-// Mediator Pages (Instant in-memory navigation, zero network chunk delay)
-import Dashboard from "../pages/mediator/Dashboard";
-import OrderSubmission from "../pages/mediator/OrderSubmission";
-import RefundSubmission from "../pages/mediator/RefundSubmission";
-import DisplayOrderDetails from "../pages/mediator/DisplayOrderDetails";
-import SignUP from "../pages/mediator/SignUp";
 import Login from "../pages/mediator/Login";
-import MediatorDashboard from "../pages/mediator/MediatorDashboard";
-import MediatorPendingOrders from "../pages/mediator/MediatorPendingOrders";
-import MediatorRefundPendingOrders from "../pages/mediator/MediatorRefundPendingOrders";
-import MediatorCompletedOrders from "../pages/mediator/MediatorCompletedOrders";
-import MediatorSettledOrders from "../pages/mediator/MediatorSettledOrders";
-import MediatorEarnings from "../pages/mediator/MediatorEarnings";
-import MediatorPendingPayment from "../pages/mediator/MediatorPendingPayment";
-import MediatorPendingVerification from "../pages/mediator/MediatorPendingVerification";
-import MediatorBalance from "../pages/mediator/MediatorBalance";
-import MediatorDetailedOrdersBreakdown from "../pages/mediator/MediatorDetailedOrdersBreakdown";
-import NewOrders from "../pages/mediator/NewOrders";
-import MediatorPlatformIds from "../pages/mediator/MediatorPlatformIds";
-import MediatorOrderTracker from "../pages/mediator/MediatorOrderTracker";
-
-// Executive Pages (Instant in-memory navigation, zero network chunk delay)
+import SignUP from "../pages/mediator/SignUp";
 import ExecutiveLogin from "../pages/executive/ExecutiveLogin";
 import ExecutiveSignup from "../pages/executive/ExecutiveSignup";
-import ExecutiveDashboard from "../pages/executive/ExecutiveDashboard";
-import AddNewOrder from "../pages/executive/AddNewOrder";
-import PendingOrders from "../pages/executive/PendingOrders";
-import PendingPaymentOrders from "../pages/executive/PendingPaymentOrders";
-import MediatorSentOrders from "../pages/executive/MediatorSentOrders";
-import AssignedOrders from "../pages/executive/AssignedOrders";
-import In_progressOrders from "../pages/executive/In_progressOrders";
-import Pending_refundOrders from "../pages/executive/Pending_refundOrders";
-import ExecutiveVerifyOrders from "../pages/executive/ExecutiveVerifyOrders";
-import ExecutiveVerifyReviews from "../pages/executive/ExecutiveVerifyReviews";
-import ExecutiveInspectOrder from "../pages/executive/ExecutiveInspectOrder";
-import CompletedOrders from "../pages/executive/CompletedOrders";
-import SettledOrders from "../pages/executive/SettledOrders";
-import AllMediator from "../pages/executive/AllMediators";
-import ExecutiveBalance from "../pages/executive/ExecutiveBalance";
-import ExecutiveMediatorEarnings from "../pages/executive/ExecutiveMediatorEarnings";
-import ExecutiveBrands from "../pages/executive/ExecutiveBrands";
-import ExecutiveBrandDetails from "../pages/executive/ExecutiveBrandDetails";
-import ExecutiveAnalytics from "../pages/executive/ExecutiveAnalytics";
-import ExecutiveAddresses from "../pages/executive/ExecutiveAddresses";
-import ExecutiveBrandApprovals from "../pages/executive/ExecutiveBrandApprovals";
-
-// Brand Pages
 import BrandLogin from "../pages/brand/BrandLogin";
 import BrandSignup from "../pages/brand/BrandSignup";
-import BrandDashboard from "../pages/brand/BrandDashboard";
-import BrandAddOrder from "../pages/brand/BrandAddOrder";
-
-// Admin Pages
 import AdminLogin from "../pages/admin/AdminLogin";
-import AdminDashboard from "../pages/admin/AdminDashboard";
+
+// Lazy-loaded role workspaces & heavy reporting routes (code splitting)
+const OrderSubmission = lazy(() => import("../pages/mediator/OrderSubmission"));
+const RefundSubmission = lazy(() => import("../pages/mediator/RefundSubmission"));
+const DisplayOrderDetails = lazy(() => import("../pages/mediator/DisplayOrderDetails"));
+const MediatorDashboard = lazy(() => import("../pages/mediator/MediatorDashboard"));
+const MediatorPendingOrders = lazy(() => import("../pages/mediator/MediatorPendingOrders"));
+const MediatorRefundPendingOrders = lazy(() => import("../pages/mediator/MediatorRefundPendingOrders"));
+const MediatorCompletedOrders = lazy(() => import("../pages/mediator/MediatorCompletedOrders"));
+const MediatorSettledOrders = lazy(() => import("../pages/mediator/MediatorSettledOrders"));
+const MediatorEarnings = lazy(() => import("../pages/mediator/MediatorEarnings"));
+const MediatorPendingPayment = lazy(() => import("../pages/mediator/MediatorPendingPayment"));
+const MediatorPendingVerification = lazy(() => import("../pages/mediator/MediatorPendingVerification"));
+const MediatorBalance = lazy(() => import("../pages/mediator/MediatorBalance"));
+const MediatorDetailedOrdersBreakdown = lazy(() => import("../pages/mediator/MediatorDetailedOrdersBreakdown"));
+const NewOrders = lazy(() => import("../pages/mediator/NewOrders"));
+const MediatorPlatformIds = lazy(() => import("../pages/mediator/MediatorPlatformIds"));
+const MediatorOrderTracker = lazy(() => import("../pages/mediator/MediatorOrderTracker"));
+const MediatorChecklistPage = lazy(() => import("../pages/mediator/MediatorChecklistPage"));
+const ExecutiveChecklistsPage = lazy(() => import("../pages/executive/ExecutiveChecklistsPage"));
+const OrderPlanningPage = lazy(() => import("../pages/planning/OrderPlanningPage"));
+const MessagesPage = lazy(() => import("../pages/common/MessagesPage"));
+
+const ExecutiveDashboard = lazy(() => import("../pages/executive/ExecutiveDashboard"));
+const AddNewOrder = lazy(() => import("../pages/executive/AddNewOrder"));
+const PendingOrders = lazy(() => import("../pages/executive/PendingOrders"));
+const PendingPaymentOrders = lazy(() => import("../pages/executive/PendingPaymentOrders"));
+const MediatorSentOrders = lazy(() => import("../pages/executive/MediatorSentOrders"));
+const AssignedOrders = lazy(() => import("../pages/executive/AssignedOrders"));
+const In_progressOrders = lazy(() => import("../pages/executive/In_progressOrders"));
+const Pending_refundOrders = lazy(() => import("../pages/executive/Pending_refundOrders"));
+const ExecutiveVerifyOrders = lazy(() => import("../pages/executive/ExecutiveVerifyOrders"));
+const ExecutiveVerifyReviews = lazy(() => import("../pages/executive/ExecutiveVerifyReviews"));
+const ExecutiveInspectOrder = lazy(() => import("../pages/executive/ExecutiveInspectOrder"));
+const CompletedOrders = lazy(() => import("../pages/executive/CompletedOrders"));
+const SettledOrders = lazy(() => import("../pages/executive/SettledOrders"));
+const AllMediator = lazy(() => import("../pages/executive/AllMediators"));
+const ExecutiveBalance = lazy(() => import("../pages/executive/ExecutiveBalance"));
+const ExecutiveMediatorEarnings = lazy(() => import("../pages/executive/ExecutiveMediatorEarnings"));
+const ExecutiveBrands = lazy(() => import("../pages/executive/ExecutiveBrands"));
+const ExecutiveBrandDetails = lazy(() => import("../pages/executive/ExecutiveBrandDetails"));
+const ExecutiveAnalytics = lazy(() => import("../pages/executive/ExecutiveAnalytics"));
+const ExecutiveAddresses = lazy(() => import("../pages/executive/ExecutiveAddresses"));
+const ExecutiveBrandApprovals = lazy(() => import("../pages/executive/ExecutiveBrandApprovals"));
+
+const BrandDashboard = lazy(() => import("../pages/brand/BrandDashboard"));
+const BrandAddOrder = lazy(() => import("../pages/brand/BrandAddOrder"));
+const AdminDashboard = lazy(() => import("../pages/admin/AdminDashboard"));
+
+function RouteFallback() {
+    return (
+        <div style={{ padding: "48px 24px", textAlign: "center", color: "#64748b", fontSize: "13.5px", fontWeight: 600 }}>
+            Loading workspace...
+        </div>
+    );
+}
 
 function ProtectedLayout({ children }) {
     return (
         <ProtectedRoutes>
             <AppLayout>
-                {children}
+                <Suspense fallback={<RouteFallback />}>
+                    {children}
+                </Suspense>
             </AppLayout>
         </ProtectedRoutes>
     );
@@ -108,6 +118,9 @@ export default function AppRoutes() {
             <Route path="/mediator-platform-ids" element={<ProtectedLayout><MediatorPlatformIds /></ProtectedLayout>} />
             <Route path="/mediator-tracker" element={<ProtectedLayout><MediatorOrderTracker /></ProtectedLayout>} />
             <Route path="/mediator-order-tracker" element={<ProtectedLayout><MediatorOrderTracker /></ProtectedLayout>} />
+            <Route path="/mediator-planning" element={<ProtectedLayout><OrderPlanningPage /></ProtectedLayout>} />
+            <Route path="/mediator-checklist" element={<ProtectedLayout><MediatorChecklistPage /></ProtectedLayout>} />
+            <Route path="/messages" element={<ProtectedLayout><MessagesPage /></ProtectedLayout>} />
             <Route path="/mediator-assigned-orders-breakdown" element={<ProtectedLayout><MediatorDetailedOrdersBreakdown /></ProtectedLayout>} />
             <Route path="/mediator-detailed-orders" element={<ProtectedLayout><MediatorDetailedOrdersBreakdown /></ProtectedLayout>} />
             <Route path="/mediator-order-submission/:id" element={<ProtectedLayout><OrderSubmission /></ProtectedLayout>} />
@@ -141,6 +154,8 @@ export default function AppRoutes() {
             <Route path="/executive-brand-approvals" element={<ProtectedLayout><ExecutiveBrandApprovals /></ProtectedLayout>} />
             <Route path="/executive-mediator-earnings" element={<ProtectedLayout><ExecutiveMediatorEarnings /></ProtectedLayout>} />
             <Route path="/executive-earnings" element={<ProtectedLayout><ExecutiveMediatorEarnings /></ProtectedLayout>} />
+            <Route path="/executive-planning" element={<ProtectedLayout><OrderPlanningPage /></ProtectedLayout>} />
+            <Route path="/executive-checklists" element={<ProtectedLayout><ExecutiveChecklistsPage /></ProtectedLayout>} />
 
             {/* Admin Routes */}
             <Route path="/admin/login" element={<AdminLogin />} />

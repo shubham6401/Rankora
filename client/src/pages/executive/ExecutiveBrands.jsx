@@ -4,6 +4,17 @@ import * as XLSX from "xlsx";
 import { fetchExecutiveBrandSummary, fetchExecutiveBrandDetails } from "../../services/executive/order";
 import { exportCompleteBrandExcel, exportSellerBrandExcel } from "../../utils/brandExcelExport";
 import { exportBrandCompletedOrdersPdf } from "../../utils/brandPdfExport";
+import {
+    BuildingIcon,
+    DownloadIcon,
+    FileTextIcon,
+    SearchIcon,
+    LayersIcon,
+    ClockIcon,
+    ArrowUpRightIcon,
+    AlertTriangleIcon,
+    AvatarInitial,
+} from "../../component/common/Icons";
 import "../../styles/theme.css";
 
 export default function ExecutiveBrands() {
@@ -146,23 +157,23 @@ export default function ExecutiveBrands() {
                     border: "1px solid var(--slate-200)",
                 }}
             >
-                <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: "4px", background: "linear-gradient(90deg, #2563eb, #38bdf8, #10b981)" }} />
+                <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: "4px", background: "linear-gradient(90deg, #2563eb, #059669)" }} />
 
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
                     <div>
                         <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
-                            <span className="saas-badge" style={{ background: "#eff6ff", color: "#2563eb", border: "1px solid #bfdbfe", fontWeight: 700 }}>
-                                🏢 Brand Operations & Analytics
+                            <span className="saas-badge" style={{ background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", fontWeight: 700 }}>
+                                <BuildingIcon size={12} /> Universal Nexus · Brand Analytics
                             </span>
                             <span style={{ fontSize: "12px", color: "var(--slate-500)", fontWeight: "500" }}>
-                                Brand Level Tracking & Granular Fulfillment Reports
+                                Brand Level Tracking &amp; Granular Fulfillment Reports
                             </span>
                         </div>
-                        <h1 style={{ fontSize: "28px", fontWeight: "800", color: "var(--slate-900)", margin: 0, letterSpacing: "-0.5px" }}>
-                            Brand Overview & Intelligence
+                        <h1 style={{ fontSize: "26px", fontWeight: "800", color: "var(--slate-900)", margin: 0, letterSpacing: "-0.4px" }}>
+                            Brand Overview &amp; Intelligence
                         </h1>
-                        <p style={{ color: "var(--slate-500)", fontSize: "14px", marginTop: "4px", marginBottom: 0 }}>
-                            Monitor completion rates across client brands and download complete data spreadsheets for any brand with one click.
+                        <p style={{ color: "var(--slate-500)", fontSize: "13.5px", marginTop: "4px", marginBottom: 0 }}>
+                            Monitor completion rates across client brands and export master spreadsheets or active-link PDFs cleanly.
                         </p>
                     </div>
 
@@ -172,9 +183,9 @@ export default function ExecutiveBrands() {
                             onClick={exportOverviewExcel}
                             className="saas-btn saas-btn-emerald"
                             disabled={!brands.length}
-                            style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 18px", fontWeight: 700 }}
+                            style={{ display: "flex", alignItems: "center", gap: "8px", padding: "9px 16px", fontWeight: 700 }}
                         >
-                            <span>📊</span>
+                            <DownloadIcon size={14} />
                             <span>Export Brands Summary</span>
                         </button>
                     </div>
@@ -239,14 +250,16 @@ export default function ExecutiveBrands() {
             >
                 <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                     <div style={{ position: "relative", minWidth: "280px" }}>
-                        <span style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--slate-400)" }}>🔍</span>
+                        <span style={{ position: "absolute", left: "11px", top: "50%", transform: "translateY(-50%)", color: "var(--slate-400)", display: "flex" }}>
+                            <SearchIcon size={14} />
+                        </span>
                         <input
                             type="text"
                             placeholder="Search brand name or account..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             className="saas-input"
-                            style={{ paddingLeft: "36px", width: "100%", fontSize: "13px" }}
+                            style={{ paddingLeft: "34px", width: "100%", fontSize: "13px" }}
                         />
                     </div>
 
@@ -320,10 +333,11 @@ export default function ExecutiveBrands() {
                             cursor: "pointer",
                             display: "flex",
                             alignItems: "center",
-                            gap: "4px",
+                            gap: "5px",
                         }}
                     >
-                        <span>✨ Cards</span>
+                        <LayersIcon size={13} />
+                        <span>Cards</span>
                     </button>
                     <button
                         type="button"
@@ -339,10 +353,11 @@ export default function ExecutiveBrands() {
                             cursor: "pointer",
                             display: "flex",
                             alignItems: "center",
-                            gap: "4px",
+                            gap: "5px",
                         }}
                     >
-                        <span>📋 Table</span>
+                        <FileTextIcon size={13} />
+                        <span>Table</span>
                     </button>
                 </div>
             </div>
@@ -362,20 +377,20 @@ export default function ExecutiveBrands() {
                         gap: "8px",
                     }}
                 >
-                    <span>⚠️</span>
+                    <AlertTriangleIcon size={15} />
                     <span>{error}</span>
                 </div>
             )}
 
             {loading ? (
                 <div className="saas-card" style={{ textAlign: "center", padding: "60px 20px" }}>
-                    <div style={{ fontSize: "32px", marginBottom: "12px" }}>⏳</div>
+                    <div style={{ display: "inline-flex", marginBottom: "10px", color: "#2563eb" }}><ClockIcon size={28} /></div>
                     <div style={{ fontSize: "16px", fontWeight: "700", color: "var(--slate-700)" }}>Loading Brand Analytics...</div>
                     <div style={{ fontSize: "13px", color: "var(--slate-500)", marginTop: "4px" }}>Fetching latest brand orders and unit fulfillment data.</div>
                 </div>
             ) : filtered.length === 0 ? (
                 <div className="saas-card" style={{ textAlign: "center", padding: "60px 20px" }}>
-                    <div style={{ fontSize: "32px", marginBottom: "12px" }}>🏷️</div>
+                    <div style={{ display: "inline-flex", marginBottom: "10px", color: "#94a3b8" }}><BuildingIcon size={28} /></div>
                     <div style={{ fontSize: "16px", fontWeight: "700", color: "var(--slate-700)" }}>No Brands Found</div>
                     <div style={{ fontSize: "13px", color: "var(--slate-500)", marginTop: "4px" }}>No brands matched your search keyword or selected filter.</div>
                 </div>
@@ -523,7 +538,7 @@ export default function ExecutiveBrands() {
                                             }}
                                             title="Download Complete Brand Master Excel"
                                         >
-                                            <span>📥</span>
+                                            <DownloadIcon size={13} />
                                             <span>{isDownloading ? "Exporting..." : "Master Excel"}</span>
                                         </button>
 
@@ -541,13 +556,13 @@ export default function ExecutiveBrands() {
                                                 display: "flex",
                                                 alignItems: "center",
                                                 gap: "6px",
-                                                background: "#f5f3ff",
-                                                color: "#6d28d9",
-                                                border: "1px solid #ddd6fe",
+                                                background: "#eff6ff",
+                                                color: "#1d4ed8",
+                                                border: "1px solid #bfdbfe",
                                             }}
                                             title="Download Seller Sheet (exact reference fields with Live Review Link & Review Lived)"
                                         >
-                                            <span>📄</span>
+                                            <FileTextIcon size={13} />
                                             <span>{isDownloading ? "..." : "Seller Sheet"}</span>
                                         </button>
                                     </div>
@@ -567,34 +582,33 @@ export default function ExecutiveBrands() {
                                                 display: "flex",
                                                 alignItems: "center",
                                                 gap: "6px",
-                                                background: "#fff1f2",
-                                                color: "#be123c",
-                                                border: "1px solid #fecdd3",
+                                                background: "#f8fafc",
+                                                color: "#334155",
+                                                border: "1px solid #cbd5e1",
                                             }}
                                             title="Download Completed Orders PDF with active clickable proof & product links"
                                         >
-                                            <span>📑</span>
+                                            <FileTextIcon size={13} />
                                             <span>Completed PDF</span>
                                         </button>
 
                                         <button
                                             type="button"
                                             onClick={() => navigate(`/executive-brands/${bId}`)}
-                                            className="saas-btn saas-btn-outline"
+                                            className="saas-btn"
                                             style={{
                                                 padding: "8px 14px",
                                                 fontSize: "12px",
                                                 fontWeight: 700,
-                                                borderColor: "#bfdbfe",
-                                                color: "#1d4ed8",
-                                                background: "#eff6ff",
+                                                background: "#2563eb",
+                                                color: "#ffffff",
                                                 display: "flex",
                                                 alignItems: "center",
-                                                gap: "4px",
+                                                gap: "5px",
                                             }}
                                         >
                                             <span>Details</span>
-                                            <span>→</span>
+                                            <ArrowUpRightIcon size={13} />
                                         </button>
                                     </div>
                                 </div>

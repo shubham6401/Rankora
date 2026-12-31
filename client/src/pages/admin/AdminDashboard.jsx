@@ -10,6 +10,16 @@ import {
     fetchExecutiveMediatorsApi,
     fetchAllMediatorsApi,
 } from "../../services/admin";
+import {
+    ShieldCheckIcon,
+    DownloadIcon,
+    PlusIcon,
+    UsersIcon,
+    BuildingIcon,
+    KeyIcon,
+    SearchIcon,
+    TrashIcon,
+} from "../../component/common/Icons";
 import "../../styles/theme.css";
 
 export default function AdminDashboard() {
@@ -51,24 +61,6 @@ export default function AdminDashboard() {
 
     const navigate = useNavigate();
 
-    useEffect(() => {
-        loadData();
-    }, []);
-
-    const loadAllMediators = async () => {
-        try {
-            setLoadingAllMediators(true);
-            const res = await fetchAllMediatorsApi();
-            if (res.data?.success) {
-                setAllMediators(res.data.mediators || []);
-            }
-        } catch (err) {
-            console.error("Failed to load all mediators:", err);
-        } finally {
-            setLoadingAllMediators(false);
-        }
-    };
-
     const loadData = async () => {
         try {
             setLoading(true);
@@ -86,6 +78,25 @@ export default function AdminDashboard() {
             }
         } finally {
             setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        loadData();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const loadAllMediators = async () => {
+        try {
+            setLoadingAllMediators(true);
+            const res = await fetchAllMediatorsApi();
+            if (res.data?.success) {
+                setAllMediators(res.data.mediators || []);
+            }
+        } catch (err) {
+            console.error("Failed to load all mediators:", err);
+        } finally {
+            setLoadingAllMediators(false);
         }
     };
 
@@ -286,7 +297,7 @@ export default function AdminDashboard() {
         const wsBrand = XLSX.utils.json_to_sheet(brandData);
         XLSX.utils.book_append_sheet(wb, wsBrand, "Brand Breakdown");
 
-        XLSX.writeFile(wb, `Rankora_Master_Admin_Report_${new Date().toISOString().split("T")[0]}.xlsx`);
+        XLSX.writeFile(wb, `Universal_Nexus_Master_Admin_Report_${new Date().toISOString().split("T")[0]}.xlsx`);
     };
 
     const stats = overview?.globalStats || {};
@@ -311,31 +322,31 @@ export default function AdminDashboard() {
     return (
         <div style={{ padding: "24px 28px 60px", maxWidth: "1440px", margin: "0 auto", boxSizing: "border-box" }}>
             {/* Header Hero Card */}
-            <div className="saas-card" style={{ padding: "24px 28px", marginBottom: "24px", position: "relative", overflow: "hidden" }}>
-                <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: "4px", background: "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)" }} />
+            <div className="saas-card" style={{ padding: "22px 26px", marginBottom: "20px", position: "relative", overflow: "hidden" }}>
+                <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: "4px", background: "linear-gradient(90deg, #2563eb 0%, #059669 100%)" }} />
 
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
                     <div>
                         <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
-                            <span className="saas-badge" style={{ background: "#f5f3ff", color: "#7c3aed", border: "1px solid #ddd6fe" }}>
-                                🛡️ Root Control Console
+                            <span className="saas-badge" style={{ background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe" }}>
+                                <ShieldCheckIcon size={12} /> Universal Nexus · Root Control Console
                             </span>
                             <span style={{ fontSize: "12px", color: "var(--slate-500)", fontWeight: "500" }}>
-                                Global Operations & Executive Authority
+                                Global Operations &amp; Executive Authority
                             </span>
                         </div>
-                        <h1 style={{ fontSize: "26px", fontWeight: "800", color: "var(--slate-900)", margin: 0 }}>
+                        <h1 style={{ fontSize: "24px", fontWeight: "800", color: "var(--slate-900)", margin: 0 }}>
                             System Administration Center
                         </h1>
-                        <p style={{ color: "var(--slate-500)", fontSize: "13.5px", marginTop: "4px", marginBottom: 0 }}>
+                        <p style={{ color: "var(--slate-500)", fontSize: "13px", marginTop: "4px", marginBottom: 0 }}>
                             Create executive team leaders, monitor cross-organization order volumes, and audit fulfillment
                         </p>
 
                         {isSuperAdmin && (
                             <div style={{
                                 marginTop: "12px",
-                                background: "linear-gradient(90deg, #fdf4ff 0%, #faf5ff 100%)",
-                                border: "1px solid #f0abfc",
+                                background: "#eef2ff",
+                                border: "1px solid #c7d2fe",
                                 padding: "8px 14px",
                                 borderRadius: "8px",
                                 display: "flex",
@@ -343,11 +354,11 @@ export default function AdminDashboard() {
                                 gap: "10px",
                                 fontSize: "12.5px"
                             }}>
-                                <span style={{ fontSize: "16px" }}>👑</span>
+                                <KeyIcon size={15} style={{ color: "#4338ca" }} />
                                 <div>
-                                    <span style={{ color: "#86198f", fontWeight: "800" }}>Super Admin Mode:</span>
-                                    <span style={{ color: "#6b21a8", marginLeft: "6px" }}>
-                                        Direct Executive &amp; Mediator login access enabled. Executives created in this session are isolated and hidden from other admin accounts.
+                                    <span style={{ color: "#3730a3", fontWeight: "800" }}>Super Admin Mode:</span>
+                                    <span style={{ color: "#4338ca", marginLeft: "6px" }}>
+                                        Direct Executive &amp; Mediator login access enabled. Private session records stay isolated.
                                     </span>
                                 </div>
                             </div>
@@ -361,7 +372,7 @@ export default function AdminDashboard() {
                             className="saas-btn saas-btn-emerald"
                             disabled={!overview}
                         >
-                            <span>📊</span>
+                            <DownloadIcon size={14} />
                             <span>Export Master Excel</span>
                         </button>
                         <button
@@ -369,12 +380,12 @@ export default function AdminDashboard() {
                             onClick={() => setShowCreateModal(true)}
                             className="saas-btn"
                             style={{
-                                background: "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
+                                background: "#2563eb",
                                 color: "#ffffff",
-                                boxShadow: "0 2px 8px rgba(124, 58, 237, 0.35)"
+                                boxShadow: "0 2px 8px rgba(37, 99, 235, 0.25)"
                             }}
                         >
-                            <span>➕</span>
+                            <PlusIcon size={14} />
                             <span>Create Executive</span>
                         </button>
                     </div>
@@ -457,7 +468,7 @@ export default function AdminDashboard() {
                     </div>
                 </div>
 
-                <div className="saas-card" style={{ padding: "18px 20px", borderLeft: "4px solid #059669" }}>
+                <div className="saas-card" style={{ padding: "16px 18px" }}>
                     <div style={{ color: "#059669", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" }}>COMPLETED UNITS</div>
                     <div style={{ fontSize: "24px", fontWeight: "800", color: "#059669", marginTop: "4px" }}>
                         {loading ? "..." : (stats.completedUnits || 0)}
@@ -467,16 +478,16 @@ export default function AdminDashboard() {
                     </div>
                 </div>
 
-                <div className="saas-card" style={{ padding: "18px 20px", borderLeft: "4px solid #d97706" }}>
-                    <div style={{ color: "#d97706", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" }}>IN PROGRESS</div>
-                    <div style={{ fontSize: "24px", fontWeight: "800", color: "#d97706", marginTop: "4px" }}>
+                <div className="saas-card" style={{ padding: "16px 18px" }}>
+                    <div style={{ color: "#2563eb", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" }}>IN PROGRESS</div>
+                    <div style={{ fontSize: "24px", fontWeight: "800", color: "#2563eb", marginTop: "4px" }}>
                         {loading ? "..." : (stats.inProgressUnits || 0)}
                     </div>
                 </div>
 
-                <div className="saas-card" style={{ padding: "18px 20px" }}>
-                    <div style={{ color: "#7c3aed", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" }}>EXECUTIVES</div>
-                    <div style={{ fontSize: "24px", fontWeight: "800", color: "#7c3aed", marginTop: "4px" }}>
+                <div className="saas-card" style={{ padding: "16px 18px" }}>
+                    <div style={{ color: "#0284c7", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" }}>EXECUTIVES</div>
+                    <div style={{ fontSize: "24px", fontWeight: "800", color: "#0284c7", marginTop: "4px" }}>
                         {loading ? "..." : (stats.totalExecutives || 0)}
                     </div>
                 </div>
@@ -492,20 +503,20 @@ export default function AdminDashboard() {
             {/* Tab Navigation & Search Bar */}
             <div className="saas-card" style={{ padding: "16px 20px", marginBottom: "20px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "14px" }}>
-                    <div style={{ display: "flex", gap: "8px" }}>
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                         <button
                             type="button"
                             onClick={() => setActiveTab("executives")}
                             className="saas-btn"
                             style={{
-                                background: activeTab === "executives" ? "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)" : "var(--slate-100)",
+                                background: activeTab === "executives" ? "#2563eb" : "var(--slate-50)",
                                 color: activeTab === "executives" ? "#ffffff" : "var(--slate-700)",
-                                border: activeTab === "executives" ? "none" : "1px solid var(--slate-200)",
+                                border: activeTab === "executives" ? "1px solid #2563eb" : "1px solid var(--slate-200)",
                                 fontWeight: "700",
-                                fontSize: "13.5px"
+                                fontSize: "13px"
                             }}
                         >
-                            <span>👔</span>
+                            <KeyIcon size={14} />
                             <span>Executive Teams ({(overview?.executiveBreakdown || []).length})</span>
                         </button>
 
@@ -514,14 +525,14 @@ export default function AdminDashboard() {
                             onClick={() => setActiveTab("brands")}
                             className="saas-btn"
                             style={{
-                                background: activeTab === "brands" ? "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)" : "var(--slate-100)",
+                                background: activeTab === "brands" ? "#2563eb" : "var(--slate-50)",
                                 color: activeTab === "brands" ? "#ffffff" : "var(--slate-700)",
-                                border: activeTab === "brands" ? "none" : "1px solid var(--slate-200)",
+                                border: activeTab === "brands" ? "1px solid #2563eb" : "1px solid var(--slate-200)",
                                 fontWeight: "700",
-                                fontSize: "13.5px"
+                                fontSize: "13px"
                             }}
                         >
-                            <span>🏷️</span>
+                            <BuildingIcon size={14} />
                             <span>Brand Portals ({(overview?.brandBreakdown || []).length})</span>
                         </button>
 
@@ -534,28 +545,30 @@ export default function AdminDashboard() {
                                 }}
                                 className="saas-btn"
                                 style={{
-                                    background: activeTab === "mediators" ? "linear-gradient(135deg, #059669 0%, #10b981 100%)" : "var(--slate-100)",
+                                    background: activeTab === "mediators" ? "#059669" : "var(--slate-50)",
                                     color: activeTab === "mediators" ? "#ffffff" : "var(--slate-700)",
-                                    border: activeTab === "mediators" ? "none" : "1px solid var(--slate-200)",
+                                    border: activeTab === "mediators" ? "1px solid #059669" : "1px solid var(--slate-200)",
                                     fontWeight: "700",
-                                    fontSize: "13.5px"
+                                    fontSize: "13px"
                                 }}
                             >
-                                <span>👥</span>
+                                <UsersIcon size={14} />
                                 <span>All Mediators ({overview?.globalStats?.totalMediators || allMediators.length})</span>
                             </button>
                         )}
                     </div>
 
                     <div style={{ position: "relative", minWidth: "260px" }}>
-                        <span style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "var(--slate-400)" }}>🔍</span>
+                        <span style={{ position: "absolute", left: "11px", top: "50%", transform: "translateY(-50%)", color: "var(--slate-400)", display: "flex" }}>
+                            <SearchIcon size={14} />
+                        </span>
                         <input
                             type="text"
                             placeholder={activeTab === "executives" ? "Search executive or team code..." : activeTab === "mediators" ? "Search mediator, code, or team..." : "Search brand name..."}
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             className="saas-input"
-                            style={{ paddingLeft: "36px" }}
+                            style={{ paddingLeft: "34px" }}
                         />
                     </div>
                 </div>
@@ -654,14 +667,13 @@ export default function AdminDashboard() {
                                                 <div style={{ display: "inline-flex", gap: "6px", alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
                                                     {isSuperAdmin && (
                                                         <>
-                                                            {/* Direct Login as Executive (Super Admin Only) */}
                                                             <button
                                                                 type="button"
                                                                 onClick={() => handleImpersonateUser(exec.id, exec.name, "executive")}
                                                                 disabled={impersonatingId === exec.id}
                                                                 className="saas-btn"
                                                                 style={{
-                                                                    background: "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
+                                                                    background: "#2563eb",
                                                                     color: "#ffffff",
                                                                     padding: "5px 10px",
                                                                     fontSize: "12px",
@@ -671,22 +683,20 @@ export default function AdminDashboard() {
                                                                     display: "inline-flex",
                                                                     alignItems: "center",
                                                                     gap: "4px",
-                                                                    boxShadow: "0 1px 3px rgba(79, 70, 229, 0.3)"
                                                                 }}
                                                                 title={`Directly login as executive "${exec.name}"`}
                                                             >
-                                                                <span>⚡</span>
+                                                                <KeyIcon size={12} />
                                                                 <span>{impersonatingId === exec.id ? "Connecting..." : "Login as Exec"}</span>
                                                             </button>
 
-                                                            {/* View / Login as Mediators (Super Admin Only) */}
                                                             <button
                                                                 type="button"
                                                                 onClick={() => handleOpenMediatorsModal(exec)}
                                                                 className="saas-btn"
                                                                 style={{
                                                                     background: "#eff6ff",
-                                                                    color: "#2563eb",
+                                                                    color: "#1d4ed8",
                                                                     border: "1px solid #bfdbfe",
                                                                     padding: "5px 10px",
                                                                     fontSize: "12px",
@@ -699,13 +709,12 @@ export default function AdminDashboard() {
                                                                 }}
                                                                 title={`Inspect and directly login as mediators under "${exec.name}"`}
                                                             >
-                                                                <span>👥</span>
+                                                                <UsersIcon size={12} />
                                                                 <span>Mediators ({exec.mediatorCount})</span>
                                                             </button>
                                                         </>
                                                     )}
 
-                                                    {/* Delete Executive */}
                                                     <button
                                                         type="button"
                                                         onClick={() => handleDeleteExecutive(exec)}
@@ -725,7 +734,7 @@ export default function AdminDashboard() {
                                                         }}
                                                         title={`Delete Executive "${exec.name}" and all related data completely`}
                                                     >
-                                                        <span>🗑️</span>
+                                                        <TrashIcon size={12} />
                                                         <span>Delete</span>
                                                     </button>
                                                 </div>

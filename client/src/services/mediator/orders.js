@@ -1,28 +1,40 @@
-import api from "../api";
+import api, { clearApiReadCache, getCacheEpoch } from "../api";
 
-// In-Memory Fast Cache with Stale-While-Revalidate (15s TTL)
+// In-Memory Fast Cache with In-Flight Coalescing & Global Epoch Invalidation
 const mediatorCache = new Map();
-const CACHE_TTL = 15000;
+const inFlightMed = new Map();
+const CACHE_TTL = 25000;
 
 export const clearMediatorCache = () => {
     mediatorCache.clear();
+    clearApiReadCache();
 };
 
 const cachedGet = async (url, config = {}) => {
     const key = `GET:${url}:${config.params ? JSON.stringify(config.params) : ""}`;
     const now = Date.now();
+    const epoch = getCacheEpoch();
     const hit = mediatorCache.get(key);
 
-    if (hit && now - hit.timestamp < CACHE_TTL) {
-        api.get(url, config).then((fresh) => {
-            mediatorCache.set(key, { data: fresh, timestamp: Date.now() });
-        }).catch(() => {});
+    if (hit && hit.epoch === epoch && now - hit.timestamp < CACHE_TTL) {
         return hit.data;
     }
 
-    const res = await api.get(url, config);
-    mediatorCache.set(key, { data: res, timestamp: now });
-    return res;
+    if (inFlightMed.has(key)) {
+        return inFlightMed.get(key);
+    }
+
+    const reqPromise = api.get(url, config)
+        .then((res) => {
+            mediatorCache.set(key, { data: res, timestamp: Date.now(), epoch: getCacheEpoch() });
+            return res;
+        })
+        .finally(() => {
+            inFlightMed.delete(key);
+        });
+
+    inFlightMed.set(key, reqPromise);
+    return reqPromise;
 };
 
 export const fetchMediatorSummary = () => {
@@ -133,6 +145,15 @@ export const FetchAllPendingReviewOrders = () => {
 export const resubmitMediatorUnitReview = async (id, formData) => {
     clearMediatorCache();
     return api.post(`/mediator/review/resubmit/${id}`, formData, {
+        headers: {
+            "Content-Type": "multipart/form-data",
+        },
+    });
+};
+
+export const submitMediatorReturnRefundProof = async (formData) => {
+    clearMediatorCache();
+    return api.post("/mediator/return-refund-submit", formData, {
         headers: {
             "Content-Type": "multipart/form-data",
         },

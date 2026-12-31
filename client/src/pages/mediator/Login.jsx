@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { loginUser } from "../../services/authService";
+import { UsersIcon } from "../../component/common/Icons";
 import "../../styles/auth.css";
 
 export default function Login() {
@@ -41,21 +42,23 @@ export default function Login() {
         <div className="auth-page-container">
             <div className="auth-card">
                 <div className="auth-header">
-                    <span className="auth-role-pill pill-mediator">Mediator Portal</span>
+                    <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", marginBottom: "10px", padding: "5px 12px", borderRadius: "999px", background: "#ecfdf5", border: "1px solid #a7f3d0", color: "#047857", fontSize: "11.5px", fontWeight: 700 }}>
+                        <UsersIcon size={13} /> Universal Nexus · Mediator
+                    </div>
                     <h1 className="auth-title">Mediator Sign In</h1>
-                    <p className="auth-subtitle">Access your assigned orders and financial settlements</p>
+                    <p className="auth-subtitle">Access daily checklists, assigned orders, and reconciled settlements</p>
                 </div>
 
                 {/* DEMO CREDENTIALS QUICK FILL */}
                 <div className="auth-demo-box">
                     <div className="auth-demo-header">
-                        <span className="auth-demo-badge">✨ Try Demo Account</span>
+                        <span className="auth-demo-badge">Try Demo Account</span>
                         <button 
                             type="button" 
                             className="auth-demo-btn auth-demo-btn-mediator"
                             onClick={handleFillDemo}
                         >
-                            ⚡ Fill Demo Details
+                            Fill Demo Details
                         </button>
                     </div>
                     <div className="auth-demo-details">

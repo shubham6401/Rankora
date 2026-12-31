@@ -11,6 +11,13 @@ import {
     exportSellerBrandExcel,
 } from "../../utils/brandExcelExport";
 import { exportBrandCompletedOrdersPdf } from "../../utils/brandPdfExport";
+import {
+    RefreshIcon,
+    DownloadIcon,
+    FileTextIcon,
+    ShieldCheckIcon,
+    PackageIcon,
+} from "../../component/common/Icons";
 import "../../styles/brandDashboard.css";
 
 export default function ExecutiveBrandDetails() {
@@ -514,7 +521,9 @@ export default function ExecutiveBrandDetails() {
                                 <h1 className="brand-hero-title" style={{ fontSize: "26px", margin: 0 }}>
                                     {brandDisplayName}
                                 </h1>
-                                <span className="brand-verified-chip">✓ Verified Brand</span>
+                                <span className="brand-verified-chip" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                    <ShieldCheckIcon size={12} /> Verified Brand
+                                </span>
                                 {brand?.role && (
                                     <span style={{ fontSize: "11px", fontWeight: "700", background: "#f1f5f9", color: "#475569", padding: "2px 8px", borderRadius: "4px" }}>
                                         {brand.role.toUpperCase()}
@@ -551,7 +560,7 @@ export default function ExecutiveBrandDetails() {
                         className="brand-refresh-btn"
                         title="Refresh real-time data"
                     >
-                        <span>🔄</span>
+                        <RefreshIcon size={14} />
                         <span>Refresh Data</span>
                     </button>
 
@@ -562,7 +571,7 @@ export default function ExecutiveBrandDetails() {
                         disabled={!orders.length}
                         title="Exports granular columns including all screenshot URLs, profile links and order IDs"
                     >
-                        <span>📥</span>
+                        <DownloadIcon size={14} />
                         <span>Complete Brand Master Excel</span>
                     </button>
 
@@ -571,10 +580,10 @@ export default function ExecutiveBrandDetails() {
                         onClick={handleDownloadSellerExcel}
                         className="saas-btn"
                         disabled={!orders.length}
-                        style={{ background: "#f5f3ff", color: "#6d28d9", border: "1px solid #ddd6fe", fontWeight: 700 }}
+                        style={{ background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", fontWeight: 700 }}
                         title="Download Seller Report matching the exact reference sheet columns"
                     >
-                        <span>📄</span>
+                        <FileTextIcon size={14} />
                         <span>Seller Excel</span>
                     </button>
 
@@ -583,10 +592,10 @@ export default function ExecutiveBrandDetails() {
                         onClick={handleDownloadCompletedPdf}
                         className="saas-btn"
                         disabled={!orders.length}
-                        style={{ background: "#fff1f2", color: "#be123c", border: "1px solid #fecdd3", fontWeight: 700 }}
+                        style={{ background: "#f8fafc", color: "#334155", border: "1px solid #cbd5e1", fontWeight: 700 }}
                         title="Download Completed Orders PDF with active clickable proof & product links"
                     >
-                        <span>📑</span>
+                        <FileTextIcon size={14} />
                         <span>Completed Orders PDF</span>
                     </button>
                 </div>
@@ -606,7 +615,7 @@ export default function ExecutiveBrandDetails() {
                 >
                     <div className="brand-kpi-top">
                         <span className="brand-kpi-label">Total Campaigns</span>
-                        <div className="brand-kpi-icon">📦</div>
+                        <div className="brand-kpi-icon"><PackageIcon size={15} /></div>
                     </div>
                     <div className="brand-kpi-val">{orders.length}</div>
                     <div className="brand-kpi-sub">

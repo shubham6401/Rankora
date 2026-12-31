@@ -9,7 +9,7 @@ const balanceTransactionSchema = new mongoose.Schema(
         },
         senderRole: {
             type: String,
-            enum: ["executive", "mediator"],
+            enum: ["executive", "mediator", "brand"],
             required: true,
         },
         receiver: {
@@ -19,13 +19,19 @@ const balanceTransactionSchema = new mongoose.Schema(
         },
         receiverRole: {
             type: String,
-            enum: ["executive", "mediator"],
+            enum: ["executive", "mediator", "brand"],
             required: true,
         },
         teamCode: {
             type: String,
-            required: true,
+            required: false,
             trim: true,
+            default: "GENERAL",
+        },
+        brandName: {
+            type: String,
+            trim: true,
+            default: null,
         },
         amount: {
             type: Number,
@@ -34,7 +40,7 @@ const balanceTransactionSchema = new mongoose.Schema(
         },
         direction: {
             type: String,
-            enum: ["executive_to_mediator", "mediator_to_executive"],
+            enum: ["executive_to_mediator", "mediator_to_executive", "executive_to_brand", "brand_to_executive"],
             required: true,
         },
         reason: {

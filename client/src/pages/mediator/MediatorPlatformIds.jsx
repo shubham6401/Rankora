@@ -5,6 +5,18 @@ import {
     updateMediatorPlatformId,
     deleteMediatorPlatformId,
 } from "../../services/mediator/orders";
+import {
+    SearchIcon,
+    ClockIcon,
+    CreditCardIcon,
+    ArrowUpRightIcon,
+    CopyIcon,
+    EditIcon,
+    TrashIcon,
+    AlertTriangleIcon,
+    CheckCircleIcon,
+    PlusIcon,
+} from "../../component/common/Icons";
 import "../../styles/ordersTable.css";
 
 const PLATFORMS = [
@@ -35,10 +47,6 @@ export default function MediatorPlatformIds() {
         profileUrl: "",
     });
 
-    useEffect(() => {
-        loadPlatformIds();
-    }, []);
-
     const loadPlatformIds = async () => {
         try {
             setLoading(true);
@@ -53,6 +61,13 @@ export default function MediatorPlatformIds() {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        const t = setTimeout(() => {
+            loadPlatformIds();
+        }, 0);
+        return () => clearTimeout(t);
+    }, []);
 
     const handleOpenAddModal = () => {
         setEditingId(null);
@@ -347,23 +362,24 @@ export default function MediatorPlatformIds() {
                         onChange={(e) => setSearchQuery(e.target.value)}
                         style={{
                             width: "100%",
-                            padding: "8px 12px 8px 32px",
+                            padding: "8px 12px 8px 34px",
                             borderRadius: "6px",
                             border: "1px solid #cbd5e1",
                             fontSize: "13px",
                             outline: "none",
+                            boxSizing: "border-box",
                         }}
                     />
-                    <span style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }}>
-                        🔍
+                    <span style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8", display: "flex" }}>
+                        <SearchIcon size={14} />
                     </span>
                 </div>
             </div>
 
-            {/* Platform ID Cards Grid */}
+            {/* Platform IDs Horizontal Table */}
             {loading ? (
                 <div style={{ textAlign: "center", padding: "60px 0", color: "#64748b" }}>
-                    <div style={{ fontSize: "32px", marginBottom: "8px" }}>⏳</div>
+                    <div style={{ display: "inline-flex", marginBottom: "8px", color: "#2563eb" }}><ClockIcon size={26} /></div>
                     <div style={{ fontWeight: 700 }}>Loading Registered Platform IDs...</div>
                 </div>
             ) : filteredIds.length === 0 ? (
@@ -374,7 +390,7 @@ export default function MediatorPlatformIds() {
                     padding: "48px 24px",
                     textAlign: "center",
                 }}>
-                    <div style={{ fontSize: "40px", marginBottom: "12px" }}>💳</div>
+                    <div style={{ display: "inline-flex", marginBottom: "10px", color: "#94a3b8" }}><CreditCardIcon size={30} /></div>
                     <h3 style={{ fontSize: "16px", fontWeight: 700, color: "#1e293b", margin: "0 0 6px 0" }}>
                         No Platform IDs Found
                     </h3>
@@ -388,180 +404,186 @@ export default function MediatorPlatformIds() {
                         onClick={handleOpenAddModal}
                         style={{
                             padding: "8px 16px",
-                            borderRadius: "6px",
+                            borderRadius: "8px",
                             backgroundColor: "#2563eb",
                             color: "#ffffff",
                             fontWeight: 700,
                             border: "none",
                             cursor: "pointer",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
                         }}
                     >
-                        + Add Your First Buyer ID
+                        <PlusIcon size={14} /> Add Your First Buyer ID
                     </button>
                 </div>
             ) : (
-                <div style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
-                    gap: "18px",
-                }}>
-                    {filteredIds.map((item) => {
-                        const styleInfo = getPlatformStyle(item.platform);
-                        const isActive = item.status === "active";
-                        return (
-                            <div
-                                key={item._id}
-                                style={{
-                                    background: "#ffffff",
-                                    borderRadius: "12px",
-                                    border: isActive ? "1px solid #e2e8f0" : "1.5px solid #fecaca",
-                                    padding: "18px",
-                                    display: "flex",
-                                    flexDirection: "column",
-                                    justifyContent: "space-between",
-                                    boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
-                                    transition: "all 0.15s ease",
-                                }}
-                            >
-                                <div>
-                                    {/* Top Row: Platform & Status Badge */}
-                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                                        <span style={{
-                                            backgroundColor: styleInfo.badgeBg,
-                                            color: styleInfo.badgeColor,
-                                            border: `1px solid ${styleInfo.border}`,
-                                            fontWeight: 700,
-                                            fontSize: "12px",
-                                            padding: "3px 10px",
-                                            borderRadius: "6px",
-                                            display: "inline-flex",
-                                            alignItems: "center",
-                                            gap: "4px",
-                                        }}>
-                                            {styleInfo.icon} {item.platform}
-                                        </span>
-
-                                        <span style={{
-                                            backgroundColor: isActive ? "#ecfdf5" : "#fef2f2",
-                                            color: isActive ? "#047857" : "#b91c1c",
-                                            border: `1px solid ${isActive ? "#a7f3d0" : "#fecaca"}`,
-                                            fontWeight: 700,
-                                            fontSize: "11px",
-                                            padding: "2px 8px",
-                                            borderRadius: "12px",
-                                            display: "inline-flex",
-                                            alignItems: "center",
-                                            gap: "4px",
-                                        }}>
-                                            <span>{isActive ? "●" : "✕"}</span>
-                                            <span>{isActive ? "Active" : "Inactive"}</span>
-                                        </span>
-                                    </div>
-
-                                    {/* Buyer Profile Name */}
-                                    <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.03em" }}>
-                                        Buyer Profile Name
-                                    </div>
-                                    <h3 style={{ fontSize: "17px", fontWeight: 800, color: "#0f172a", margin: "2px 0 8px 0" }}>
-                                        {item.profileName}
-                                    </h3>
-
-                                    {/* Buyer Profile URL */}
-                                    {item.profileUrl ? (
-                                        <div style={{ margin: "6px 0 10px 0" }}>
-                                            <a
-                                                href={item.profileUrl.startsWith("http") ? item.profileUrl : `https://${item.profileUrl}`}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                style={{
-                                                    fontSize: "12.5px",
-                                                    color: "#2563eb",
-                                                    textDecoration: "none",
+                <div className="datagrid-card" style={{ background: "#ffffff", borderRadius: "12px", border: "1px solid #e2e8f0", overflow: "hidden" }}>
+                    <div className="table-scroll-touch">
+                        <table className="datagrid-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+                            <thead>
+                                <tr style={{ background: "#f8fafc", borderBottom: "1.5px solid #e2e8f0", textAlign: "left" }}>
+                                    <th style={{ padding: "11px 14px", width: "44px", color: "#64748b" }}>#</th>
+                                    <th style={{ padding: "11px 14px" }}>Platform</th>
+                                    <th style={{ padding: "11px 14px" }}>Buyer Profile Name</th>
+                                    <th style={{ padding: "11px 14px" }}>Status</th>
+                                    <th style={{ padding: "11px 14px" }}>Profile Access</th>
+                                    <th style={{ padding: "11px 14px", textAlign: "right" }}>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {filteredIds.map((item, idx) => {
+                                    const styleInfo = getPlatformStyle(item.platform);
+                                    const isActive = item.status === "active";
+                                    const safeHref = item.profileUrl
+                                        ? item.profileUrl.startsWith("http")
+                                            ? item.profileUrl
+                                            : `https://${item.profileUrl}`
+                                        : null;
+                                    return (
+                                        <tr key={item._id} style={{ borderBottom: "1px solid #f1f5f9", background: isActive ? "#ffffff" : "#fef2f2" }}>
+                                            <td style={{ padding: "11px 14px", color: "#94a3b8", fontWeight: 600 }}>{idx + 1}</td>
+                                            <td style={{ padding: "11px 14px" }}>
+                                                <span style={{
+                                                    backgroundColor: styleInfo.badgeBg,
+                                                    color: styleInfo.badgeColor,
+                                                    border: `1px solid ${styleInfo.border}`,
+                                                    fontWeight: 700,
+                                                    fontSize: "11.5px",
+                                                    padding: "3px 10px",
+                                                    borderRadius: "6px",
+                                                    display: "inline-flex",
+                                                    alignItems: "center",
+                                                    gap: "4px",
+                                                }}>
+                                                    {item.platform}
+                                                </span>
+                                            </td>
+                                            <td style={{ padding: "11px 14px" }}>
+                                                <div style={{ fontWeight: 700, color: "#0f172a", fontSize: "13.5px" }}>{item.profileName}</div>
+                                                {!isActive && item.deactivationReason && (
+                                                    <div style={{ fontSize: "11px", color: "#991b1b", marginTop: "2px", display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                                                        <AlertTriangleIcon size={11} /> {item.deactivationReason}
+                                                    </div>
+                                                )}
+                                            </td>
+                                            <td style={{ padding: "11px 14px" }}>
+                                                <span style={{
+                                                    backgroundColor: isActive ? "#ecfdf5" : "#fef2f2",
+                                                    color: isActive ? "#047857" : "#b91c1c",
+                                                    border: `1px solid ${isActive ? "#a7f3d0" : "#fecaca"}`,
+                                                    fontWeight: 700,
+                                                    fontSize: "11.5px",
+                                                    padding: "3px 10px",
+                                                    borderRadius: "999px",
                                                     display: "inline-flex",
                                                     alignItems: "center",
                                                     gap: "5px",
-                                                    fontWeight: 600,
-                                                    maxWidth: "100%",
-                                                    overflow: "hidden",
-                                                    textOverflow: "ellipsis",
-                                                    whiteSpace: "nowrap",
-                                                }}
-                                            >
-                                                <span>🔗</span>
-                                                <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                                                    {item.profileUrl.replace(/^https?:\/\//, "")}
+                                                }}>
+                                                    <CheckCircleIcon size={11} />
+                                                    <span>{isActive ? "Active" : "Inactive"}</span>
                                                 </span>
-                                                <span>↗</span>
-                                            </a>
-                                        </div>
-                                    ) : (
-                                        <div style={{ fontSize: "12px", color: "#94a3b8", fontStyle: "italic", margin: "6px 0" }}>
-                                            No profile URL provided
-                                        </div>
-                                    )}
-
-                                    {/* Inactive Callout from Executive */}
-                                    {!isActive && (
-                                        <div style={{
-                                            marginTop: "10px",
-                                            padding: "8px 10px",
-                                            background: "#fef2f2",
-                                            border: "1px solid #fecaca",
-                                            borderRadius: "6px",
-                                            fontSize: "11.5px",
-                                            color: "#991b1b",
-                                        }}>
-                                            <b>⚠️ Deactivated by Executive:</b>{" "}
-                                            {item.deactivationReason || "Contact your executive to re-activate this buyer profile."}
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* Footer Action Buttons */}
-                                <div style={{
-                                    display: "flex",
-                                    justifyContent: "flex-end",
-                                    gap: "8px",
-                                    borderTop: "1px solid #f1f5f9",
-                                    paddingTop: "12px",
-                                    marginTop: "14px",
-                                }}>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleOpenEditModal(item)}
-                                        style={{
-                                            padding: "6px 14px",
-                                            fontSize: "12px",
-                                            fontWeight: 600,
-                                            borderRadius: "6px",
-                                            border: "1px solid #cbd5e1",
-                                            backgroundColor: "#ffffff",
-                                            color: "#334155",
-                                            cursor: "pointer",
-                                        }}
-                                    >
-                                        ✏️ Edit
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleDelete(item._id)}
-                                        style={{
-                                            padding: "6px 14px",
-                                            fontSize: "12px",
-                                            fontWeight: 600,
-                                            borderRadius: "6px",
-                                            border: "1px solid #fecaca",
-                                            backgroundColor: "#fff1f2",
-                                            color: "#b91c1c",
-                                            cursor: "pointer",
-                                        }}
-                                    >
-                                        🗑️ Delete
-                                    </button>
-                                </div>
-                            </div>
-                        );
-                    })}
+                                            </td>
+                                            <td style={{ padding: "11px 14px" }}>
+                                                {safeHref ? (
+                                                    <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
+                                                        <a
+                                                            href={safeHref}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            style={{
+                                                                display: "inline-flex",
+                                                                alignItems: "center",
+                                                                gap: "5px",
+                                                                padding: "5px 10px",
+                                                                borderRadius: "6px",
+                                                                background: "#eff6ff",
+                                                                border: "1px solid #bfdbfe",
+                                                                color: "#1d4ed8",
+                                                                fontSize: "11.5px",
+                                                                fontWeight: 700,
+                                                                textDecoration: "none",
+                                                            }}
+                                                            title="Open linked buyer profile"
+                                                        >
+                                                            <span>Open Profile</span>
+                                                            <ArrowUpRightIcon size={12} />
+                                                        </a>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                navigator.clipboard?.writeText(safeHref);
+                                                                setSuccessToast("Profile link copied cleanly.");
+                                                                setTimeout(() => setSuccessToast(""), 2000);
+                                                            }}
+                                                            style={{
+                                                                padding: "5px 8px",
+                                                                borderRadius: "6px",
+                                                                border: "1px solid #e2e8f0",
+                                                                background: "#f8fafc",
+                                                                color: "#475569",
+                                                                cursor: "pointer",
+                                                                display: "inline-flex",
+                                                                alignItems: "center",
+                                                            }}
+                                                            title="Copy buyer profile link"
+                                                        >
+                                                            <CopyIcon size={12} />
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <span style={{ fontSize: "12px", color: "#94a3b8" }}>Not Linked</span>
+                                                )}
+                                            </td>
+                                            <td style={{ padding: "11px 14px", textAlign: "right" }}>
+                                                <div style={{ display: "inline-flex", gap: "6px" }}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleOpenEditModal(item)}
+                                                        style={{
+                                                            padding: "5px 11px",
+                                                            fontSize: "12px",
+                                                            fontWeight: 600,
+                                                            borderRadius: "6px",
+                                                            border: "1px solid #bfdbfe",
+                                                            backgroundColor: "#eff6ff",
+                                                            color: "#1d4ed8",
+                                                            cursor: "pointer",
+                                                            display: "inline-flex",
+                                                            alignItems: "center",
+                                                            gap: "4px",
+                                                        }}
+                                                    >
+                                                        <EditIcon size={12} /> Edit
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleDelete(item._id)}
+                                                        style={{
+                                                            padding: "5px 11px",
+                                                            fontSize: "12px",
+                                                            fontWeight: 600,
+                                                            borderRadius: "6px",
+                                                            border: "1px solid #fecaca",
+                                                            backgroundColor: "#fff1f2",
+                                                            color: "#b91c1c",
+                                                            cursor: "pointer",
+                                                            display: "inline-flex",
+                                                            alignItems: "center",
+                                                            gap: "4px",
+                                                        }}
+                                                    >
+                                                        <TrashIcon size={12} /> Delete
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             )}
 

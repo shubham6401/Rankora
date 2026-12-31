@@ -3,6 +3,8 @@ const Order = require("../models/order");
 const BalanceTransaction = require("../models/balanceTransaction");
 const User = require("../models/user");
 const { isUnitReviewVerified, resolveInclusiveUnitPrice } = require("../utils/platformFees");
+const { safePostChatAndNotify, safeNotify } = require("../utils/commHelper");
+const { computeMediatorLedger } = require("../utils/earningsHelper");
 
 // ==========================================
 // HELPER: SANITIZE / REDACT UNIT SPECIFICATIONS FOR MEDIATORS
@@ -125,6 +127,21 @@ const acceptOrder = async (req, res, next) => {
 
         order.recalculateSummary();
         await order.save();
+
+        if (order.createdBy) {
+            await safeNotify({
+                userId: order.createdBy,
+                userRole: "executive",
+                teamCode: order.teamCode,
+                senderId: mediatorId,
+                senderName: req.user.name,
+                title: `Order Accepted • ${order.productName}`,
+                body: `${req.user.name || "Mediator"} accepted ${countToAccept} unit(s) of "${order.productName}" → In Progress.`,
+                type: "general",
+                linkPath: "/executive-in_progress-orders",
+                meta: { orderId: String(order._id), quantity: countToAccept },
+            });
+        }
 
         const populatedOrder = await Order.findById(order._id)
             .populate("brandUserId", "name brand role")
@@ -396,6 +413,21 @@ const submitRefundDetails = async (req, res, next) => {
         order.recalculateSummary();
         await order.save();
 
+        if (order.createdBy) {
+            await safeNotify({
+                userId: order.createdBy,
+                userRole: "executive",
+                teamCode: order.teamCode,
+                senderId: mediatorId,
+                senderName: req.user.name,
+                title: `Proofs Submitted • ${order.productName}`,
+                body: `${req.user.name || "Mediator"} submitted delivery & review proofs for ${unit.orderId || order.productName}.`,
+                type: "general",
+                linkPath: "/executive-verify-orders",
+                meta: { orderId: String(order._id) },
+            });
+        }
+
         return res.status(200).json({
             success: true,
             message: "Successfully submitted refund proofs for verification",
@@ -487,9 +519,20 @@ const resubmitUnitReview = async (req, res, next) => {
         }
 
         const newScreenshot = req.file?.path || req.body.productReviewScreenshot || null;
-        const newLiveUrl = req.body.liveReviewUrl || req.body.reviewerProfileUrl || null;
+        let newLiveUrl = req.body.liveReviewUrl || req.body.reviewerProfileUrl || null;
+        if (newLiveUrl !== null) {
+            newLiveUrl = String(newLiveUrl).trim();
+            if (newLiveUrl && !/^https?:\/\//i.test(newLiveUrl)) {
+                newLiveUrl = `https://${newLiveUrl}`;
+            }
+        }
 
-        if (!newScreenshot && !newLiveUrl && !unit.postDeliveryDetails?.productReviewScreenshot) {
+        const existingPostDetails =
+            unit.postDeliveryDetails && typeof unit.postDeliveryDetails.toObject === "function"
+                ? unit.postDeliveryDetails.toObject()
+                : { ...(unit.postDeliveryDetails || {}) };
+
+        if (!newScreenshot && !newLiveUrl && !existingPostDetails?.productReviewScreenshot) {
             return res.status(400).json({
                 success: false,
                 message: "Please provide updated review screenshot or review/profile link",
@@ -502,7 +545,7 @@ const resubmitUnitReview = async (req, res, next) => {
         }
 
         // Preserve previous review in reviewHistory if it hasn't already been snapshotted identically
-        const prevShot = unit.postDeliveryDetails?.productReviewScreenshot || null;
+        const prevShot = existingPostDetails?.productReviewScreenshot || null;
         const prevUrl = unit.liveReviewUrl || unit.reviewerProfileUrl || null;
         const lastHist = unit.reviewHistory[unit.reviewHistory.length - 1];
         const alreadySnapshotted =
@@ -515,7 +558,7 @@ const resubmitUnitReview = async (req, res, next) => {
                 productReviewScreenshot: prevShot,
                 liveReviewUrl: prevUrl,
                 reviewerProfileUrl: unit.reviewerProfileUrl || null,
-                submittedAt: unit.reviewSubmittedAt || unit.submittedForVerificationAt || now,
+                submittedAt: unit.reviewResubmittedAt || unit.reviewSubmittedAt || unit.submittedForVerificationAt || now,
                 rejectedAt: unit.rejectedAt || now,
                 rejectionReason: unit.reviewRejectionReason || "Updated by mediator",
             });
@@ -523,32 +566,55 @@ const resubmitUnitReview = async (req, res, next) => {
 
         if (newScreenshot) {
             unit.postDeliveryDetails = {
-                ...(unit.postDeliveryDetails || {}),
                 success: true,
                 productReviewScreenshot: newScreenshot,
+                invoiceScreenshot: existingPostDetails.invoiceScreenshot || null,
+                sellerFeedbackScreenShot: existingPostDetails.sellerFeedbackScreenShot || null,
             };
         }
-        if (newLiveUrl && newLiveUrl.trim()) {
-            unit.liveReviewUrl = newLiveUrl.trim();
-            unit.reviewerProfileUrl = newLiveUrl.trim();
+        if (newLiveUrl) {
+            unit.liveReviewUrl = newLiveUrl;
+            unit.reviewerProfileUrl = newLiveUrl;
         }
 
         unit.reviewStatus = "pending";
         unit.reviewLived = false;
         unit.reviewRejectionReason = null;
+        unit.rejectedAt = null;
         unit.reviewSubmittedAt = now;
+        unit.reviewResubmittedAt = now;
         if (unit.status !== "pending_review_verification" && unit.status !== "completed") {
             unit.status = "pending_review_verification";
         }
 
+        order.markModified("orderUnits");
         order.recalculateSummary();
         await order.save();
+
+        const targetExecId = unit.assignedExecutiveId || order.createdBy;
+        if (targetExecId) {
+            await safePostChatAndNotify({
+                teamCode: order.teamCode,
+                senderId: mediatorId,
+                senderName: req.user.name,
+                senderRole: "mediator",
+                receiverId: targetExecId,
+                receiverName: order.executiveName || "Executive",
+                receiverRole: "executive",
+                message: `Resubmitted review proof for "${order.productName}" (Order ID: ${unit.orderId || unit._id}). Ready for Verify Reviews check.`,
+                messageType: "review_alert",
+                metadata: { orderId: order._id, unitId: String(unit._id), linkPath: "/executive-verify-reviews" },
+                notifyTitle: `Review Resubmitted by ${req.user.name}`,
+                notifyBody: `"${order.productName}" review proof updated — ready for verification.`,
+                notifyType: "review_resubmitted",
+            });
+        }
 
         return res.status(200).json({
             success: true,
             message: "Updated review submitted! Both old and new reviews are visible to the Executive.",
             order: sanitizeForMediator(order),
-            unit,
+            unit: typeof unit.toObject === "function" ? unit.toObject() : unit,
         });
     } catch (err) {
         next(err);
@@ -693,6 +759,28 @@ const rejectOrder = async (req, res, next) => {
 
         order.recalculateSummary();
         await order.save();
+
+        if (order.createdBy) {
+            await safePostChatAndNotify({
+                teamCode: order.teamCode,
+                senderId: mediatorId,
+                senderName: req.user.name,
+                senderRole: "mediator",
+                receiverId: order.createdBy,
+                receiverName: order.executiveName || "Executive",
+                receiverRole: "executive",
+                message: `Returned ${countToReject} unit(s) of "${order.productName}" (${refundRequired ? "advance received — refund proof required" : "returned cleanly to unassigned pool"}).`,
+                messageType: refundRequired ? "refund_alert" : "new_order",
+                metadata: {
+                    orderId: order._id,
+                    quantity: countToReject,
+                    linkPath: refundRequired ? "/executive-mediator-sent" : "/executive-pending-orders",
+                },
+                notifyTitle: refundRequired ? `Order Returned (Refund Due) • ${order.productName}` : `Order Declined • ${order.productName}`,
+                notifyBody: `${req.user.name || "Mediator"} returned ${countToReject} unit(s) of "${order.productName}".`,
+                notifyType: "general",
+            });
+        }
 
         const populatedOrder = await Order.findById(order._id)
             .populate("brandUserId", "name brand role")
@@ -839,6 +927,24 @@ const submitMediatorPayment = async (req, res, next) => {
 
         await order.save();
 
+        if (order.createdBy) {
+            await safePostChatAndNotify({
+                teamCode: order.teamCode,
+                senderId: mediatorId,
+                senderName: req.user.name,
+                senderRole: "mediator",
+                receiverId: order.createdBy,
+                receiverName: order.executiveName || "Executive",
+                receiverRole: "executive",
+                message: `Refund return payment proof submitted for "${order.productName}" (${pendingUnits.length} unit(s)).${message ? ` Note: ${message}` : ""}`,
+                messageType: "refund_alert",
+                metadata: { orderId: order._id, quantity: pendingUnits.length, linkPath: "/executive-mediator-sent" },
+                notifyTitle: `Refund Return Proof from ${req.user.name}`,
+                notifyBody: `${pendingUnits.length} unit(s) refund proof submitted for "${order.productName}".`,
+                notifyType: "general",
+            });
+        }
+
         const populatedOrder = await Order.findById(order._id)
             .populate("brandUserId", "name brand role")
             .populate("createdBy", "name email teamCode")
@@ -867,9 +973,11 @@ const getMediatorSummary = async (req, res, next) => {
                 { "orderUnits.refundedByMediatorId": mediatorId },
             ],
         })
+            .select(
+                "brand brandUserId createdBy executiveName productName orderPlatform price basePrice quantity approvalStatus paymentBreakdown.inclusiveUnitPrice paymentBreakdown.totalPayable summary createdAt orderUnits._id orderUnits.status orderUnits.mediatorId orderUnits.refundedByMediatorId orderUnits.settlementStatus orderUnits.settlementAmount orderUnits.rejectedAt orderUnits.returnReason orderUnits.orderId orderUnits.reviewerName orderUnits.assignedAt orderUnits.orderedAt orderUnits.completedAt"
+            )
             .populate("brandUserId", "name brand role")
-            .populate("createdBy", "name email teamCode")
-            .populate("orderUnits.mediatorId", "name mediatorCode teamCode")
+            .populate("createdBy", "name teamCode")
             .sort({ createdAt: -1 })
             .lean();
 
@@ -1396,338 +1504,148 @@ const confirmSettlementPayment = async (req, res, next) => {
 const getMediatorEarnings = async (req, res, next) => {
     try {
         const mediatorId = req.user.id || req.user._id;
-        const medIdStr = mediatorId.toString();
 
         const mediatorUser = await User.findById(mediatorId)
             .select("name mediatorCode teamCode email phone role commissionPerOrder")
             .lean();
-        const commissionPerOrder =
-            mediatorUser?.commissionPerOrder !== undefined && mediatorUser?.commissionPerOrder !== null
-                ? Number(mediatorUser.commissionPerOrder)
-                : 30;
 
-        // Find all orders that have units assigned to this mediator or refunded by this mediator
-        const orders = await Order.find({
-            $or: [
-                { "orderUnits.mediatorId": mediatorId },
-                { "orderUnits.refundedByMediatorId": mediatorId },
-            ],
-        })
-            .populate("brandUserId", "name brand role")
-            .populate("orderUnits.settledBy", "name")
-            .sort({ createdAt: -1 })
-            .lean();
+        const [orders, balanceTransactions] = await Promise.all([
+            Order.find({
+                $or: [
+                    { "orderUnits.mediatorId": mediatorId },
+                    { "orderUnits.refundedByMediatorId": mediatorId },
+                    { "orderUnits.refundHistory.mediatorId": mediatorId },
+                ],
+            })
+                .populate("brandUserId", "name brand role")
+                .populate("orderUnits.mediatorId", "name mediatorCode")
+                .populate("orderUnits.settledBy", "name")
+                .sort({ createdAt: -1 })
+                .lean(),
+            BalanceTransaction.find({
+                $or: [{ sender: mediatorId }, { receiver: mediatorId }],
+            })
+                .populate("sender", "name mediatorCode role")
+                .populate("receiver", "name mediatorCode role")
+                .sort({ createdAt: -1 })
+                .lean(),
+        ]);
 
-        let totalUnitsAssigned = 0;
-        let completedUnitsCount = 0;
-        let settledUnitsCount = 0;
-        let pendingConfirmationUnitsCount = 0;
-        let unsettledUnitsCount = 0;
-
-        let totalSettledAmount = 0;
-        let totalPendingConfirmationAmount = 0;
-        let estimatedUnsettledAmount = 0;
-
-        let assignedPendingAcceptCount = 0;
-        let assignedPendingAcceptValue = 0;
-        let inProgressCount = 0;
-        let inProgressValue = 0;
-        let pendingRefundCount = 0;
-        let pendingRefundValue = 0;
-        let pendingVerificationCount = 0;
-        let pendingVerificationValue = 0;
-        let pendingReviewVerificationCount = 0;
-        let pendingReviewVerificationValue = 0;
-        let completedValue = 0;
-        let cancelledCount = 0;
-        let cancelledValue = 0;
-        let refundReturnedVerifiedCount = 0;
-        let refundReturnedVerifiedValue = 0;
-        let refundReturnPendingCount = 0;
-        let refundReturnPendingValue = 0;
-
-        let totalAdvanceSentForOrders = 0;
-        let placedOrdersCount = 0;
-        let placedOrdersValue = 0;
-
-        const payoutUnitsList = [];
-        const paymentHistory = [];
-
-        orders.forEach((order) => {
-            const basePrice = resolveInclusiveUnitPrice(order) || parseFloat(order.price) || 0;
-            (order.orderUnits || []).forEach((unit) => {
-                const uMedId = (unit.mediatorId?._id || unit.mediatorId)?.toString();
-                const uRefundMedId = (unit.refundedByMediatorId?._id || unit.refundedByMediatorId)?.toString();
-                const isMine = uMedId === medIdStr || uRefundMedId === medIdStr;
-                if (!isMine) return;
-
-                const actualPrice = parseFloat(
-                    unit.purchasePrice !== undefined && unit.purchasePrice !== null
-                        ? unit.purchasePrice
-                        : (unit.totalPurchasedAmount !== undefined && unit.totalPurchasedAmount !== null ? unit.totalPurchasedAmount : basePrice)
-                ) || basePrice;
-
-                totalUnitsAssigned++;
-                const hadAdvancePayment =
-                    Boolean(unit.paymentScreenshot) ||
-                    ["assigned", "in_progress", "pending_refund", "pending_verification", "pending_review_verification", "completed", "pending_payment"].includes(unit.status);
-
-                if (hadAdvancePayment) {
-                    totalAdvanceSentForOrders += basePrice;
-                    paymentHistory.push({
-                        id: `${order._id}-${unit._id}-adv`,
-                        type: "order_advance",
-                        direction: "in",
-                        label: `Advance Received • ${order.productName}`,
-                        amount: basePrice,
-                        status: "verified",
-                        date: unit.paymentSentAt || unit.assignedAt || order.createdAt,
-                        note: unit.paymentMessage || `Order ${unit.orderId || order.brand}`,
-                        screenshot: unit.paymentScreenshot || null,
-                        counterparty: order.executiveName || "Executive",
-                    });
-                }
-
-                const isCancelledOrReturned =
-                    unit.status === "pending_payment" ||
-                    uRefundMedId === medIdStr ||
-                    Boolean(unit.returnReason) ||
-                    (Boolean(unit.rejectedAt) && !["in_progress", "pending_refund", "pending_verification", "pending_review_verification", "completed"].includes(unit.status));
-
-                if (isCancelledOrReturned && unit.status !== "completed") {
-                    const refVal = Number(unit.actualRefundAmount ?? basePrice) || 0;
-                    cancelledCount++;
-                    cancelledValue += refVal;
-                    if (unit.mediatorPaymentStatus === "verified") {
-                        refundReturnedVerifiedCount++;
-                        refundReturnedVerifiedValue += refVal;
-                        paymentHistory.push({
-                            id: `${order._id}-${unit._id}-refv`,
-                            type: "refund_return",
-                            direction: "out",
-                            label: `Refund Returned • ${order.productName}`,
-                            amount: refVal,
-                            status: "verified",
-                            date: unit.mediatorPaymentSentAt || unit.rejectedAt || order.updatedAt,
-                            note: unit.mediatorMessage || unit.returnReason || "",
-                            screenshot: unit.mediatorPaymentScreenshot || null,
-                            counterparty: order.executiveName || "Executive",
-                        });
-                    } else if (unit.status === "pending_payment") {
-                        refundReturnPendingCount++;
-                        refundReturnPendingValue += refVal;
-                        if (unit.mediatorPaymentScreenshot || unit.mediatorPaymentSentAt) {
-                            paymentHistory.push({
-                                id: `${order._id}-${unit._id}-refp`,
-                                type: "refund_return",
-                                direction: "out",
-                                label: `Pending Refund Return • ${order.productName}`,
-                                amount: refVal,
-                                status: "pending",
-                                date: unit.mediatorPaymentSentAt || unit.rejectedAt || order.updatedAt,
-                                note: unit.mediatorMessage || unit.returnReason || "",
-                                screenshot: unit.mediatorPaymentScreenshot || null,
-                                counterparty: order.executiveName || "Executive",
-                            });
-                        }
-                    }
-                } else if (unit.status === "assigned") {
-                    assignedPendingAcceptCount++;
-                    assignedPendingAcceptValue += actualPrice;
-                } else if (unit.status === "in_progress") {
-                    inProgressCount++;
-                    inProgressValue += actualPrice;
-                    placedOrdersCount++;
-                    placedOrdersValue += actualPrice;
-                } else if (unit.status === "pending_refund") {
-                    pendingRefundCount++;
-                    pendingRefundValue += actualPrice;
-                    placedOrdersCount++;
-                    placedOrdersValue += actualPrice;
-                } else if (unit.status === "pending_verification") {
-                    pendingVerificationCount++;
-                    pendingVerificationValue += actualPrice;
-                    placedOrdersCount++;
-                    placedOrdersValue += actualPrice;
-                } else if (unit.status === "pending_review_verification") {
-                    pendingReviewVerificationCount++;
-                    pendingReviewVerificationValue += actualPrice;
-                    placedOrdersCount++;
-                    placedOrdersValue += actualPrice;
-                } else if (unit.status === "completed") {
-                    completedUnitsCount++;
-                    completedValue += actualPrice;
-                    placedOrdersCount++;
-                    placedOrdersValue += actualPrice;
-
-                    const unitRate = unit.settlementStatus === "settled" || unit.settlementStatus === "pending_confirmation"
-                        ? parseFloat(unit.settlementAmount || commissionPerOrder)
-                        : commissionPerOrder;
-
-                    const payoutItem = {
-                        _id: unit._id,
-                        orderDocId: order._id,
-                        productName: order.productName,
-                        brand: order.brand,
-                        orderPlatform: order.orderPlatform,
-                        productLink: order.productLink,
-                        price: actualPrice,
-                        orderId: unit.orderId || "N/A",
-                        reviewerName: unit.reviewerName || "N/A",
-                        settlementStatus: unit.settlementStatus || "unsettled",
-                        settlementAmount: unitRate,
-                        settlementScreenshot: unit.settlementScreenshot || null,
-                        settlementMessage: unit.settlementMessage || null,
-                        settlementBatchId: unit.settlementBatchId || null,
-                        settledAt: unit.settledAt || null,
-                        mediatorConfirmedAt: unit.mediatorConfirmedAt || null,
-                        completedAt: unit.completedAt || order.updatedAt,
-                    };
-
-                    if (unit.settlementStatus === "settled") {
-                        settledUnitsCount++;
-                        const sAmt = parseFloat(unit.settlementAmount || 0);
-                        totalSettledAmount += sAmt;
-                        paymentHistory.push({
-                            id: `${order._id}-${unit._id}-settle`,
-                            type: "commission_payout",
-                            direction: "in",
-                            label: `Commission Settled • ${unit.orderId || order.productName}`,
-                            amount: sAmt,
-                            status: "verified",
-                            date: unit.settledAt || unit.completedAt || order.updatedAt,
-                            note: unit.settlementMessage || unit.settlementBatchId || "",
-                            screenshot: unit.settlementScreenshot || null,
-                            counterparty: order.executiveName || "Executive",
-                        });
-                    } else if (unit.settlementStatus === "pending_confirmation") {
-                        pendingConfirmationUnitsCount++;
-                        const pAmt = parseFloat(unit.settlementAmount || 0);
-                        totalPendingConfirmationAmount += pAmt;
-                        paymentHistory.push({
-                            id: `${order._id}-${unit._id}-settlep`,
-                            type: "commission_payout",
-                            direction: "in",
-                            label: `Commission Payout Sent • ${unit.orderId || order.productName}`,
-                            amount: pAmt,
-                            status: "pending",
-                            date: unit.settledAt || unit.completedAt || order.updatedAt,
-                            note: unit.settlementMessage || unit.settlementBatchId || "",
-                            screenshot: unit.settlementScreenshot || null,
-                            counterparty: order.executiveName || "Executive",
-                        });
-                    } else {
-                        unsettledUnitsCount++;
-                        estimatedUnsettledAmount += commissionPerOrder;
-                    }
-
-                    payoutUnitsList.push(payoutItem);
-                }
-            });
+        const ledger = computeMediatorLedger({
+            mediatorUser: mediatorUser || { _id: mediatorId, name: req.user.name, teamCode: req.user.teamCode },
+            orders,
+            balanceTransactions,
+            perspective: "mediator",
         });
-
-        // Balance Transactions (Advance & Adjustments between Executive and Mediator)
-        const balanceTransactions = await BalanceTransaction.find({
-            $or: [{ sender: mediatorId }, { receiver: mediatorId }],
-        })
-            .populate("sender", "name mediatorCode role")
-            .populate("receiver", "name mediatorCode role")
-            .sort({ createdAt: -1 })
-            .lean();
-
-        let totalBalanceReceived = 0; // Received by mediator (from Executive)
-        let totalBalanceReturned = 0; // Sent by mediator (to Executive)
-        let pendingIncomingBalanceCount = 0;
-        let pendingOutgoingBalanceCount = 0;
-
-        balanceTransactions.forEach((tx) => {
-            const isSender = (tx.sender?._id || tx.sender)?.toString() === medIdStr;
-            const isReceiver = (tx.receiver?._id || tx.receiver)?.toString() === medIdStr;
-
-            paymentHistory.push({
-                id: tx._id?.toString(),
-                type: isReceiver ? "balance_sent" : "balance_returned",
-                direction: isReceiver ? "in" : "out",
-                label: tx.reason || (isReceiver ? "Balance Received" : "Balance Returned"),
-                amount: Number(tx.amount) || 0,
-                status: tx.status,
-                date: tx.verifiedAt || tx.createdAt,
-                note: tx.message || "",
-                screenshot: tx.paymentScreenshot || null,
-                counterparty: isReceiver ? (tx.sender?.name || "Executive") : (tx.receiver?.name || "Executive"),
-            });
-
-            if (isReceiver && tx.status === "verified") {
-                totalBalanceReceived += tx.amount;
-            }
-            if (isReceiver && tx.status === "pending") {
-                pendingIncomingBalanceCount++;
-            }
-            if (isSender && tx.status === "verified") {
-                totalBalanceReturned += tx.amount;
-            }
-            if (isSender && tx.status === "pending") {
-                pendingOutgoingBalanceCount++;
-            }
-        });
-        paymentHistory.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
-
-        const netRemainingBalance = Number((totalBalanceReceived - totalBalanceReturned).toFixed(2));
-        const totalCommissionEarned = Number((totalSettledAmount + totalPendingConfirmationAmount + estimatedUnsettledAmount).toFixed(2));
-        const pendingPayoutAmount = Number((totalPendingConfirmationAmount + estimatedUnsettledAmount).toFixed(2));
-
-        const totalCashInFromExecutive = Number((totalAdvanceSentForOrders + totalBalanceReceived).toFixed(2));
-        const totalCashReturnedToExecutive = Number((refundReturnedVerifiedValue + totalBalanceReturned).toFixed(2));
-        const netCapitalRemaining = Number((totalCashInFromExecutive - placedOrdersValue - totalCashReturnedToExecutive).toFixed(2));
 
         return res.status(200).json({
             success: true,
-            mediator: { ...(mediatorUser || { _id: mediatorId, name: req.user.name, teamCode: req.user.teamCode }), commissionPerOrder },
-            summary: {
-                commissionPerOrder,
-                totalUnitsAssigned,
-                completedUnitsCount,
-                settledUnitsCount,
-                pendingConfirmationUnitsCount,
-                unsettledUnitsCount,
-                totalCommissionEarned,
-                settledPayoutAmount: Number(totalSettledAmount.toFixed(2)),
-                pendingConfirmationPayoutAmount: Number(totalPendingConfirmationAmount.toFixed(2)),
-                estimatedUnsettledPayoutAmount: Number(estimatedUnsettledAmount.toFixed(2)),
-                pendingPayoutAmount,
-                totalBalanceReceived: Number(totalBalanceReceived.toFixed(2)),
-                totalBalanceReturned: Number(totalBalanceReturned.toFixed(2)),
-                netRemainingBalance,
-                pendingIncomingBalanceCount,
-                pendingOutgoingBalanceCount,
-                assignedPendingAcceptCount,
-                assignedPendingAcceptValue: Number(assignedPendingAcceptValue.toFixed(2)),
-                inProgressCount,
-                inProgressValue: Number(inProgressValue.toFixed(2)),
-                pendingRefundCount,
-                pendingRefundValue: Number(pendingRefundValue.toFixed(2)),
-                pendingVerificationCount,
-                pendingVerificationValue: Number(pendingVerificationValue.toFixed(2)),
-                pendingReviewVerificationCount,
-                pendingReviewVerificationValue: Number(pendingReviewVerificationValue.toFixed(2)),
-                completedValue: Number(completedValue.toFixed(2)),
-                activeCapital: Number((inProgressValue + pendingRefundValue + pendingVerificationValue + pendingReviewVerificationValue).toFixed(2)),
-                cancelledCount,
-                cancelledValue: Number(cancelledValue.toFixed(2)),
-                refundReturnedVerifiedCount,
-                refundReturnedVerifiedValue: Number(refundReturnedVerifiedValue.toFixed(2)),
-                refundReturnPendingCount,
-                refundReturnPendingValue: Number(refundReturnPendingValue.toFixed(2)),
-                totalAdvanceSentForOrders: Number(totalAdvanceSentForOrders.toFixed(2)),
-                placedOrdersCount,
-                placedOrdersValue: Number(placedOrdersValue.toFixed(2)),
-                totalCashInFromExecutive,
-                totalCashReturnedToExecutive,
-                netCapitalRemaining,
-            },
-            payoutUnits: sanitizeForMediator(payoutUnitsList),
-            recentBalanceTransactions: balanceTransactions.slice(0, 15),
-            paymentHistory,
+            mediator: { ...(mediatorUser || { _id: mediatorId, name: req.user.name, teamCode: req.user.teamCode }), commissionPerOrder: ledger.commissionPerOrder },
+            summary: ledger.summary,
+            stageUnits: ledger.stageUnits,
+            payoutUnits: sanitizeForMediator(ledger.payoutUnits),
+            recentBalanceTransactions: ledger.recentBalanceTransactions,
+            paymentHistory: ledger.paymentHistory,
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// ==========================================
+// SUBMIT OR UPDATE REFUND RETURN PROOF DIRECTLY FROM EARNINGS / LEDGER
+// ==========================================
+const submitReturnRefundProofForUnit = async (req, res, next) => {
+    try {
+        const mediatorId = String(req.user.id || req.user._id);
+        const { orderDocId, unitId, historyId, amount, message } = req.body || {};
+        const screenshotPath = req.file?.path || req.body?.paymentScreenshot || null;
+
+        if (!orderDocId || !unitId || !screenshotPath) {
+            return res.status(400).json({
+                success: false,
+                message: "orderDocId, unitId, and return payment screenshot are required",
+            });
+        }
+
+        const order = await Order.findById(orderDocId);
+        if (!order) {
+            return res.status(404).json({ success: false, message: "Order not found" });
+        }
+
+        const unit = order.orderUnits.id(unitId) || order.orderUnits.find((u) => u._id.toString() === String(unitId));
+        if (!unit) {
+            return res.status(404).json({ success: false, message: "Order unit not found" });
+        }
+
+        const now = new Date();
+        const baseAdv = resolveInclusiveUnitPrice(order) || parseFloat(order.price) || 0;
+        const parsedAmt = amount !== undefined && amount !== null && !Number.isNaN(Number(amount)) ? Number(amount) : baseAdv;
+        let updated = false;
+
+        if (Array.isArray(unit.refundHistory) && unit.refundHistory.length > 0) {
+            const hist = historyId
+                ? unit.refundHistory.id(historyId) || unit.refundHistory.find((h) => String(h._id) === String(historyId))
+                : unit.refundHistory.find((h) => String(h.mediatorId) === mediatorId);
+            if (hist) {
+                hist.paymentScreenshot = screenshotPath;
+                hist.paymentStatus = "pending";
+                hist.submittedAt = now;
+                hist.refundAmount = parsedAmt;
+                if (message !== undefined) hist.paymentMessage = String(message || "").trim();
+                updated = true;
+            }
+        }
+
+        if (!updated && String(unit.refundedByMediatorId) === mediatorId) {
+            unit.mediatorPaymentScreenshot = screenshotPath;
+            unit.mediatorPaymentStatus = "pending";
+            unit.mediatorPaymentSentAt = now;
+            unit.actualRefundAmount = parsedAmt;
+            if (message !== undefined) unit.mediatorMessage = String(message || "").trim();
+            updated = true;
+        }
+
+        if (!updated && String(unit.mediatorId) === mediatorId && unit.status === "pending_payment") {
+            unit.mediatorPaymentScreenshot = screenshotPath;
+            unit.mediatorPaymentStatus = "pending";
+            unit.mediatorPaymentSentAt = now;
+            unit.actualRefundAmount = parsedAmt;
+            if (message !== undefined) unit.mediatorMessage = String(message || "").trim();
+            updated = true;
+        }
+
+        if (!updated) {
+            return res.status(403).json({
+                success: false,
+                message: "No matching return record found for your mediator account on this unit",
+            });
+        }
+
+        order.markModified("orderUnits");
+        await order.save();
+
+        if (order.createdBy) {
+            await safePostChatAndNotify({
+                teamCode: order.teamCode,
+                senderId: mediatorId,
+                senderName: req.user.name,
+                senderRole: "mediator",
+                receiverId: order.createdBy,
+                receiverName: order.executiveName || "Executive",
+                receiverRole: "executive",
+                message: `Uploaded ₹${parsedAmt.toLocaleString("en-IN")} refund return proof for "${order.productName}".${message ? ` Note: ${message}` : ""} Please verify in Mediator Earnings.`,
+                messageType: "refund_alert",
+                metadata: { orderId: order._id, amount: parsedAmt, linkPath: "/executive-mediator-earnings" },
+                notifyTitle: `Refund Proof Uploaded by ${req.user.name}`,
+                notifyBody: `₹${parsedAmt.toLocaleString("en-IN")} return proof for "${order.productName}" awaiting verification.`,
+                notifyType: "general",
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Refund proof submitted! Waiting for Executive verification.",
         });
     } catch (err) {
         next(err);
@@ -2208,6 +2126,7 @@ module.exports = {
     getMediatorSummary,
     confirmSettlementPayment,
     getMediatorEarnings,
+    submitReturnRefundProofForUnit,
     getMediatorPlatformIds,
     addMediatorPlatformId,
     updateMediatorPlatformId,

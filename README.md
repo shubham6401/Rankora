@@ -1,4 +1,4 @@
-# Rankora — Enterprise Order Operations & Financial Settlement Platform
+# Universal Nexus — Enterprise Order Operations & Financial Settlement Platform
 
 A high-performance, full-stack MERN operations platform designed with multi-role workspaces for **Executive Operations**, **Mediator Network**, and **Brand Partners**.
 
