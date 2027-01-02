@@ -1,10 +1,23 @@
-import { useNavigate, Link } from "react-router-dom";
+import { useEffect } from "react";
+import { useNavigate, Link, Navigate } from "react-router-dom";
 import { APK_DOWNLOAD_URL, isRunningInsideAndroidApp } from "../config/appLinks";
+import { getValidActiveSession } from "../utils/authSession";
 import "../styles/landingPage.css";
 
 export default function LandingPage() {
     const navigate = useNavigate();
     const insideAndroidApp = isRunningInsideAndroidApp();
+    const activeSession = getValidActiveSession();
+
+    useEffect(() => {
+        if (insideAndroidApp && activeSession?.homePath) {
+            navigate(activeSession.homePath, { replace: true });
+        }
+    }, [insideAndroidApp, activeSession, navigate]);
+
+    if (insideAndroidApp && activeSession?.homePath) {
+        return <Navigate to={activeSession.homePath} replace />;
+    }
 
     return (
         <div className="landing-page">
@@ -23,10 +36,10 @@ export default function LandingPage() {
                     </div>
 
                     <button
-                        onClick={() => navigate("/role-selection")}
+                        onClick={() => navigate(activeSession?.homePath || "/role-selection")}
                         className="landing-nav-cta"
                     >
-                        <span>Try Demo / Launch</span>
+                        <span>{activeSession ? "Open Workspace" : "Try Demo / Launch"}</span>
                         <span>→</span>
                     </button>
                 </nav>

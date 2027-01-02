@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { loginExecutiveUser } from "../../services/authService";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, Navigate } from "react-router-dom";
+import { isRunningInsideAndroidApp } from "../../config/appLinks";
+import { getValidActiveSession, persistSession } from "../../utils/authSession";
 import { KeyIcon } from "../../component/common/Icons";
 import "../../styles/auth.css";
 
@@ -12,6 +14,12 @@ export default function ExecutiveLogin() {
     });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
+    const insideAndroidApp = isRunningInsideAndroidApp();
+    const activeSession = insideAndroidApp ? getValidActiveSession() : null;
+
+    if (insideAndroidApp && activeSession?.homePath) {
+        return <Navigate to={activeSession.homePath} replace />;
+    }
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -19,10 +27,12 @@ export default function ExecutiveLogin() {
         setLoading(true);
         try {
             const loginResponse = await loginExecutiveUser(formData);
-            localStorage.removeItem("adminBackupSession");
-            localStorage.setItem("token", loginResponse.data.token);
-            localStorage.setItem("user", JSON.stringify(loginResponse.data.user));
-            navigate("/dashboard-executive");
+            persistSession({
+                token: loginResponse.data.token,
+                user: loginResponse.data.user,
+                adminBackupSession: null,
+            });
+            navigate("/dashboard-executive", { replace: true });
         } catch (err) {
             console.error("Executive login error:", err);
             setError(err.response?.data?.message || "Invalid executive credentials. Please check your details.");

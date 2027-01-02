@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Navigate } from "react-router-dom";
 import { loginAdminApi } from "../../services/admin";
+import { isRunningInsideAndroidApp } from "../../config/appLinks";
+import { getValidActiveSession, persistSession } from "../../utils/authSession";
 import { ShieldIcon, AlertTriangleIcon } from "../../component/common/Icons";
 import "../../styles/auth.css";
 
@@ -10,6 +12,12 @@ export default function AdminLogin() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const navigate = useNavigate();
+    const insideAndroidApp = isRunningInsideAndroidApp();
+    const activeSession = insideAndroidApp ? getValidActiveSession() : null;
+
+    if (insideAndroidApp && activeSession?.homePath) {
+        return <Navigate to={activeSession.homePath} replace />;
+    }
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -23,10 +31,12 @@ export default function AdminLogin() {
             setLoading(true);
             const res = await loginAdminApi(username, password);
             if (res.data.success) {
-                localStorage.removeItem("adminBackupSession");
-                localStorage.setItem("token", res.data.token);
-                localStorage.setItem("user", JSON.stringify(res.data.user));
-                navigate("/admin/dashboard");
+                persistSession({
+                    token: res.data.token,
+                    user: res.data.user,
+                    adminBackupSession: null,
+                });
+                navigate("/admin/dashboard", { replace: true });
             } else {
                 setError(res.data.message || "Failed to log in as admin");
             }

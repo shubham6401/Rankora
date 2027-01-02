@@ -10,6 +10,7 @@ import {
     fetchExecutiveMediatorsApi,
     fetchAllMediatorsApi,
 } from "../../services/admin";
+import { persistSession } from "../../utils/authSession";
 import {
     ShieldCheckIcon,
     DownloadIcon,
@@ -82,7 +83,10 @@ export default function AdminDashboard() {
     };
 
     useEffect(() => {
-        loadData();
+        const t = setTimeout(() => {
+            void loadData();
+        }, 0);
+        return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -203,14 +207,16 @@ export default function AdminDashboard() {
             if (res.data.success) {
                 const currentToken = localStorage.getItem("token");
                 const currentStoredUser = localStorage.getItem("user");
-                localStorage.setItem("adminBackupSession", JSON.stringify({
+                const backupPayload = {
                     token: currentToken,
                     user: JSON.parse(currentStoredUser || "{}"),
                     returnPath: "/admin/dashboard",
-                }));
-
-                localStorage.setItem("token", res.data.token);
-                localStorage.setItem("user", JSON.stringify(res.data.user));
+                };
+                persistSession({
+                    token: res.data.token,
+                    user: res.data.user,
+                    adminBackupSession: backupPayload,
+                });
 
                 if (res.data.user.role === "executive") {
                     navigate("/dashboard-executive");

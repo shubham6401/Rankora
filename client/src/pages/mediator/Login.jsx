@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, Navigate } from "react-router-dom";
 import { loginUser } from "../../services/authService";
+import { isRunningInsideAndroidApp } from "../../config/appLinks";
+import { getValidActiveSession, persistSession } from "../../utils/authSession";
 import { UsersIcon } from "../../component/common/Icons";
 import "../../styles/auth.css";
 
@@ -12,6 +14,12 @@ export default function Login() {
     });
     const [error, setError] = useState("");
     const navigate = useNavigate();
+    const insideAndroidApp = isRunningInsideAndroidApp();
+    const activeSession = insideAndroidApp ? getValidActiveSession() : null;
+
+    if (insideAndroidApp && activeSession?.homePath) {
+        return <Navigate to={activeSession.homePath} replace />;
+    }
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -19,10 +27,12 @@ export default function Login() {
         try {
             setLoading(true);
             const response = await loginUser(formData);
-            localStorage.removeItem("adminBackupSession");
-            localStorage.setItem("token", response.data.token);
-            localStorage.setItem("user", JSON.stringify(response.data.user));
-            navigate("/panel-mediator");
+            persistSession({
+                token: response.data.token,
+                user: response.data.user,
+                adminBackupSession: null,
+            });
+            navigate("/panel-mediator", { replace: true });
         } catch (err) {
             console.error("Mediator login error:", err);
             setError(err.response?.data?.message || "Invalid mediator credentials. Please verify your details.");

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { loginBrandUser } from "../../services/authService";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, Navigate } from "react-router-dom";
+import { isRunningInsideAndroidApp } from "../../config/appLinks";
+import { getValidActiveSession, persistSession } from "../../utils/authSession";
 import { BuildingIcon } from "../../component/common/Icons";
 import "../../styles/auth.css";
 
@@ -12,6 +14,12 @@ export default function BrandLogin() {
     });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
+    const insideAndroidApp = isRunningInsideAndroidApp();
+    const activeSession = insideAndroidApp ? getValidActiveSession() : null;
+
+    if (insideAndroidApp && activeSession?.homePath) {
+        return <Navigate to={activeSession.homePath} replace />;
+    }
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -19,10 +27,12 @@ export default function BrandLogin() {
         try {
             setLoading(true);
             const loginResponse = await loginBrandUser(formData);
-            localStorage.removeItem("adminBackupSession");
-            localStorage.setItem("token", loginResponse.data.token);
-            localStorage.setItem("user", JSON.stringify(loginResponse.data.user));
-            navigate("/dashboard-brand");
+            persistSession({
+                token: loginResponse.data.token,
+                user: loginResponse.data.user,
+                adminBackupSession: null,
+            });
+            navigate("/dashboard-brand", { replace: true });
         } catch (err) {
             console.error("Brand login error:", err);
             setError(err.response?.data?.message || "Invalid brand credentials. Please check your brand key and details.");

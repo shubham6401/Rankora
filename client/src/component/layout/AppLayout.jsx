@@ -3,6 +3,7 @@ import { useLocation, useNavigate, Link } from "react-router-dom";
 import Logout from "../Logout";
 import PopupNotificationManager from "../common/PopupNotificationManager";
 import { isRunningInsideAndroidApp } from "../../config/appLinks";
+import { persistSession } from "../../utils/authSession";
 import {
     DashboardIcon,
     AnalyticsIcon,
@@ -46,8 +47,10 @@ export default function AppLayout({ children }) {
     // Auto-close mobile drawer on route change; keep persistent desktop rail stable
     useEffect(() => {
         if (typeof window !== "undefined" && window.innerWidth < 1024) {
-            setSidebarOpen(false);
+            const t = setTimeout(() => setSidebarOpen(false), 0);
+            return () => clearTimeout(t);
         }
+        return undefined;
     }, [location.pathname]);
 
     const [adminBackup, setAdminBackup] = useState(() => {
@@ -74,30 +77,33 @@ export default function AppLayout({ children }) {
     });
 
     useEffect(() => {
-        try {
-            const raw = localStorage.getItem("adminBackupSession");
-            if (!raw) {
-                setAdminBackup(null);
-                return;
-            }
-            const parsed = JSON.parse(raw);
-            if (
-                parsed &&
-                parsed.token &&
-                parsed.user &&
-                (parsed.user.isSuperAdmin === true ||
-                    parsed.user.username === "AdminShubhamsecreate" ||
-                    parsed.user.name === "AdminShubhamsecreate")
-            ) {
-                setAdminBackup(parsed);
-            } else {
+        const t = setTimeout(() => {
+            try {
+                const raw = localStorage.getItem("adminBackupSession");
+                if (!raw) {
+                    setAdminBackup(null);
+                    return;
+                }
+                const parsed = JSON.parse(raw);
+                if (
+                    parsed &&
+                    parsed.token &&
+                    parsed.user &&
+                    (parsed.user.isSuperAdmin === true ||
+                        parsed.user.username === "AdminShubhamsecreate" ||
+                        parsed.user.name === "AdminShubhamsecreate")
+                ) {
+                    setAdminBackup(parsed);
+                } else {
+                    localStorage.removeItem("adminBackupSession");
+                    setAdminBackup(null);
+                }
+            } catch {
                 localStorage.removeItem("adminBackupSession");
                 setAdminBackup(null);
             }
-        } catch {
-            localStorage.removeItem("adminBackupSession");
-            setAdminBackup(null);
-        }
+        }, 0);
+        return () => clearTimeout(t);
     }, [location.pathname]);
 
     const handleReturnToSuperAdmin = () => {
@@ -106,9 +112,11 @@ export default function AppLayout({ children }) {
             try {
                 const parsed = JSON.parse(raw);
                 if (parsed && parsed.token && parsed.user) {
-                    localStorage.setItem("token", parsed.token);
-                    localStorage.setItem("user", JSON.stringify(parsed.user));
-                    localStorage.removeItem("adminBackupSession");
+                    persistSession({
+                        token: parsed.token,
+                        user: parsed.user,
+                        adminBackupSession: null,
+                    });
                     setAdminBackup(null);
                     navigate(parsed.returnPath || "/admin/dashboard", { replace: true });
                     return;

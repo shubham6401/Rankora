@@ -5,7 +5,7 @@ const User = require("../models/user");
 
 const generateToken = (payload) => {
     return jwt.sign(payload, process.env.JWT_SECRET || "default_jwt_secret", {
-        expiresIn: "7d",
+        expiresIn: "90d",
     });
 };
 

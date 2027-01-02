@@ -1,4 +1,5 @@
 import axios from "axios";
+import { clearSession, restoreSessionIfNeeded } from "../utils/authSession";
 
 let rawApiUrl = import.meta.env.VITE_API_URL || (typeof window !== "undefined" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1" ? "https://rankora-xbvm.onrender.com/api" : "http://localhost:8000/api");
 rawApiUrl = rawApiUrl.trim();
@@ -15,6 +16,7 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
+    restoreSessionIfNeeded();
     const token = localStorage.getItem("token");
     if (token) {
         config.headers.Authorization = `Bearer ${token}`;
@@ -28,11 +30,19 @@ api.interceptors.response.use(
         const status = error?.response?.status;
         const reqUrl = String(error?.config?.url || "");
         const isAuthAttempt = reqUrl.includes("/auth/login") || reqUrl.includes("/auth/signup") || reqUrl.includes("/admin/login");
-        if (status === 401 && !isAuthAttempt && typeof window !== "undefined") {
-            localStorage.removeItem("token");
-            localStorage.removeItem("user");
-            if (!["/role-selection", "/login-mediator", "/login-executive", "/login-brand", "/admin/login"].includes(window.location.pathname)) {
-                window.location.replace("/role-selection");
+        const isHealthPing = reqUrl.includes("/health");
+        if (status === 401 && !isAuthAttempt && !isHealthPing && typeof window !== "undefined") {
+            const sentAuth = String(error?.config?.headers?.Authorization || error?.config?.headers?.authorization || "");
+            const currentToken = localStorage.getItem("token") || "";
+            const isStaleTokenError = Boolean(sentAuth && currentToken && sentAuth !== `Bearer ${currentToken}`);
+            const isMissingHeaderRace = !sentAuth && Boolean(currentToken);
+
+            if (!isStaleTokenError && !isMissingHeaderRace) {
+                clearSession();
+                clearApiReadCache();
+                if (!["/role-selection", "/login-mediator", "/login-executive", "/login-brand", "/admin/login"].includes(window.location.pathname)) {
+                    window.location.replace("/role-selection");
+                }
             }
         }
         return Promise.reject(error);

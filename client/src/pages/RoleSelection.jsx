@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, Navigate } from "react-router-dom";
 import { loginExecutiveUser, loginUser, loginBrandUser } from "../services/authService";
 import { APK_DOWNLOAD_URL, isRunningInsideAndroidApp } from "../config/appLinks";
+import { getValidActiveSession, persistSession } from "../utils/authSession";
 import { ShieldIcon, UsersIcon, BuildingIcon, KeyIcon, ArrowUpRightIcon, DownloadIcon, SmartphoneIcon } from "../component/common/Icons";
 import "../styles/roleSelection.css";
 
@@ -9,26 +10,27 @@ export default function RoleSelection() {
     const navigate = useNavigate();
     const [loggingInRole, setLoggingInRole] = useState(null);
     const insideAndroidApp = isRunningInsideAndroidApp();
+    const activeSession = insideAndroidApp ? getValidActiveSession() : null;
+
+    if (insideAndroidApp && activeSession?.homePath) {
+        return <Navigate to={activeSession.homePath} replace />;
+    }
 
     const handleInstantDemo = async (role) => {
         try {
             setLoggingInRole(role);
-            localStorage.removeItem("adminBackupSession");
             if (role === "executive") {
                 const res = await loginExecutiveUser({ teamCode: "DEMO_EXEC", password: "demo1234" });
-                localStorage.setItem("token", res.data.token);
-                localStorage.setItem("user", JSON.stringify(res.data.user));
-                navigate("/dashboard-executive");
+                persistSession({ token: res.data.token, user: res.data.user, adminBackupSession: null });
+                navigate("/dashboard-executive", { replace: true });
             } else if (role === "mediator") {
                 const res = await loginUser({ mediatorCode: "DEMO_MED", password: "demo1234" });
-                localStorage.setItem("token", res.data.token);
-                localStorage.setItem("user", JSON.stringify(res.data.user));
-                navigate("/panel-mediator");
+                persistSession({ token: res.data.token, user: res.data.user, adminBackupSession: null });
+                navigate("/panel-mediator", { replace: true });
             } else if (role === "brand") {
                 const res = await loginBrandUser({ brand: "DEMO_BRAND", password: "demo1234" });
-                localStorage.setItem("token", res.data.token);
-                localStorage.setItem("user", JSON.stringify(res.data.user));
-                navigate("/dashboard-brand");
+                persistSession({ token: res.data.token, user: res.data.user, adminBackupSession: null });
+                navigate("/dashboard-brand", { replace: true });
             }
         } catch (err) {
             console.error("Instant demo login error:", err);

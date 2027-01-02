@@ -4,6 +4,7 @@ import android.app.DownloadManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -66,6 +67,22 @@ public class MainActivity extends BridgeActivity {
                 }
             }
         });
+    }
+
+    @Override
+    public void onPause() {
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Exception ignored) {}
+        super.onPause();
+    }
+
+    @Override
+    public void onStop() {
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Exception ignored) {}
+        super.onStop();
     }
 
     private void showToast(String message) {
@@ -142,6 +159,34 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void downloadUrl(String url, String fileName) {
             enqueueSystemDownload(url, fileName != null ? fileName : "universal-nexus-file", null);
+        }
+
+        @JavascriptInterface
+        public void saveSession(String sessionJson) {
+            try {
+                SharedPreferences prefs = getSharedPreferences("UniversalNexusAuth", Context.MODE_PRIVATE);
+                prefs.edit().putString("auth_session", sessionJson != null ? sessionJson : "").commit();
+                CookieManager.getInstance().flush();
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public String getSession() {
+            try {
+                SharedPreferences prefs = getSharedPreferences("UniversalNexusAuth", Context.MODE_PRIVATE);
+                return prefs.getString("auth_session", "");
+            } catch (Exception ignored) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void clearSession() {
+            try {
+                SharedPreferences prefs = getSharedPreferences("UniversalNexusAuth", Context.MODE_PRIVATE);
+                prefs.edit().remove("auth_session").commit();
+                CookieManager.getInstance().flush();
+            } catch (Exception ignored) {}
         }
     }
 }

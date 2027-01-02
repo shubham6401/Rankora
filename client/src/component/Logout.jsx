@@ -1,11 +1,14 @@
 import { useNavigate } from "react-router-dom";
+import { clearSession } from "../utils/authSession";
+import { clearApiReadCache } from "../services/api";
 import "../styles/appLayout.css";
 
 export default function Logout({ className }) {
     const navigate = useNavigate();
     const handleLogout = () => {
-        localStorage.clear();
-        navigate("/role-selection");
+        clearApiReadCache();
+        clearSession({ clearAllLocalStorage: true });
+        navigate("/role-selection", { replace: true });
     };
 
     return (
