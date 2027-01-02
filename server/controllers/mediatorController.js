@@ -841,15 +841,19 @@ const getPendingPaymentOrders = async (req, res, next) => {
             return orderObj;
         }).filter((order) => order.orderUnits.length > 0);
 
-        // Verified refund history for this mediator
+        // Verified refund history for this mediator (including historical reassigned returns in refundHistory)
         const verifiedOrders = await Order.find({
             orderUnits: {
                 $elemMatch: {
                     $or: [
-                        { refundedByMediatorId: mediatorId },
-                        { mediatorId: mediatorId },
+                        { refundedByMediatorId: mediatorId, mediatorPaymentStatus: "verified" },
+                        { mediatorId: mediatorId, mediatorPaymentStatus: "verified" },
+                        {
+                            refundHistory: {
+                                $elemMatch: { mediatorId: mediatorId, paymentStatus: "verified" },
+                            },
+                        },
                     ],
-                    mediatorPaymentStatus: "verified",
                 },
             },
         })
@@ -860,11 +864,35 @@ const getPendingPaymentOrders = async (req, res, next) => {
 
         const mappedVerified = verifiedOrders.map((order) => {
             const orderObj = { ...order };
-            orderObj.orderUnits = (orderObj.orderUnits || []).filter((unit) => {
+            const verifiedUnits = [];
+            (orderObj.orderUnits || []).forEach((unit) => {
                 const uRefMedId = unit.refundedByMediatorId?._id ? unit.refundedByMediatorId._id.toString() : unit.refundedByMediatorId?.toString();
                 const uMedId = unit.mediatorId?._id ? unit.mediatorId._id.toString() : unit.mediatorId?.toString();
-                return (uRefMedId === mediatorId || uMedId === mediatorId) && unit.mediatorPaymentStatus === "verified";
+                let addedCurrent = false;
+                if ((uRefMedId === mediatorId || uMedId === mediatorId) && unit.mediatorPaymentStatus === "verified") {
+                    verifiedUnits.push(unit);
+                    addedCurrent = true;
+                }
+                if (Array.isArray(unit.refundHistory)) {
+                    unit.refundHistory.forEach((h) => {
+                        const hMedId = h.mediatorId?._id ? h.mediatorId._id.toString() : h.mediatorId?.toString();
+                        if (hMedId === mediatorId && h.paymentStatus === "verified" && !addedCurrent) {
+                            verifiedUnits.push({
+                                ...unit,
+                                _id: `${unit._id}-hist-${h._id}`,
+                                mediatorPaymentStatus: "verified",
+                                mediatorPaymentScreenshot: h.paymentScreenshot || unit.mediatorPaymentScreenshot,
+                                mediatorPaymentSentAt: h.verifiedAt || h.submittedAt || unit.mediatorPaymentSentAt,
+                                mediatorMessage: h.paymentMessage || "",
+                                returnReason: h.returnReason || unit.returnReason,
+                                actualRefundAmount: h.refundAmount ?? unit.actualRefundAmount,
+                                isReassignedHistoricalReturn: true,
+                            });
+                        }
+                    });
+                }
             });
+            orderObj.orderUnits = verifiedUnits;
             return orderObj;
         }).filter((order) => order.orderUnits.length > 0);
 
@@ -974,7 +1002,7 @@ const getMediatorSummary = async (req, res, next) => {
             ],
         })
             .select(
-                "brand brandUserId createdBy executiveName productName orderPlatform price basePrice quantity approvalStatus paymentBreakdown.inclusiveUnitPrice paymentBreakdown.totalPayable summary createdAt orderUnits._id orderUnits.status orderUnits.mediatorId orderUnits.refundedByMediatorId orderUnits.settlementStatus orderUnits.settlementAmount orderUnits.rejectedAt orderUnits.returnReason orderUnits.orderId orderUnits.reviewerName orderUnits.assignedAt orderUnits.orderedAt orderUnits.completedAt"
+                "brand brandUserId createdBy executiveName productName productLink orderPlatform price basePrice quantity approvalStatus paymentBreakdown.inclusiveUnitPrice paymentBreakdown.totalPayable summary createdAt orderUnits._id orderUnits.status orderUnits.mediatorId orderUnits.refundedByMediatorId orderUnits.settlementStatus orderUnits.settlementAmount orderUnits.rejectedAt orderUnits.returnReason orderUnits.orderId orderUnits.reviewerName orderUnits.assignedAt orderUnits.orderedAt orderUnits.completedAt"
             )
             .populate("brandUserId", "name brand role")
             .populate("createdBy", "name teamCode")

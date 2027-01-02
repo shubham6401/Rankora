@@ -533,7 +533,8 @@ body {
         white-space: normal;
     }
 
-    table:not(.no-mobile-cards) > tbody > tr > td.unx-td-actions {
+    table:not(.no-mobile-cards) > tbody > tr > td.unx-td-actions,
+    table:not(.no-mobile-cards) > tbody > tr > td.unx-td-stack {
         flex-direction: column;
         align-items: stretch;
         text-align: left !important;
@@ -541,8 +542,14 @@ body {
         padding-top: 8px !important;
     }
 
-    table:not(.no-mobile-cards) > tbody > tr > td.unx-td-actions > * {
+    table:not(.no-mobile-cards) > tbody > tr > td.unx-td-actions > *,
+    table:not(.no-mobile-cards) > tbody > tr > td.unx-td-stack > * {
         max-width: 100%;
+    }
+
+    table:not(.no-mobile-cards) > tbody > tr > td.unx-td-stack .unx-cell-stack {
+        align-items: flex-start !important;
+        text-align: left !important;
     }
 
     table:not(.no-mobile-cards) > tbody > tr > td.unx-td-span,
@@ -656,6 +663,74 @@ body {
     .summary-header {
         padding: 12px 14px !important;
     }
+
+    /* Payment History & Stacked Table Cells */
+    .unx-cell-stack {
+        align-items: flex-end !important;
+        text-align: right !important;
+    }
+
+    .payhist-modal-card {
+        max-height: 92dvh !important;
+        height: 92dvh !important;
+        border-radius: 14px !important;
+    }
+
+    .payhist-header {
+        padding: 12px 14px !important;
+    }
+
+    .payhist-filterbar {
+        padding: 10px 14px !important;
+    }
+
+    .payhist-filters-collapsible {
+        display: none;
+    }
+
+    .payhist-filters-collapsible.open {
+        display: flex;
+    }
+
+    .payhist-mobile-toggle {
+        display: inline-flex !important;
+    }
+
+    .payhist-body {
+        padding: 10px 12px !important;
+    }
+
+    .payhist-desktop-wrap {
+        display: none !important;
+    }
+
+    .payhist-mobile-list {
+        display: flex !important;
+    }
+}
+
+/* Desktop defaults for Payment History Modal */
+.payhist-mobile-toggle {
+    display: none;
+}
+
+.payhist-filters-collapsible {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.payhist-mobile-list {
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+}
+
+.unx-cell-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
 }
 
 @media (max-width: 640px) {

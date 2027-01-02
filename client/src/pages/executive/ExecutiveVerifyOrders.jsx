@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchAllExecutivePendingVerificationOrders } from "../../services/executive/order";
 import PipelineStepper from "../../component/layout/PipelineStepper";
+import { compactProductName } from "../../utils/formatters";
 import "../../styles/ordersTable.css";
 
 export default function ExecutiveVerifyOrders() {
@@ -335,23 +336,27 @@ export default function ExecutiveVerifyOrders() {
 
                                     return (
                                         <tr key={order._id} className={hasRevision ? "row-revision-alert" : ""}>
-                                            <td className="product-name-cell">
-                                                <div style={{ fontWeight: 700, color: "var(--slate-900)" }}>
-                                                    {order.productName}
-                                                </div>
-                                                <div className="unit-spec-group" style={{ marginTop: "4px" }}>
-                                                    {whUnits > 0 && (
-                                                        <span className="unit-spec-chip warehouse">🏢 {whUnits} WH</span>
+                                            <td className="product-name-cell unx-td-stack">
+                                                <div className="unx-cell-stack" style={{ gap: "4px" }}>
+                                                    <span className="unx-product-title" title={order.productName}>
+                                                        {compactProductName(order.productName, 42)}
+                                                    </span>
+                                                    {(whUnits > 0 || emUnits > 0) && (
+                                                        <div className="unit-spec-group">
+                                                            {whUnits > 0 && (
+                                                                <span className="unit-spec-chip warehouse">🏢 {whUnits} WH</span>
+                                                            )}
+                                                            {emUnits > 0 && (
+                                                                <span className="unit-spec-chip empty">📦 {emUnits} Empty</span>
+                                                            )}
+                                                        </div>
                                                     )}
-                                                    {emUnits > 0 && (
-                                                        <span className="unit-spec-chip empty">📦 {emUnits} Empty</span>
+                                                    {hasRevision && revisionUnit && (
+                                                        <div className="revision-feedback-callout" style={{ maxWidth: "280px" }}>
+                                                            <span>⚠️ Revision: "{revisionUnit.verificationRejectionReason}"</span>
+                                                        </div>
                                                     )}
                                                 </div>
-                                                {hasRevision && revisionUnit && (
-                                                    <div className="revision-feedback-callout" style={{ marginTop: "4px", maxWidth: "280px" }}>
-                                                        <span>⚠️ Revision: "{revisionUnit.verificationRejectionReason}"</span>
-                                                    </div>
-                                                )}
                                             </td>
                                             <td>
                                                 <span style={{ fontWeight: 600, color: "var(--slate-700)" }}>
@@ -405,7 +410,7 @@ export default function ExecutiveVerifyOrders() {
                                             <td style={{ fontSize: "12px", color: "var(--slate-500)" }}>
                                                 {submittedDate && !isNaN(new Date(submittedDate).getTime()) ? new Date(submittedDate).toLocaleDateString("en-IN") : "—"}
                                             </td>
-                                            <td style={{ textAlign: "center" }}>
+                                            <td className="unx-td-actions" style={{ textAlign: "center" }}>
                                                 <div className="action-btn-group" style={{ justifyContent: "center", gap: "6px", flexWrap: "wrap" }}>
                                                     <button
                                                         type="button"

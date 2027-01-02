@@ -5,6 +5,7 @@ import { sendBalancePayment } from "../../services/balance";
 import ProofThumbnail from "../../component/common/ProofThumbnail";
 import ProofPreviewModal from "../../component/common/ProofPreviewModal";
 import PaymentHistoryModal from "../../component/common/PaymentHistoryModal";
+import { compactProductName } from "../../utils/formatters";
 import {
     HistoryIcon,
     ArrowUpRightIcon,
@@ -659,19 +660,21 @@ export default function MediatorOrderTracker() {
                                                     <td>{idx + 1}</td>
 
                                                     {/* Product & Brand */}
-                                                    <td className="product-name-cell">
-                                                        <div style={{ fontWeight: 700, color: "#0f172a" }}>
-                                                            {item.productName}
-                                                        </div>
-                                                        <div style={{ display: "flex", gap: "6px", alignItems: "center", marginTop: "4px" }}>
-                                                            <span style={{ fontSize: "11px", fontWeight: 700, color: "#475569", background: "#f1f5f9", padding: "1px 6px", borderRadius: "4px" }}>
-                                                                🏢 {item.brand}
+                                                    <td className="product-name-cell unx-td-stack">
+                                                        <div className="unx-cell-stack" style={{ gap: "4px" }}>
+                                                            <span className="unx-product-title" title={item.productName}>
+                                                                {compactProductName(item.productName, 42)}
                                                             </span>
-                                                            {item.unitType && (
-                                                                <span style={{ fontSize: "10.5px", color: "#64748b" }}>
-                                                                    {item.unitType === "warehouse" ? "🏢 WH" : "📦 Empty"}
+                                                            <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                                                                <span style={{ fontSize: "11px", fontWeight: 700, color: "#475569", background: "#f1f5f9", padding: "1px 6px", borderRadius: "4px" }}>
+                                                                    🏢 {item.brand}
                                                                 </span>
-                                                            )}
+                                                                {item.unitType && (
+                                                                    <span style={{ fontSize: "10.5px", color: "#64748b" }}>
+                                                                        {item.unitType === "warehouse" ? "🏢 WH" : "📦 Empty"}
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                         </div>
                                                     </td>
 

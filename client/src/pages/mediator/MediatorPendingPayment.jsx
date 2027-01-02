@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
     fetchMediatorPendingPaymentOrders,
@@ -6,6 +6,18 @@ import {
 } from "../../services/mediator/orders";
 import ProofThumbnail from "../../component/common/ProofThumbnail";
 import ProofPreviewModal from "../../component/common/ProofPreviewModal";
+import { compactProductName } from "../../utils/formatters";
+import {
+    ClockIcon,
+    CheckCircleIcon,
+    RefreshIcon,
+    SearchIcon,
+    UploadIcon,
+    ArrowUpRightIcon,
+    XIcon,
+    AlertTriangleIcon,
+    ImageIcon,
+} from "../../component/common/Icons";
 import "../../styles/ordersTable.css";
 
 export default function MediatorPendingPayment() {
@@ -13,17 +25,15 @@ export default function MediatorPendingPayment() {
     const [orders, setOrders] = useState([]);
     const [verifiedOrders, setVerifiedOrders] = useState([]);
     const [activeTab, setActiveTab] = useState("pending"); // "pending" | "verified"
+    const [pendingSubFilter, setPendingSubFilter] = useState("all"); // "all" | "needs_proof" | "submitted"
+    const [searchQuery, setSearchQuery] = useState("");
     const [loading, setLoading] = useState(true);
     const [activeUploadOrder, setActiveUploadOrder] = useState(null);
     const [uploadFile, setUploadFile] = useState(null);
     const [uploadPreview, setUploadPreview] = useState(null);
     const [uploadMessage, setUploadMessage] = useState("");
     const [submitting, setSubmitting] = useState(false);
-    const [modalImage, setModalImage] = useState(null); // For image zoom
-
-    useEffect(() => {
-        loadPendingPayments();
-    }, []);
+    const [modalImage, setModalImage] = useState(null);
 
     const loadPendingPayments = async () => {
         try {
@@ -32,8 +42,6 @@ export default function MediatorPendingPayment() {
             const rawOrders = res.data?.orders || [];
             const rawVerified = res.data?.verifiedOrders || [];
 
-            // Partition orders strictly:
-            // Pending: units with status pending_payment and mediatorPaymentStatus !== 'verified'
             const pendingList = [];
             const extraVerified = [];
 
@@ -53,7 +61,6 @@ export default function MediatorPendingPayment() {
                 }
             });
 
-            // Combine verified orders ensuring unique order IDs and only verified units
             const verifiedMap = new Map();
             [...rawVerified, ...extraVerified].forEach((order) => {
                 const verifiedUnits = (order.orderUnits || []).filter((u) => u.mediatorPaymentStatus === "verified");
@@ -66,8 +73,8 @@ export default function MediatorPendingPayment() {
                         orderUnits: verifiedUnits,
                     });
                 } else {
-                    const existingUnitIds = new Set(existing.orderUnits.map((u) => u._id));
-                    const newUnits = verifiedUnits.filter((u) => !existingUnitIds.has(u._id));
+                    const existingUnitIds = new Set(existing.orderUnits.map((u) => String(u._id)));
+                    const newUnits = verifiedUnits.filter((u) => !existingUnitIds.has(String(u._id)));
                     existing.orderUnits.push(...newUnits);
                 }
             });
@@ -80,6 +87,13 @@ export default function MediatorPendingPayment() {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            void loadPendingPayments();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, []);
 
     const handleOpenUploadModal = (order) => {
         setActiveUploadOrder(order);
@@ -105,7 +119,7 @@ export default function MediatorPendingPayment() {
 
     const handleSubmitPayment = async (e) => {
         e.preventDefault();
-        if (!uploadFile) {
+        if (!uploadFile || !activeUploadOrder) {
             alert("Please attach your refund payment screenshot.");
             return;
         }
@@ -122,7 +136,7 @@ export default function MediatorPendingPayment() {
             formData.append("message", uploadMessage);
 
             const res = await submitMediatorPaymentProof(orderId, formData);
-            alert(res.data?.message || `Refund proof of ₹${totalAmount.toLocaleString()} sent to executive!`);
+            alert(res.data?.message || `Refund proof of ₹${totalAmount.toLocaleString("en-IN")} sent to executive.`);
             handleCloseUploadModal();
             await loadPendingPayments();
         } catch (err) {
@@ -133,27 +147,77 @@ export default function MediatorPendingPayment() {
         }
     };
 
+    const computeOrderRefundTotal = (order) => {
+        const units = order.orderUnits || [];
+        const basePrice = Number(order.price) || 0;
+        return units.reduce((sum, u) => sum + (Number(u.actualRefundAmount ?? basePrice) || 0), 0);
+    };
+
+    const stats = useMemo(() => {
+        let pendingDue = 0;
+        let pendingUnits = 0;
+        let proofNeededOrders = 0;
+        let submittedOrders = 0;
+        orders.forEach((o) => {
+            const units = o.orderUnits || [];
+            pendingUnits += units.length;
+            pendingDue += computeOrderRefundTotal(o);
+            const allProof = units.length > 0 && units.every((u) => Boolean(u.mediatorPaymentScreenshot));
+            if (allProof) submittedOrders++;
+            else proofNeededOrders++;
+        });
+
+        let verifiedTotal = 0;
+        let verifiedUnits = 0;
+        verifiedOrders.forEach((o) => {
+            const units = o.orderUnits || [];
+            verifiedUnits += units.length;
+            verifiedTotal += computeOrderRefundTotal(o);
+        });
+
+        return {
+            pendingDue,
+            pendingUnits,
+            proofNeededOrders,
+            submittedOrders,
+            verifiedTotal,
+            verifiedUnits,
+        };
+    }, [orders, verifiedOrders]);
+
+    const filteredList = useMemo(() => {
+        const source = activeTab === "pending" ? orders : verifiedOrders;
+        const q = searchQuery.toLowerCase().trim();
+        return source.filter((order) => {
+            if (activeTab === "pending" && pendingSubFilter !== "all") {
+                const units = order.orderUnits || [];
+                const allProof = units.length > 0 && units.every((u) => Boolean(u.mediatorPaymentScreenshot));
+                if (pendingSubFilter === "needs_proof" && allProof) return false;
+                if (pendingSubFilter === "submitted" && !allProof) return false;
+            }
+            if (!q) return true;
+            const execName = order.executiveName || order.createdBy?.name || "";
+            const reasonStr = (order.orderUnits || []).map((u) => u.returnReason || "").join(" ");
+            return (
+                (order.productName || "").toLowerCase().includes(q) ||
+                (order.brand || "").toLowerCase().includes(q) ||
+                (order._id || "").toLowerCase().includes(q) ||
+                execName.toLowerCase().includes(q) ||
+                reasonStr.toLowerCase().includes(q)
+            );
+        });
+    }, [activeTab, orders, verifiedOrders, pendingSubFilter, searchQuery]);
+
     if (loading) {
         return (
             <div className="table-page-container">
                 <div className="empty-state-card">
-                    <div className="empty-state-icon">⏳</div>
+                    <div className="empty-state-icon"><ClockIcon size={20} /></div>
                     <h2 className="empty-state-title">Loading Return Refunds...</h2>
-                    <p className="empty-state-text">Fetching rejected orders and return refund statuses.</p>
                 </div>
             </div>
         );
     }
-
-    const currentList = activeTab === "pending" ? orders : verifiedOrders;
-
-    const totalOverallRefund = orders.reduce((sum, order) => {
-        const units = order.orderUnits || [];
-        const price = Number(order.price) || 0;
-        return sum + price * units.length;
-    }, 0);
-
-    const totalUnitsCount = orders.reduce((sum, order) => sum + (order.orderUnits?.length || 0), 0);
 
     return (
         <div className="table-page-container">
@@ -161,90 +225,163 @@ export default function MediatorPendingPayment() {
             <div className="table-page-header">
                 <div className="table-header-info">
                     <span className="table-page-badge" style={{ background: "#fffbeb", color: "#b45309", borderColor: "#fde68a" }}>
-                        ↩️ Rejections & Return Refunds
+                        Rejections &amp; Return Refunds
                     </span>
-                    <h1 className="table-page-title">
-                        Return Refunds
-                    </h1>
+                    <h1 className="table-page-title">Return Refunds</h1>
                     <p className="table-page-subtitle">
-                        Refund transaction proofs for returned advance payments.
+                        Upload return proofs for rejected orders and track verified settlements.
                     </p>
                 </div>
                 <div className="table-header-actions">
                     <button
-                        onClick={() => navigate("/panel-mediator")}
-                        className="nav-btn nav-btn-default"
+                        type="button"
+                        onClick={loadPendingPayments}
+                        className="nav-btn nav-btn-outline"
                     >
-                        ← Dashboard
+                        <RefreshIcon size={13} />
+                        <span>Refresh</span>
                     </button>
                     <button
-                        onClick={() => navigate("/mediator-neworders")}
+                        type="button"
+                        onClick={() => navigate("/mediator-earnings")}
                         className="nav-btn nav-btn-primary"
                     >
-                        New Offers →
+                        <span>Earnings Ledger</span>
+                        <ArrowUpRightIcon size={13} />
                     </button>
                 </div>
             </div>
 
-            {/* METRICS SUMMARY */}
+            {/* 2x2 COMPACT METRICS STRIP */}
             <div className="table-metrics-bar">
                 <div className="metric-card">
-                    <span className="metric-label">Pending Return Orders</span>
-                    <span className="metric-value metric-value-amber">{orders.length}</span>
-                </div>
-                <div className="metric-card">
-                    <span className="metric-label">Pending Refund Units</span>
-                    <span className="metric-value">{totalUnitsCount} Units</span>
+                    <span className="metric-label">Active Pending</span>
+                    <span className="metric-value metric-value-amber">
+                        {orders.length} <span style={{ fontSize: "12px", fontWeight: 600, color: "#64748b" }}>({stats.pendingUnits} u)</span>
+                    </span>
                 </div>
                 <div className="metric-card">
                     <span className="metric-label">Pending Refund Due</span>
-                    <span className="metric-value metric-value-rose">₹{totalOverallRefund.toLocaleString()}</span>
+                    <span className="metric-value metric-value-rose">₹{stats.pendingDue.toLocaleString("en-IN")}</span>
                 </div>
                 <div className="metric-card">
-                    <span className="metric-label">Verified Refunds</span>
-                    <span className="metric-value metric-value-emerald">{verifiedOrders.length}</span>
+                    <span className="metric-label">Awaiting Exec Verify</span>
+                    <span className="metric-value" style={{ color: "#2563eb" }}>{stats.submittedOrders}</span>
+                </div>
+                <div className="metric-card">
+                    <span className="metric-label">Verified Refunded</span>
+                    <span className="metric-value metric-value-emerald">
+                        ₹{stats.verifiedTotal.toLocaleString("en-IN")} <span style={{ fontSize: "12px", fontWeight: 600, color: "#64748b" }}>({stats.verifiedUnits} u)</span>
+                    </span>
                 </div>
             </div>
 
-            {/* TAB SELECTOR */}
-            <div style={{ display: "flex", gap: "8px", marginBottom: "16px", borderBottom: "1px solid var(--slate-200)", paddingBottom: "10px" }}>
-                <button
-                    type="button"
-                    onClick={() => setActiveTab("pending")}
-                    className={activeTab === "pending" ? "nav-btn nav-btn-primary" : "nav-btn nav-btn-default"}
-                    style={{ fontSize: "13px", padding: "8px 16px" }}
-                >
-                    ⏳ Active Pending ({orders.length})
-                </button>
-                <button
-                    type="button"
-                    onClick={() => setActiveTab("verified")}
-                    className={activeTab === "verified" ? "nav-btn nav-btn-primary" : "nav-btn nav-btn-default"}
-                    style={{ fontSize: "13px", padding: "8px 16px" }}
-                >
-                    ✓ Verified History ({verifiedOrders.length})
-                </button>
+            {/* UNIFIED TABS + SEARCH / FILTER TOOLBAR */}
+            <div
+                className="saas-card"
+                style={{
+                    padding: "12px 14px",
+                    marginBottom: "16px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "10px",
+                }}
+            >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+                    <div className="studio-tabs-bar" style={{ marginBottom: 0 }}>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab("pending")}
+                            className={`studio-tab-btn ${activeTab === "pending" ? "active" : ""}`}
+                        >
+                            <ClockIcon size={13} />
+                            <span>Active Pending</span>
+                            <span className="studio-tab-count">{orders.length}</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab("verified")}
+                            className={`studio-tab-btn ${activeTab === "verified" ? "active" : ""}`}
+                        >
+                            <CheckCircleIcon size={13} />
+                            <span>Verified History</span>
+                            <span className="studio-tab-count">{verifiedOrders.length}</span>
+                        </button>
+                    </div>
+
+                    <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", flex: "1 1 240px", justifyContent: "flex-end" }}>
+                        <div style={{ position: "relative", flex: "1 1 210px", maxWidth: "340px" }}>
+                            <SearchIcon size={13} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
+                            <input
+                                type="text"
+                                placeholder="Search product, brand, reason..."
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                className="saas-input"
+                                style={{ paddingLeft: "30px" }}
+                            />
+                        </div>
+
+                        {activeTab === "pending" && orders.length > 0 && (
+                            <div style={{ display: "flex", gap: "5px", flexWrap: "wrap" }}>
+                                {[
+                                    { key: "all", label: `All (${orders.length})` },
+                                    { key: "needs_proof", label: `Proof Needed (${stats.proofNeededOrders})` },
+                                    { key: "submitted", label: `Submitted (${stats.submittedOrders})` },
+                                ].map((f) => (
+                                    <button
+                                        key={f.key}
+                                        type="button"
+                                        onClick={() => setPendingSubFilter(f.key)}
+                                        style={{
+                                            padding: "5px 10px",
+                                            borderRadius: "999px",
+                                            fontSize: "11.5px",
+                                            fontWeight: 700,
+                                            cursor: "pointer",
+                                            border: pendingSubFilter === f.key ? "1px solid #2563eb" : "1px solid #cbd5e1",
+                                            background: pendingSubFilter === f.key ? "#eff6ff" : "#ffffff",
+                                            color: pendingSubFilter === f.key ? "#1d4ed8" : "#475569",
+                                        }}
+                                    >
+                                        {f.label}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
             </div>
 
-            {/* TABLE / EMPTY STATE */}
-            {currentList.length === 0 ? (
+            {/* LIST / EMPTY STATE */}
+            {filteredList.length === 0 ? (
                 <div className="empty-state-card">
-                    <div className="empty-state-icon">{activeTab === "pending" ? "✅" : "📄"}</div>
+                    <div className="empty-state-icon">
+                        {activeTab === "pending" ? <CheckCircleIcon size={22} style={{ color: "#059669" }} /> : <RefreshIcon size={22} />}
+                    </div>
                     <h2 className="empty-state-title">
-                        {activeTab === "pending" ? "No Pending Return Refunds" : "No Verified Refunds Yet"}
+                        {searchQuery || pendingSubFilter !== "all"
+                            ? "No Matching Return Records"
+                            : activeTab === "pending"
+                            ? "No Active Pending Return Refunds"
+                            : "No Verified Return Refunds Yet"}
                     </h2>
                     <p className="empty-state-text">
                         {activeTab === "pending"
-                            ? "All advance payments are settled."
-                            : "No verified refund records."}
+                            ? "All rejected order advances are settled or submitted."
+                            : "Verified return refunds and archived returns will appear here."}
                     </p>
-                    {activeTab === "pending" && (
+                    {(searchQuery || pendingSubFilter !== "all") && (
                         <button
-                            onClick={() => navigate("/mediator-neworders")}
-                            className="nav-btn nav-btn-primary"
-                            style={{ marginTop: "14px" }}
+                            type="button"
+                            onClick={() => {
+                                setSearchQuery("");
+                                setPendingSubFilter("all");
+                            }}
+                            className="nav-btn nav-btn-outline"
+                            style={{ marginTop: "12px" }}
                         >
-                            View Available New Offers →
+                            Reset Filters
                         </button>
                     )}
                 </div>
@@ -254,210 +391,220 @@ export default function MediatorPendingPayment() {
                         <table className="data-table data-table-compact">
                             <thead>
                                 <tr>
-                                    <th style={{ width: "95px" }}>Order Info</th>
-                                    <th style={{ minWidth: "150px", maxWidth: "210px" }}>Product / Brand</th>
-                                    <th style={{ width: "75px" }}>Platform</th>
-                                    <th style={{ width: "105px" }}>Units & Price</th>
-                                    <th style={{ width: "90px" }}>Total Refund</th>
-                                    <th style={{ width: "95px" }}>Executive</th>
-                                    <th style={{ width: "125px" }}>Refund Status</th>
-                                    <th className="sticky-action-col" style={{ width: "145px", textAlign: "center" }}>Actions</th>
+                                    <th>Order ID &amp; Date</th>
+                                    <th>Product &amp; Return Reason</th>
+                                    <th>Platform</th>
+                                    <th>Units &amp; Rate</th>
+                                    <th style={{ textAlign: "right" }}>{activeTab === "verified" ? "Refunded" : "Refund Due"}</th>
+                                    <th>Executive</th>
+                                    <th>Status</th>
+                                    <th style={{ textAlign: "center" }}>Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {currentList.map((order) => {
+                                {filteredList.map((order) => {
                                     const units = order.orderUnits || [];
                                     const unitCount = units.length;
                                     const priceNum = Number(order.price) || 0;
-                                    const totalOrderRefund = priceNum * unitCount;
+                                    const totalOrderRefund = computeOrderRefundTotal(order);
                                     const submittedUnit = units.find((u) => u.mediatorPaymentScreenshot) || units[0];
-                                    const alreadySubmittedProof = submittedUnit?.mediatorPaymentScreenshot;
-                                    const alreadySubmittedDate = submittedUnit?.mediatorPaymentSentAt;
-                                    const paymentStatus = submittedUnit?.mediatorPaymentStatus;
-                                    const isVerified = activeTab === "verified" || paymentStatus === "verified";
+                                    const unsubmittedCount = units.filter((u) => !u.mediatorPaymentScreenshot).length;
+                                    const allProofSubmitted = units.length > 0 && unsubmittedCount === 0;
+                                    const proofUrl = submittedUnit?.mediatorPaymentScreenshot;
+                                    const sentDate = submittedUnit?.mediatorPaymentSentAt;
+                                    const isVerified = activeTab === "verified" || units.every((u) => u.mediatorPaymentStatus === "verified");
+                                    const isReassignedHistorical = units.some((u) => u.isReassignedHistoricalReturn);
+
+                                    const uniqueReasons = Array.from(
+                                        new Set(
+                                            units
+                                                .map((u) => {
+                                                    const rr = String(u.returnReason || "").trim();
+                                                    if (!rr) return "";
+                                                    const parts = rr.split(":");
+                                                    const cat = parts[0]?.trim() || rr;
+                                                    const note = parts.slice(1).join(":").trim();
+                                                    return note && !note.toLowerCase().includes("no additional notes")
+                                                        ? `${cat}: ${note}`
+                                                        : cat;
+                                                })
+                                                .filter(Boolean)
+                                        )
+                                    );
+                                    const rawReason = units.map((u) => u.returnReason).filter(Boolean).join(" | ");
+                                    const cleanReason = uniqueReasons.join(" • ");
+
+                                    const displayDate = isVerified && sentDate ? sentDate : order.createdAt;
+                                    const productHref = order.productLink
+                                        ? order.productLink.startsWith("http")
+                                            ? order.productLink
+                                            : `https://${order.productLink}`
+                                        : null;
 
                                     return (
                                         <tr key={order._id}>
-                                            {/* Order Info */}
                                             <td>
-                                                <div className="order-id-cell">
-                                                    <span className="order-id-text" style={{ fontSize: "12px", fontWeight: 700, color: "var(--primary-600)" }}>
-                                                        #{order._id.substring(order._id.length - 8)}
+                                                <div className="unx-cell-stack">
+                                                    <span style={{ fontFamily: "var(--mono)", fontSize: "12px", fontWeight: 700, color: "#1d4ed8" }}>
+                                                        #{String(order._id || "").slice(-8)}
                                                     </span>
-                                                    <span className="order-date-text" style={{ fontSize: "11px" }}>
-                                                        {new Date(order.createdAt).toLocaleDateString()}
+                                                    <span style={{ fontSize: "11px", color: "#64748b" }}>
+                                                        {displayDate
+                                                            ? new Date(displayDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+                                                            : "—"}
                                                     </span>
                                                 </div>
                                             </td>
 
-                                            {/* Product / Brand */}
-                                            <td style={{ maxWidth: "210px" }}>
-                                                <div className="product-info-cell" style={{ maxWidth: "210px" }}>
-                                                    <a
-                                                        href={order.productLink}
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                        className="product-name-link"
+                                            <td style={{ maxWidth: "260px" }}>
+                                                <div className="unx-cell-stack" style={{ gap: "4px" }}>
+                                                    <span
                                                         title={order.productName}
                                                         style={{
-                                                            display: "inline-block",
-                                                            maxWidth: "190px",
-                                                            overflow: "hidden",
-                                                            textOverflow: "ellipsis",
-                                                            whiteSpace: "nowrap",
                                                             fontWeight: 700,
-                                                            fontSize: "13px",
+                                                            fontSize: "12.5px",
+                                                            color: "#0f172a",
+                                                            display: "-webkit-box",
+                                                            WebkitLineClamp: 2,
+                                                            WebkitBoxOrient: "vertical",
+                                                            overflow: "hidden",
+                                                            overflowWrap: "anywhere",
                                                         }}
                                                     >
-                                                        {order.productName} ↗
-                                                    </a>
-                                                    <div className="product-meta" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "2px" }}>
-                                                        <span className="brand-tag" style={{ fontSize: "10.5px", padding: "1px 6px" }}>{order.brand}</span>
-                                                        {submittedUnit?.returnReason && (
-                                                            (() => {
-                                                                const rStr = submittedUnit.returnReason;
-                                                                const parts = rStr.split(":");
-                                                                const category = parts[0]?.trim() || rStr;
-                                                                const note = parts.slice(1).join(":").trim();
-                                                                const hasNote = note && !note.toLowerCase().includes("no additional notes");
-                                                                return (
-                                                                    <div
-                                                                        className="return-reason-badge"
-                                                                        title={`Return Reason: ${rStr}`}
-                                                                    >
-                                                                        <span style={{ flexShrink: 0 }}>↩️</span>
-                                                                        <span className="reason-text">
-                                                                            {category}{hasNote ? `: ${note}` : ""}
-                                                                        </span>
-                                                                    </div>
-                                                                );
-                                                            })()
+                                                        {compactProductName(order.productName, 44)}
+                                                    </span>
+                                                    <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+                                                        <span className="brand-tag" style={{ fontSize: "10.5px", padding: "1px 6px" }}>
+                                                            {order.brand}
+                                                        </span>
+                                                        {isReassignedHistorical && (
+                                                            <span style={{ fontSize: "10.5px", padding: "1px 6px", borderRadius: "4px", background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", fontWeight: 600 }}>
+                                                                Reassigned
+                                                            </span>
                                                         )}
                                                     </div>
-                                                </div>
-                                            </td>
-
-                                            {/* Platform */}
-                                            <td>
-                                                <span className="platform-badge" style={{ fontSize: "11px", padding: "3px 7px" }}>
-                                                    {order.orderPlatform || "Amazon"}
-                                                </span>
-                                            </td>
-
-                                            {/* Rejected Units & Price */}
-                                            <td>
-                                                <div className="units-cell">
-                                                    <span className="units-count" style={{ fontSize: "12px", fontWeight: 700, color: isVerified ? "#15803d" : "#b91c1c" }}>
-                                                        {unitCount} {unitCount === 1 ? "Unit" : "Units"}
-                                                    </span>
-                                                    <span className="unit-price" style={{ fontSize: "11px" }}>
-                                                        ₹{priceNum} / unit
-                                                    </span>
-                                                </div>
-                                            </td>
-
-                                            {/* Total Refund Due */}
-                                            <td>
-                                                <div style={{ fontWeight: 800, fontSize: "13.5px", color: isVerified ? "#15803d" : "#e11d48", whiteSpace: "nowrap" }}>
-                                                    ₹{totalOrderRefund.toLocaleString()}
-                                                </div>
-                                            </td>
-
-                                            {/* Executive */}
-                                            <td>
-                                                <div style={{ fontSize: "12px", color: "#334155", whiteSpace: "nowrap" }}>
-                                                    <div style={{ fontWeight: 600 }}>
-                                                        {order.executiveName || order.createdBy?.name || "Executive"}
-                                                    </div>
-                                                    {order.teamCode && (
-                                                        <div style={{ fontSize: "10.5px", color: "#64748b" }}>
-                                                            Team: {order.teamCode}
+                                                    {cleanReason && (
+                                                        <div
+                                                            title={rawReason}
+                                                            style={{
+                                                                fontSize: "11px",
+                                                                color: isVerified ? "#475569" : "#b91c1c",
+                                                                background: isVerified ? "#f1f5f9" : "#fef2f2",
+                                                                border: `1px solid ${isVerified ? "#cbd5e1" : "#fecaca"}`,
+                                                                padding: "2px 7px",
+                                                                borderRadius: "5px",
+                                                                maxWidth: "100%",
+                                                                overflowWrap: "anywhere",
+                                                                fontWeight: 600,
+                                                            }}
+                                                        >
+                                                            {cleanReason}
                                                         </div>
                                                     )}
                                                 </div>
                                             </td>
 
-                                            {/* Refund Status */}
                                             <td>
-                                                {isVerified ? (
-                                                    <div style={{ display: "flex", flexDirection: "column", gap: "2px", alignItems: "flex-start", whiteSpace: "nowrap" }}>
-                                                        <span className="status-badge status-badge-completed" style={{ padding: "2px 7px", fontSize: "11px" }}>
-                                                            ✓ Verified
-                                                        </span>
-                                                        {alreadySubmittedProof && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setModalImage(alreadySubmittedProof)}
-                                                                style={{ fontSize: "11px", color: "#2563eb", background: "none", border: "none", cursor: "pointer", textAlign: "left", padding: 0 }}
-                                                            >
-                                                                🔍 View Proof
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                ) : alreadySubmittedProof ? (
-                                                    <div style={{ display: "flex", flexDirection: "column", gap: "2px", alignItems: "flex-start", whiteSpace: "nowrap" }}>
-                                                        <span className="status-badge" style={{ background: "#eff6ff", color: "#1d4ed8", borderColor: "#bfdbfe", padding: "2px 7px", fontSize: "11px" }}>
-                                                            ⏳ Verification Pending
-                                                        </span>
-                                                        {alreadySubmittedDate && (
-                                                            <span style={{ fontSize: "10px", color: "var(--slate-500)" }}>
-                                                                Sent: {new Date(alreadySubmittedDate).toLocaleDateString()}
-                                                            </span>
-                                                        )}
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setModalImage(alreadySubmittedProof)}
-                                                            style={{ fontSize: "11px", color: "#2563eb", background: "none", border: "none", cursor: "pointer", textAlign: "left", padding: 0 }}
-                                                        >
-                                                            🔍 View Sent Proof
-                                                        </button>
-                                                    </div>
-                                                ) : (
-                                                    <span className="status-badge" style={{ background: "#fff7ed", color: "#c2410c", borderColor: "#fed7aa", padding: "2px 7px", fontSize: "11px", whiteSpace: "nowrap" }}>
-                                                        ⚠️ Proof Needed
-                                                    </span>
-                                                )}
+                                                <span className="platform-badge" style={{ fontSize: "11px", padding: "2px 7px" }}>
+                                                    {order.orderPlatform || "Amazon"}
+                                                </span>
                                             </td>
 
-                                            {/* Actions - Always prominently visible */}
-                                            <td className="sticky-action-col">
-                                                <div className="action-btn-group" style={{ justifyContent: "center", flexWrap: "nowrap", gap: "5px" }}>
-                                                    {!isVerified && (
-                                                        !alreadySubmittedProof ? (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleOpenUploadModal(order)}
-                                                                className="table-btn table-btn-primary"
-                                                                style={{ padding: "5px 11px", fontSize: "11.5px", fontWeight: 700, whiteSpace: "nowrap" }}
-                                                            >
-                                                                📤 Upload Refund
-                                                            </button>
-                                                        ) : (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleOpenUploadModal(order)}
-                                                                className="table-btn table-btn-outline"
-                                                                style={{ padding: "5px 9px", fontSize: "11px", whiteSpace: "nowrap" }}
-                                                                title="Re-upload or update proof"
-                                                            >
-                                                                🔄 Update
-                                                            </button>
-                                                        )
-                                                    )}
+                                            <td>
+                                                <div className="unx-cell-stack">
+                                                    <span style={{ fontSize: "12px", fontWeight: 700, color: isVerified ? "#047857" : "#b91c1c" }}>
+                                                        {unitCount} {unitCount === 1 ? "Unit" : "Units"}
+                                                    </span>
+                                                    <span style={{ fontSize: "11px", color: "#64748b" }}>
+                                                        ₹{priceNum.toLocaleString("en-IN")} / u
+                                                    </span>
+                                                </div>
+                                            </td>
 
-                                                    {order.productLink ? (
+                                            <td style={{ textAlign: "right" }}>
+                                                <span style={{ fontWeight: 800, fontSize: "13.5px", color: isVerified ? "#059669" : "#dc2626", whiteSpace: "nowrap" }}>
+                                                    ₹{totalOrderRefund.toLocaleString("en-IN")}
+                                                </span>
+                                            </td>
+
+                                            <td>
+                                                <div className="unx-cell-stack">
+                                                    <span style={{ fontSize: "12px", fontWeight: 600, color: "#0f172a" }}>
+                                                        {order.executiveName || order.createdBy?.name || "Executive"}
+                                                    </span>
+                                                    {order.teamCode && (
+                                                        <span style={{ fontSize: "10.5px", color: "#64748b" }}>
+                                                            {order.teamCode}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </td>
+
+                                            <td>
+                                                <div className="unx-cell-stack" style={{ gap: "4px" }}>
+                                                    {isVerified ? (
+                                                        <span className="dot-pill" style={{ background: "#ecfdf5", color: "#047857", borderColor: "#a7f3d0" }}>
+                                                            <span className="dot" style={{ background: "#059669" }} />
+                                                            Verified
+                                                        </span>
+                                                    ) : allProofSubmitted && proofUrl ? (
+                                                        <span className="dot-pill" style={{ background: "#eff6ff", color: "#1d4ed8", borderColor: "#bfdbfe" }}>
+                                                            <span className="dot" style={{ background: "#2563eb" }} />
+                                                            Awaiting Verify
+                                                        </span>
+                                                    ) : (
+                                                        <span className="dot-pill" style={{ background: "#fff7ed", color: "#c2410c", borderColor: "#fed7aa" }}>
+                                                            <span className="dot" style={{ background: "#ea580c" }} />
+                                                            {unsubmittedCount > 0 && unsubmittedCount < unitCount
+                                                                ? `Proof Needed (${unsubmittedCount}/${unitCount})`
+                                                                : "Proof Needed"}
+                                                        </span>
+                                                    )}
+                                                    {sentDate && (
+                                                        <span style={{ fontSize: "10.5px", color: "#64748b" }}>
+                                                            {isVerified ? "Verified" : "Sent"}: {new Date(sentDate).toLocaleDateString("en-IN")}
+                                                        </span>
+                                                    )}
+                                                    {submittedUnit?.mediatorMessage && (
+                                                        <span style={{ fontSize: "10.5px", color: "#475569", overflowWrap: "anywhere" }}>
+                                                            Note: {submittedUnit.mediatorMessage}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </td>
+
+                                            <td style={{ textAlign: "center" }}>
+                                                <div style={{ display: "inline-flex", gap: "6px", flexWrap: "wrap", justifyContent: "center", alignItems: "center" }}>
+                                                    {proofUrl && (
+                                                        <ProofThumbnail
+                                                            url={proofUrl}
+                                                            alt="Refund Proof"
+                                                            size={28}
+                                                            onClick={() => setModalImage(proofUrl)}
+                                                        />
+                                                    )}
+                                                    {!isVerified && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleOpenUploadModal(order)}
+                                                            className={allProofSubmitted ? "table-btn table-btn-outline" : "table-btn table-btn-primary"}
+                                                            style={{ padding: "5px 10px", fontSize: "11.5px", fontWeight: 700, whiteSpace: "nowrap" }}
+                                                        >
+                                                            <UploadIcon size={12} />
+                                                            <span>{allProofSubmitted ? "Update Proof" : "Upload Refund"}</span>
+                                                        </button>
+                                                    )}
+                                                    {productHref && (
                                                         <a
-                                                            href={order.productLink.startsWith("http") ? order.productLink : `https://${order.productLink}`}
+                                                            href={productHref}
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                             className="table-btn table-btn-outline"
-                                                            style={{ padding: "5px 8px", fontSize: "11px", whiteSpace: "nowrap" }}
-                                                            title="Open product link in new tab"
+                                                            style={{ padding: "5px 8px", fontSize: "11.5px", whiteSpace: "nowrap" }}
                                                         >
-                                                            🛍️ View ↗
+                                                            <span>Product</span>
+                                                            <ArrowUpRightIcon size={11} />
                                                         </a>
-                                                    ) : (
-                                                        <span style={{ fontSize: "10.5px", color: "var(--slate-400)", fontStyle: "italic" }}>No link</span>
                                                     )}
                                                 </div>
                                             </td>
@@ -470,72 +617,63 @@ export default function MediatorPendingPayment() {
                 </div>
             )}
 
-            {/* OVERHAULED UPLOAD REFUND MODAL */}
+            {/* UPLOAD REFUND PROOF MODAL */}
             {activeUploadOrder && (
-                <div
-                    className="app-modal-overlay"
-                    onClick={handleCloseUploadModal}
-                >
+                <div className="app-modal-overlay" onClick={handleCloseUploadModal}>
                     <div
                         className="app-modal-dialog"
-                        style={{ maxWidth: "520px" }}
+                        style={{ maxWidth: "500px" }}
                         onClick={(e) => e.stopPropagation()}
                     >
-                        {/* Modal Header */}
                         <div className="app-modal-header">
-                            <div>
-                                <h3 className="app-modal-title">
-                                    Upload Return Refund Proof
-                                </h3>
-                                <p style={{ margin: "2px 0 0 0", fontSize: "12px", color: "var(--slate-500)" }}>
-                                    {activeUploadOrder.productName} ({activeUploadOrder.brand})
+                            <div style={{ minWidth: 0 }}>
+                                <h3 className="app-modal-title">Upload Return Refund Proof</h3>
+                                <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#64748b", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                    {compactProductName(activeUploadOrder.productName, 48)} ({activeUploadOrder.brand})
                                 </p>
                             </div>
                             <button
                                 type="button"
                                 onClick={handleCloseUploadModal}
                                 className="app-modal-close"
-                                title="Close modal"
+                                aria-label="Close modal"
                             >
-                                ✕
+                                <XIcon size={15} />
                             </button>
                         </div>
 
-                        {/* Modal Form */}
                         <form onSubmit={handleSubmitPayment}>
                             <div className="app-modal-body">
-                                {/* Summary Callout */}
                                 <div
                                     style={{
                                         display: "flex",
                                         justifyContent: "space-between",
                                         alignItems: "center",
-                                        padding: "14px 16px",
-                                        background: "#f0fdf4",
-                                        border: "1px solid #bbf7d0",
+                                        padding: "12px 14px",
+                                        background: "#ecfdf5",
+                                        border: "1px solid #a7f3d0",
                                         borderRadius: "8px",
                                         flexWrap: "wrap",
-                                        gap: "10px",
+                                        gap: "8px",
                                     }}
                                 >
                                     <div>
-                                        <span style={{ fontSize: "11px", color: "#166534", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                                            Refund Amount Due
+                                        <span style={{ fontSize: "10.5px", color: "#065f46", fontWeight: 700, textTransform: "uppercase" }}>
+                                            Refund Due
                                         </span>
-                                        <div style={{ fontSize: "20px", fontWeight: 800, color: "#15803d" }}>
-                                            ₹{((Number(activeUploadOrder.price) || 0) * (activeUploadOrder.orderUnits?.length || 1)).toLocaleString()}
+                                        <div style={{ fontSize: "20px", fontWeight: 800, color: "#047857" }}>
+                                            ₹{computeOrderRefundTotal(activeUploadOrder).toLocaleString("en-IN")}
                                         </div>
                                     </div>
-                                    <div style={{ textAlign: "right", fontSize: "12px", color: "var(--slate-600)" }}>
-                                        <div><b>{activeUploadOrder.orderUnits?.length || 1}</b> Rejected Unit(s)</div>
-                                        <div style={{ marginTop: "2px" }}>Recipient: <b>{activeUploadOrder.executiveName || "Executive"}</b></div>
+                                    <div style={{ textAlign: "right", fontSize: "12px", color: "#334155" }}>
+                                        <div><b>{activeUploadOrder.orderUnits?.length || 1}</b> unit(s)</div>
+                                        <div>To: <b>{activeUploadOrder.executiveName || "Executive"}</b></div>
                                     </div>
                                 </div>
 
-                                {/* Styled File Upload Dropzone */}
                                 <div>
-                                    <label style={{ display: "block", fontSize: "13px", fontWeight: 700, color: "var(--slate-700)", marginBottom: "8px" }}>
-                                        Payment Transaction Screenshot <span style={{ color: "#e11d48" }}>*</span>
+                                    <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#334155", marginBottom: "6px" }}>
+                                        Payment Screenshot (Image or PDF) <span style={{ color: "#dc2626" }}>*</span>
                                     </label>
 
                                     {!uploadPreview ? (
@@ -545,37 +683,21 @@ export default function MediatorPendingPayment() {
                                                 flexDirection: "column",
                                                 alignItems: "center",
                                                 justifyContent: "center",
-                                                padding: "24px 16px",
+                                                padding: "20px 14px",
                                                 border: "2px dashed #cbd5e1",
                                                 borderRadius: "10px",
                                                 backgroundColor: "#f8fafc",
                                                 cursor: "pointer",
-                                                transition: "all 0.2s ease",
                                                 textAlign: "center",
-                                            }}
-                                            onDragOver={(e) => {
-                                                e.preventDefault();
-                                                e.currentTarget.style.borderColor = "var(--primary-600)";
-                                            }}
-                                            onDragLeave={(e) => {
-                                                e.currentTarget.style.borderColor = "#cbd5e1";
-                                            }}
-                                            onDrop={(e) => {
-                                                e.preventDefault();
-                                                e.currentTarget.style.borderColor = "#cbd5e1";
-                                                const file = e.dataTransfer.files?.[0];
-                                                if (file) {
-                                                    setUploadFile(file);
-                                                    setUploadPreview(URL.createObjectURL(file));
-                                                }
+                                                gap: "6px",
                                             }}
                                         >
-                                            <div style={{ fontSize: "32px", marginBottom: "6px" }}>📤</div>
-                                            <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--slate-800)" }}>
-                                                Click to select or drag & drop screenshot
+                                            <ImageIcon size={24} style={{ color: "#2563eb" }} />
+                                            <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>
+                                                Tap to upload payment proof
                                             </div>
-                                            <div style={{ fontSize: "11px", color: "var(--slate-400)", marginTop: "4px" }}>
-                                                PNG, JPG, WEBP, or PDF formats accepted
+                                            <div style={{ fontSize: "11px", color: "#64748b" }}>
+                                                PNG, JPG, WEBP, or PDF
                                             </div>
                                             <input
                                                 type="file"
@@ -591,25 +713,25 @@ export default function MediatorPendingPayment() {
                                                 display: "flex",
                                                 alignItems: "center",
                                                 justifyContent: "space-between",
-                                                padding: "12px 14px",
-                                                border: "1px solid #bbf7d0",
+                                                padding: "10px 12px",
+                                                border: "1px solid #a7f3d0",
                                                 borderRadius: "8px",
-                                                backgroundColor: "#f0fdf4",
-                                                gap: "12px",
+                                                backgroundColor: "#ecfdf5",
+                                                gap: "10px",
                                             }}
                                         >
-                                            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                                            <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
                                                 <ProofThumbnail
                                                     url={uploadFile || uploadPreview}
                                                     alt="Upload Preview"
-                                                    size={56}
+                                                    size={48}
                                                     onClick={() => setModalImage(uploadPreview)}
                                                 />
-                                                <div>
-                                                    <div style={{ fontSize: "13px", fontWeight: 700, color: "#166534" }}>
-                                                        ✓ Screenshot Attached
+                                                <div style={{ minWidth: 0 }}>
+                                                    <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#047857" }}>
+                                                        Screenshot Ready
                                                     </div>
-                                                    <div style={{ fontSize: "11px", color: "var(--slate-500)", wordBreak: "break-all" }}>
+                                                    <div style={{ fontSize: "11px", color: "#475569", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                                         {uploadFile?.name}
                                                     </div>
                                                 </div>
@@ -624,52 +746,43 @@ export default function MediatorPendingPayment() {
                                                 className="table-btn table-btn-outline"
                                                 style={{ padding: "4px 8px", fontSize: "11px", color: "#dc2626", borderColor: "#fecaca" }}
                                             >
-                                                ✕ Remove
+                                                Remove
                                             </button>
                                         </div>
                                     )}
                                 </div>
 
-                                {/* Message / Txn note */}
                                 <div>
-                                    <label style={{ display: "block", fontSize: "13px", fontWeight: 700, color: "var(--slate-700)", marginBottom: "6px" }}>
-                                        Note / UTR / Transaction ID (Optional)
+                                    <label style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#334155", marginBottom: "6px" }}>
+                                        UTR / Note (Optional)
                                     </label>
                                     <textarea
                                         rows="2"
-                                        placeholder="e.g. Returned ₹1500 via UPI UTR: 4098712398"
+                                        placeholder="e.g. Returned via UPI UTR: 4098712398"
                                         value={uploadMessage}
                                         onChange={(e) => setUploadMessage(e.target.value)}
-                                        style={{
-                                            width: "100%",
-                                            fontSize: "13px",
-                                            padding: "10px 12px",
-                                            borderRadius: "8px",
-                                            border: "1px solid #cbd5e1",
-                                            boxSizing: "border-box",
-                                            resize: "vertical",
-                                            fontFamily: "inherit",
-                                        }}
+                                        className="saas-input"
+                                        style={{ resize: "vertical" }}
                                     />
                                 </div>
                             </div>
 
-                            {/* Modal Footer */}
                             <div className="app-modal-footer">
                                 <button
                                     type="button"
                                     onClick={handleCloseUploadModal}
-                                    className="nav-btn nav-btn-default"
+                                    className="nav-btn nav-btn-outline"
                                 >
                                     Cancel
                                 </button>
                                 <button
                                     type="submit"
                                     disabled={submitting || !uploadFile}
-                                    className="nav-btn nav-btn-primary"
-                                    style={{ background: "#16a34a" }}
+                                    className="nav-btn"
+                                    style={{ background: "#059669", color: "#ffffff", borderColor: "#059669" }}
                                 >
-                                    {submitting ? "Uploading Proof..." : "Submit Refund Proof 📤"}
+                                    <UploadIcon size={13} />
+                                    <span>{submitting ? "Uploading..." : "Submit Refund Proof"}</span>
                                 </button>
                             </div>
                         </form>
@@ -684,6 +797,13 @@ export default function MediatorPendingPayment() {
                     title="Payment Proof Preview"
                     onClose={() => setModalImage(null)}
                 />
+            )}
+
+            {stats.proofNeededOrders === 0 && orders.length > 0 && activeTab === "pending" && (
+                <div className="desk-tip-note" style={{ marginTop: "10px", fontSize: "12px", color: "#475569", display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                    <AlertTriangleIcon size={13} style={{ color: "#2563eb" }} />
+                    <span>All active pending refunds have proof attached and await Executive confirmation.</span>
+                </div>
             )}
         </div>
     );

@@ -438,6 +438,14 @@ export function SmartphoneIcon({ size = 15, className = "", style }) {
     );
 }
 
+export function FilterIcon({ size = 15, className = "", style }) {
+    return (
+        <svg {...baseProps(size, className, style)}>
+            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+        </svg>
+    );
+}
+
 const AVATAR_TONES = [
     { bg: "#F1F5F9", color: "#334155", border: "#E2E8F0" },
     { bg: "#EEF2FF", color: "#3730A3", border: "#E0E7FF" },

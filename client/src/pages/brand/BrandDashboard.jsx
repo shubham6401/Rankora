@@ -68,6 +68,8 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
     const [previewMedia, setPreviewMedia] = useState(null);
     const [showPaymentHistory, setShowPaymentHistory] = useState(false);
     const [brandPaymentHistory, setBrandPaymentHistory] = useState([]);
+    const [brandHistoryLoading, setBrandHistoryLoading] = useState(false);
+    const [brandHistoryError, setBrandHistoryError] = useState("");
 
     // Bulk selection state
     const [selectedUnitKeys, setSelectedUnitKeys] = useState(new Set());
@@ -916,15 +918,22 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
     };
 
     const handleOpenPaymentHistory = async () => {
+        setShowPaymentHistory(true);
+        setBrandHistoryLoading(true);
+        setBrandHistoryError("");
         try {
             const res = await fetchBrandPaymentHistory();
             if (res.data?.success) {
                 setBrandPaymentHistory(res.data.history || []);
+            } else {
+                setBrandHistoryError("Could not load payment history.");
             }
         } catch (err) {
             console.error("Failed to fetch payment history:", err);
+            setBrandHistoryError(err?.response?.data?.message || "Failed to load payment history.");
+        } finally {
+            setBrandHistoryLoading(false);
         }
-        setShowPaymentHistory(true);
     };
 
     const handleUploadUnitReferencePhoto = async (orderId, unitId, fileList) => {
@@ -2289,6 +2298,8 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
                 title={`${user.brand || user.name || "Brand"} — Batch Payment History`}
                 subtitle="Complete record of single and combined batch invoice payments and proof screenshots"
                 events={brandPaymentHistory}
+                loading={brandHistoryLoading}
+                error={brandHistoryError}
             />
 
             {/* PHOTO / PROOF LIGHTBOX MODAL */}

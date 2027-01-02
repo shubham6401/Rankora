@@ -9,6 +9,7 @@ import PipelineStepper from "../../component/layout/PipelineStepper";
 import ProofThumbnail from "../../component/common/ProofThumbnail";
 import ProofPreviewModal from "../../component/common/ProofPreviewModal";
 import { resolveInclusiveUnitPrice } from "../../utils/campaignConfig";
+import { compactProductName } from "../../utils/formatters";
 import {
     StarIcon,
     ClockIcon,
@@ -368,7 +369,7 @@ export default function ExecutiveVerifyReviews() {
                                     <th>Product &amp; Brand</th>
                                     <th>Mediator &amp; Reviewer</th>
                                     <th style={{ textAlign: "right" }}>Price</th>
-                                    <th style={{ minWidth: "240px" }}>Profile / Live Review URL</th>
+                                    <th>Profile / Live Review URL</th>
                                     <th>Proofs &amp; History</th>
                                     <th style={{ textAlign: "right" }}>Actions</th>
                                 </tr>
@@ -410,32 +411,25 @@ export default function ExecutiveVerifyReviews() {
                                                 </div>
                                             </td>
 
-                                            <td style={{ maxWidth: "225px" }}>
-                                                <div
-                                                    style={{
-                                                        fontWeight: 600,
-                                                        color: "#111827",
-                                                        overflow: "hidden",
-                                                        textOverflow: "ellipsis",
-                                                        whiteSpace: "nowrap",
-                                                    }}
-                                                    title={order.productName}
-                                                >
-                                                    {order.productName}
-                                                </div>
-                                                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "3px" }}>
-                                                    <span className="dot-pill" style={{ fontSize: "10.5px", padding: "1px 7px" }}>{order.brand}</span>
-                                                    <span style={{ fontSize: "11px", color: "#6b7280" }}>{order.orderPlatform}</span>
-                                                    {clickableProductHref && (
-                                                        <a
-                                                            href={clickableProductHref}
-                                                            target="_blank"
-                                                            rel="noreferrer"
-                                                            style={{ fontSize: "11px", color: "#4338ca", fontWeight: 600, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "2px" }}
-                                                        >
-                                                            Listing <ArrowUpRightIcon size={11} />
-                                                        </a>
-                                                    )}
+                                            <td className="unx-td-stack">
+                                                <div className="unx-cell-stack" style={{ gap: "4px" }}>
+                                                    <span className="unx-product-title" title={order.productName}>
+                                                        {compactProductName(order.productName, 42)}
+                                                    </span>
+                                                    <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                                        <span className="dot-pill" style={{ fontSize: "10.5px", padding: "1px 7px" }}>{order.brand}</span>
+                                                        <span style={{ fontSize: "11px", color: "#6b7280" }}>{order.orderPlatform}</span>
+                                                        {clickableProductHref && (
+                                                            <a
+                                                                href={clickableProductHref}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                style={{ fontSize: "11px", color: "#4338ca", fontWeight: 600, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "2px" }}
+                                                            >
+                                                                Listing <ArrowUpRightIcon size={11} />
+                                                            </a>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             </td>
 
@@ -455,15 +449,15 @@ export default function ExecutiveVerifyReviews() {
                                                 ₹{Number(displayPrice).toLocaleString("en-IN")}
                                             </td>
 
-                                            <td>
-                                                <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                                            <td className="unx-td-stack">
+                                                <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap", width: "100%" }}>
                                                     <input
                                                         type="text"
                                                         className="saas-input"
                                                         value={activeProfileUrl}
                                                         onChange={(e) => setEditedUrls((prev) => ({ ...prev, [unit._id]: e.target.value }))}
                                                         placeholder="https://www.amazon.in/gp/profile/..."
-                                                        style={{ flex: 1, fontSize: "11.5px", padding: "5px 8px", minWidth: "155px" }}
+                                                        style={{ flex: "1 1 140px", fontSize: "11.5px", padding: "5px 8px", minWidth: 0 }}
                                                     />
                                                     {clickableProfileHref ? (
                                                         <a
@@ -515,7 +509,7 @@ export default function ExecutiveVerifyReviews() {
                                                 </div>
                                             </td>
 
-                                            <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                                            <td className="unx-td-actions" style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                                                 <div style={{ display: "inline-flex", gap: "6px" }}>
                                                     <button
                                                         type="button"

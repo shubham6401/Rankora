@@ -8,6 +8,7 @@ import {
     batchRejectOrdersByMediator,
 } from "../../services/mediator/orders";
 import PipelineStepper from "../../component/layout/PipelineStepper";
+import { compactProductName } from "../../utils/formatters";
 import "../../styles/ordersTable.css";
 import "../../styles/appLayout.css";
 
@@ -649,21 +650,23 @@ export default function NewOrders() {
                                                 return (
                                                     <tr key={order._id} className={isZero ? "row-excluded" : "row-active"}>
                                                         {/* Product */}
-                                                        <td className="product-name-cell">
-                                                            <div style={{ fontWeight: "700", color: isZero ? "var(--slate-500)" : "var(--slate-900)" }}>
-                                                                {order.productName}
-                                                            </div>
-                                                            <div style={{ display: "flex", gap: "6px", alignItems: "center", marginTop: "3px" }}>
-                                                                {order.season && (
-                                                                    <span style={{ fontSize: "11px", color: "var(--primary-600)", fontWeight: "600" }}>
-                                                                        🏷️ {order.season}
-                                                                    </span>
-                                                                )}
-                                                                {isZero && (
-                                                                    <span style={{ fontSize: "10.5px", background: "#f1f5f9", color: "#64748b", padding: "1px 6px", borderRadius: "4px", fontWeight: "600" }}>
-                                                                        Excluded
-                                                                    </span>
-                                                                )}
+                                                        <td className="product-name-cell unx-td-stack">
+                                                            <div className="unx-cell-stack" style={{ gap: "3px" }}>
+                                                                <span className="unx-product-title" title={order.productName} style={{ color: isZero ? "var(--slate-500)" : "var(--slate-900)" }}>
+                                                                    {compactProductName(order.productName, 42)}
+                                                                </span>
+                                                                <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                                                                    {order.season && (
+                                                                        <span style={{ fontSize: "11px", color: "var(--primary-600)", fontWeight: "600" }}>
+                                                                            🏷️ {order.season}
+                                                                        </span>
+                                                                    )}
+                                                                    {isZero && (
+                                                                        <span style={{ fontSize: "10.5px", background: "#f1f5f9", color: "#64748b", padding: "1px 6px", borderRadius: "4px", fontWeight: "600" }}>
+                                                                            Excluded
+                                                                        </span>
+                                                                    )}
+                                                                </div>
                                                             </div>
                                                         </td>
 

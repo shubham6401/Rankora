@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
     FetchAllPendingVerificationOrders,
     resubmitMediatorUnitReview,
@@ -8,6 +8,7 @@ import PipelineStepper from "../../component/layout/PipelineStepper";
 import ProofThumbnail from "../../component/common/ProofThumbnail";
 import ProofPreviewModal from "../../component/common/ProofPreviewModal";
 import { resolveInclusiveUnitPrice } from "../../utils/campaignConfig";
+import { compactProductName } from "../../utils/formatters";
 import {
     ShieldCheckIcon,
     ClockIcon,
@@ -17,6 +18,7 @@ import {
     ImageIcon,
     LinkIcon,
     AvatarInitial,
+    SearchIcon,
     XIcon,
 } from "../../component/common/Icons";
 import "../../styles/ordersTable.css";
@@ -27,6 +29,7 @@ export default function MediatorPendingVerification() {
     const [loading, setLoading] = useState(true);
     const [selectedProof, setSelectedProof] = useState(null);
     const [activeTab, setActiveTab] = useState("all"); // "all" | "delivery" | "review" | "rejected_review"
+    const [searchQuery, setSearchQuery] = useState("");
     const [toastMsg, setToastMsg] = useState("");
 
     // Review resubmission modal
@@ -40,10 +43,6 @@ export default function MediatorPendingVerification() {
         error: "",
     });
 
-    useEffect(() => {
-        loadPendingVerificationOrders();
-    }, []);
-
     const loadPendingVerificationOrders = async () => {
         try {
             setLoading(true);
@@ -55,6 +54,13 @@ export default function MediatorPendingVerification() {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            void loadPendingVerificationOrders();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, []);
 
     const openResubmitModal = (order, unit) => {
         setResubmitModal({
@@ -72,7 +78,10 @@ export default function MediatorPendingVerification() {
         e.preventDefault();
         if (!resubmitModal.unit) return;
         if (!resubmitModal.file && !resubmitModal.liveReviewUrl.trim()) {
-            setResubmitModal((p) => ({ ...p, error: "Please attach a new review screenshot or update the profile/live review link." }));
+            setResubmitModal((p) => ({
+                ...p,
+                error: "Please attach a new review screenshot or update the profile/live review link.",
+            }));
             return;
         }
 
@@ -98,7 +107,7 @@ export default function MediatorPendingVerification() {
                 submitting: false,
                 error: "",
             });
-            setToastMsg("Updated review submitted! Both your previous and updated reviews are now queued for Executive verification.");
+            setToastMsg("Updated review submitted! Both previous and updated reviews are queued for Executive check.");
             setTimeout(() => setToastMsg(""), 5000);
             await loadPendingVerificationOrders();
         } catch (err) {
@@ -111,6 +120,58 @@ export default function MediatorPendingVerification() {
         }
     };
 
+    const allUnits = useMemo(() => {
+        const list = [];
+        orders.forEach((order) => {
+            (order.orderUnits || []).forEach((u, idx) => {
+                if (["pending_verification", "pending_review_verification"].includes(u.status)) {
+                    list.push({ order, unit: u, idx });
+                }
+            });
+        });
+        return list;
+    }, [orders]);
+
+    const deliveryUnits = useMemo(
+        () => allUnits.filter((x) => x.unit.status === "pending_verification"),
+        [allUnits]
+    );
+    const reviewUnits = useMemo(
+        () => allUnits.filter((x) => x.unit.status === "pending_review_verification"),
+        [allUnits]
+    );
+    const rejectedReviewUnits = useMemo(
+        () => reviewUnits.filter((x) => x.unit.reviewStatus === "rejected" || Boolean(x.unit.reviewRejectionReason)),
+        [reviewUnits]
+    );
+
+    const visibleUnits = useMemo(() => {
+        const q = searchQuery.toLowerCase().trim();
+        return allUnits.filter(({ order, unit }) => {
+            if (activeTab === "delivery" && unit.status !== "pending_verification") return false;
+            if (activeTab === "review" && unit.status !== "pending_review_verification") return false;
+            if (
+                activeTab === "rejected_review" &&
+                !(unit.status === "pending_review_verification" && (unit.reviewStatus === "rejected" || Boolean(unit.reviewRejectionReason)))
+            ) {
+                return false;
+            }
+            if (!q) return true;
+            return (
+                (order.productName || "").toLowerCase().includes(q) ||
+                (order.brand || "").toLowerCase().includes(q) ||
+                (unit.orderId || order._id || "").toLowerCase().includes(q) ||
+                (unit.reviewerName || "").toLowerCase().includes(q) ||
+                (unit.reviewRejectionReason || "").toLowerCase().includes(q)
+            );
+        });
+    }, [allUnits, activeTab, searchQuery]);
+
+    const totalValue = useMemo(
+        () => allUnits.reduce((acc, x) => acc + (parseFloat(x.unit.purchasePrice ?? x.order.price) || 0), 0),
+        [allUnits]
+    );
+
     if (loading) {
         return (
             <div className="table-page-container">
@@ -122,54 +183,39 @@ export default function MediatorPendingVerification() {
         );
     }
 
-    // Flatten units for accurate delivery vs review stage visibility
-    const allUnits = [];
-    orders.forEach((order) => {
-        (order.orderUnits || []).forEach((u, idx) => {
-            if (["pending_verification", "pending_review_verification"].includes(u.status)) {
-                allUnits.push({ order, unit: u, idx });
-            }
-        });
-    });
-
-    const deliveryUnits = allUnits.filter((x) => x.unit.status === "pending_verification");
-    const reviewUnits = allUnits.filter((x) => x.unit.status === "pending_review_verification");
-    const rejectedReviewUnits = reviewUnits.filter(
-        (x) => x.unit.reviewStatus === "rejected" || Boolean(x.unit.reviewRejectionReason)
-    );
-
-    const visibleUnits = allUnits.filter(({ unit }) => {
-        if (activeTab === "delivery") return unit.status === "pending_verification";
-        if (activeTab === "review") return unit.status === "pending_review_verification";
-        if (activeTab === "rejected_review") {
-            return unit.status === "pending_review_verification" && (unit.reviewStatus === "rejected" || Boolean(unit.reviewRejectionReason));
-        }
-        return true;
-    });
-
-    const totalValue = allUnits.reduce((acc, x) => acc + (parseFloat(x.unit.purchasePrice ?? x.order.price) || 0), 0);
-
     return (
         <div className="table-page-container">
             <PipelineStepper role="mediator" />
 
-            {/* Clean Editorial Header */}
+            {/* Header */}
             <div className="table-page-header">
                 <div className="table-header-info">
-                    <span className="table-page-badge">Stage 4 · Mediator Pipeline</span>
+                    <span className="table-page-badge">Stage 4 · Verification</span>
                     <h1 className="table-page-title">Pending Delivery &amp; Review Verification</h1>
                     <p className="table-page-subtitle">
-                        Track proofs awaiting Executive delivery approval and live review verification. Resubmit rejected reviews directly from here.
+                        Track proofs awaiting Executive approval and resubmit rejected reviews.
                     </p>
                 </div>
                 <div className="table-header-actions">
-                    <button onClick={() => navigate("/panel-mediator")} className="nav-btn nav-btn-default">
-                        Dashboard
+                    <button
+                        type="button"
+                        onClick={loadPendingVerificationOrders}
+                        className="nav-btn nav-btn-default"
+                    >
+                        <RefreshIcon size={13} /> Refresh
                     </button>
-                    <button onClick={() => navigate("/mediator-completed-orders")} className="nav-btn nav-btn-default">
+                    <button
+                        type="button"
+                        onClick={() => navigate("/mediator-completed-orders")}
+                        className="nav-btn nav-btn-default"
+                    >
                         Completed
                     </button>
-                    <button onClick={() => navigate("/mediator-settled-orders")} className="nav-btn nav-btn-primary">
+                    <button
+                        type="button"
+                        onClick={() => navigate("/mediator-settled-orders")}
+                        className="nav-btn nav-btn-primary"
+                    >
                         Settled Orders
                     </button>
                 </div>
@@ -186,38 +232,39 @@ export default function MediatorPendingVerification() {
                     style={{
                         background: "#fff1f2",
                         border: "1px solid #fecdd3",
-                        borderRadius: "9px",
-                        padding: "11px 16px",
-                        marginBottom: "16px",
+                        borderRadius: "10px",
+                        padding: "10px 14px",
+                        marginBottom: "14px",
                         display: "flex",
                         justifyContent: "space-between",
                         alignItems: "center",
                         flexWrap: "wrap",
-                        gap: "12px",
+                        gap: "10px",
                     }}
                 >
-                    <div style={{ color: "#9f1239", fontSize: "13px", fontWeight: 600, display: "flex", alignItems: "center", gap: "8px" }}>
-                        <AlertTriangleIcon size={16} />
-                        <span><b>{rejectedReviewUnits.length} Review(s) Rejected</b> — update and resubmit your review proof or link.</span>
+                    <div style={{ color: "#9f1239", fontSize: "12.5px", fontWeight: 600, display: "flex", alignItems: "center", gap: "8px" }}>
+                        <AlertTriangleIcon size={15} style={{ flexShrink: 0 }} />
+                        <span><b>{rejectedReviewUnits.length} Review(s) Rejected</b> — update &amp; resubmit proof or link.</span>
                     </div>
                     <button
                         type="button"
                         onClick={() => setActiveTab("rejected_review")}
                         className="table-btn table-btn-danger"
+                        style={{ padding: "5px 10px", fontSize: "11.5px", whiteSpace: "nowrap" }}
                     >
-                        Filter Rejected ({rejectedReviewUnits.length})
+                        View Resubmit ({rejectedReviewUnits.length})
                     </button>
                 </div>
             )}
 
-            {/* Segmented Bento Metrics Strip */}
+            {/* Compact 2x2 Mobile / 4-col Desktop Metrics Strip */}
             <div className="table-metrics-bar">
                 <div className="metric-card">
                     <span className="metric-label">Delivery Queue</span>
-                    <span className="metric-value">{deliveryUnits.length}</span>
+                    <span className="metric-value metric-value-primary">{deliveryUnits.length}</span>
                 </div>
                 <div className="metric-card">
-                    <span className="metric-label">Review Verification</span>
+                    <span className="metric-label">Review Check</span>
                     <span className="metric-value">{reviewUnits.length}</span>
                 </div>
                 <div className="metric-card">
@@ -227,15 +274,26 @@ export default function MediatorPendingVerification() {
                     </span>
                 </div>
                 <div className="metric-card">
-                    <span className="metric-label">Pending Order Value</span>
-                    <span className="metric-value">₹{Math.round(totalValue).toLocaleString("en-IN")}</span>
+                    <span className="metric-label">Queue Value</span>
+                    <span className="metric-value metric-value-emerald">₹{Math.round(totalValue).toLocaleString("en-IN")}</span>
                 </div>
             </div>
 
-            {/* Unified DataGrid Container (Emitly Tabs + High-Density Table) */}
+            {/* Unified Tabs + Search Bar */}
             <div className="data-table-container">
-                <div style={{ padding: "0 16px", borderBottom: "1px solid #eaecf0", background: "#ffffff" }}>
-                    <div className="studio-tabs-bar" style={{ marginBottom: 0, borderBottom: "none" }}>
+                <div
+                    style={{
+                        padding: "10px 14px",
+                        borderBottom: "1px solid #eaecf0",
+                        background: "#ffffff",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: "10px",
+                    }}
+                >
+                    <div className="studio-tabs-bar" style={{ marginBottom: 0, borderBottom: "none", flex: "1 1 320px" }}>
                         {[
                             { key: "all", label: "All Units", count: allUnits.length },
                             { key: "delivery", label: "Delivery Check", count: deliveryUnits.length },
@@ -253,13 +311,42 @@ export default function MediatorPendingVerification() {
                             </button>
                         ))}
                     </div>
+
+                    <div style={{ position: "relative", flex: "1 1 220px", maxWidth: "320px", minWidth: "180px" }}>
+                        <SearchIcon size={13} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
+                        <input
+                            type="text"
+                            placeholder="Search product, order ID, reviewer..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className="saas-input"
+                            style={{ paddingLeft: "30px" }}
+                        />
+                    </div>
                 </div>
 
                 {visibleUnits.length === 0 ? (
-                    <div style={{ padding: "48px 24px", textAlign: "center" }}>
+                    <div style={{ padding: "44px 20px", textAlign: "center" }}>
                         <div className="empty-state-icon"><ShieldCheckIcon size={20} /></div>
-                        <h2 className="empty-state-title">No Units in This Verification View</h2>
-                        <p className="empty-state-text">No orders currently match this verification stage.</p>
+                        <h2 className="empty-state-title">No Units in This View</h2>
+                        <p className="empty-state-text">
+                            {searchQuery
+                                ? "No units matched your search filter."
+                                : "No orders currently await verification in this tab."}
+                        </p>
+                        {(searchQuery || activeTab !== "all") && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSearchQuery("");
+                                    setActiveTab("all");
+                                }}
+                                className="table-btn table-btn-outline"
+                                style={{ marginTop: "10px" }}
+                            >
+                                Show All Units
+                            </button>
+                        )}
                     </div>
                 ) : (
                     <div className="data-table-responsive">
@@ -267,7 +354,7 @@ export default function MediatorPendingVerification() {
                             <thead>
                                 <tr>
                                     <th>Order &amp; Reviewer</th>
-                                    <th>Product &amp; Profile Link</th>
+                                    <th>Product &amp; Links</th>
                                     <th style={{ textAlign: "right" }}>Price</th>
                                     <th>Proofs &amp; History</th>
                                     <th>Stage</th>
@@ -280,17 +367,23 @@ export default function MediatorPendingVerification() {
                                     const isReviewRejected = unit.reviewStatus === "rejected" || Boolean(unit.reviewRejectionReason);
                                     const historyList = Array.isArray(unit.reviewHistory) ? unit.reviewHistory : [];
                                     const profileUrl = unit.liveReviewUrl || unit.reviewerProfileUrl || "";
+                                    const productHref = order.productLink
+                                        ? order.productLink.startsWith("http")
+                                            ? order.productLink
+                                            : `https://${order.productLink}`
+                                        : "";
+                                    const displayPrice = Number(resolveInclusiveUnitPrice(order) || unit.purchasePrice || order.price || 0);
 
                                     return (
                                         <tr key={unit._id}>
                                             <td>
-                                                <div style={{ display: "flex", alignItems: "center", gap: "9px" }}>
-                                                    <AvatarInitial name={unit.reviewerName || order.brand || "R"} size={28} />
-                                                    <div className="order-id-cell">
-                                                        <span className="order-id-text" style={{ fontFamily: "var(--mono)", fontSize: "12px" }}>
-                                                            {unit.orderId || `#${order._id.substring(0, 8)}`}
+                                                <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                                                    <AvatarInitial name={unit.reviewerName || order.brand || "R"} size={26} />
+                                                    <div className="unx-cell-stack">
+                                                        <span style={{ fontFamily: "var(--mono)", fontSize: "12px", fontWeight: 700, color: "#1d4ed8" }}>
+                                                            {unit.orderId || `#${String(order._id || "").slice(-8)}`}
                                                         </span>
-                                                        <span className="order-date-text">
+                                                        <span style={{ fontSize: "11px", color: "#64748b" }}>
                                                             {unit.reviewerName ? `${unit.reviewerName} · ` : ""}
                                                             {unit.submittedForVerificationAt
                                                                 ? new Date(unit.submittedForVerificationAt).toLocaleDateString("en-IN")
@@ -300,51 +393,60 @@ export default function MediatorPendingVerification() {
                                                 </div>
                                             </td>
 
-                                            <td style={{ maxWidth: "235px" }}>
-                                                <a
-                                                    href={order.productLink}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    title={order.productName}
-                                                    style={{
-                                                        display: "inline-flex",
-                                                        alignItems: "center",
-                                                        gap: "4px",
-                                                        maxWidth: "100%",
-                                                        minWidth: 0,
-                                                        fontSize: "12.5px",
-                                                        fontWeight: 600,
-                                                        color: "#111827",
-                                                        textDecoration: "none",
-                                                    }}
-                                                >
-                                                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%", display: "inline-block" }}>
-                                                        {order.productName}
-                                                    </span>
-                                                    <ArrowUpRightIcon size={12} style={{ color: "#6b7280", flexShrink: 0 }} />
-                                                </a>
-                                                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "3px", flexWrap: "wrap", justifyContent: "flex-end", maxWidth: "100%" }}>
-                                                    <span className="dot-pill" style={{ padding: "1px 7px", fontSize: "10.5px" }}>{order.brand}</span>
-                                                    <span style={{ fontSize: "11px", color: "#6b7280" }}>{order.orderPlatform || "Amazon"}</span>
-                                                    {profileUrl && (
+                                            <td className="unx-td-stack">
+                                                <div className="unx-cell-stack" style={{ gap: "4px" }}>
+                                                    {productHref ? (
                                                         <a
-                                                            href={profileUrl.startsWith("http") ? profileUrl : `https://${profileUrl}`}
+                                                            href={productHref}
                                                             target="_blank"
                                                             rel="noreferrer"
-                                                            style={{ fontSize: "11px", color: "#4338ca", fontWeight: 600, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "2px" }}
+                                                            title={order.productName}
+                                                            style={{
+                                                                display: "inline-flex",
+                                                                alignItems: "center",
+                                                                gap: "4px",
+                                                                textDecoration: "none",
+                                                                maxWidth: "100%",
+                                                            }}
                                                         >
-                                                            <LinkIcon size={11} /> Review Link
+                                                            <span className="unx-product-title">
+                                                                {compactProductName(order.productName, 44)}
+                                                            </span>
+                                                            <ArrowUpRightIcon size={12} style={{ color: "#64748b", flexShrink: 0 }} />
                                                         </a>
+                                                    ) : (
+                                                        <span className="unx-product-title" title={order.productName}>
+                                                            {compactProductName(order.productName, 44)}
+                                                        </span>
                                                     )}
+
+                                                    <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                                        <span className="brand-tag" style={{ padding: "1px 6px", fontSize: "10.5px" }}>
+                                                            {order.brand}
+                                                        </span>
+                                                        <span className="platform-badge" style={{ padding: "1px 6px", fontSize: "10.5px" }}>
+                                                            {order.orderPlatform || "Amazon"}
+                                                        </span>
+                                                        {profileUrl && (
+                                                            <a
+                                                                href={profileUrl.startsWith("http") ? profileUrl : `https://${profileUrl}`}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                style={{ fontSize: "11px", color: "#4338ca", fontWeight: 700, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "3px" }}
+                                                            >
+                                                                <LinkIcon size={11} /> Review Link
+                                                            </a>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             </td>
 
-                                            <td style={{ textAlign: "right", fontWeight: 700, color: "#111827" }}>
-                                                ₹{Number(resolveInclusiveUnitPrice(order) || unit.purchasePrice || order.price || 0).toLocaleString("en-IN")}
+                                            <td style={{ textAlign: "right", fontWeight: 800, color: "#0f172a", whiteSpace: "nowrap" }}>
+                                                ₹{displayPrice.toLocaleString("en-IN")}
                                             </td>
 
-                                            <td>
-                                                <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                                            <td className="unx-td-stack">
+                                                <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                                                     <div style={{ display: "flex", gap: "5px", flexWrap: "wrap", alignItems: "center" }}>
                                                         {unit.orderedScreenshot && (
                                                             <button
@@ -399,7 +501,7 @@ export default function MediatorPendingVerification() {
                                                             </div>
                                                             {historyList.map((h, i) => (
                                                                 <div key={i} style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginBottom: "2px" }}>
-                                                                    <span style={{ color: "#9f1239" }}>Old #{i + 1}:</span>
+                                                                    <span style={{ color: "#9f1239", fontWeight: 600 }}>Old #{i + 1}:</span>
                                                                     {h.productReviewScreenshot && (
                                                                         <button
                                                                             type="button"
@@ -415,7 +517,7 @@ export default function MediatorPendingVerification() {
                                                                         </a>
                                                                     )}
                                                                     {h.rejectionReason && (
-                                                                        <span style={{ color: "#881337" }}>({h.rejectionReason})</span>
+                                                                        <span style={{ color: "#881337", overflowWrap: "anywhere" }}>({h.rejectionReason})</span>
                                                                     )}
                                                                 </div>
                                                             ))}
@@ -424,42 +526,44 @@ export default function MediatorPendingVerification() {
                                                 </div>
                                             </td>
 
-                                            <td>
-                                                {!isReviewStage ? (
-                                                    <span className="dot-pill" style={{ background: "#eff6ff", color: "#1d4ed8", borderColor: "#bfdbfe" }}>
-                                                        <span className="dot" style={{ background: "#2563eb" }} /> Delivery Verify
-                                                    </span>
-                                                ) : isReviewRejected ? (
-                                                    <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
-                                                        <span className="dot-pill" style={{ background: "#fff1f2", color: "#be123c", borderColor: "#fecdd3" }}>
-                                                            <span className="dot" style={{ background: "#e11d48" }} /> Rejected · Action Required
+                                            <td className="unx-td-stack">
+                                                <div className="unx-cell-stack" style={{ gap: "4px" }}>
+                                                    {!isReviewStage ? (
+                                                        <span className="dot-pill" style={{ background: "#eef2ff", color: "#4338ca", borderColor: "#c7d2fe" }}>
+                                                            <span className="dot" style={{ background: "#4f46e5" }} /> Delivery Check
                                                         </span>
-                                                        {unit.reviewRejectionReason && (
-                                                            <span style={{ fontSize: "11px", color: "#9f1239", maxWidth: "180px", whiteSpace: "normal" }}>
-                                                                {unit.reviewRejectionReason}
+                                                    ) : isReviewRejected ? (
+                                                        <>
+                                                            <span className="dot-pill" style={{ background: "#fff1f2", color: "#be123c", borderColor: "#fecdd3" }}>
+                                                                <span className="dot" style={{ background: "#e11d48" }} /> Resubmit Needed
                                                             </span>
-                                                        )}
-                                                    </div>
-                                                ) : historyList.length > 0 ? (
-                                                    <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
-                                                        <span className="dot-pill" style={{ background: "#ecfdf5", color: "#047857", borderColor: "#a7f3d0" }}>
-                                                            <span className="dot" style={{ background: "#059669" }} /> Resubmitted · Sent to Executive
+                                                            {unit.reviewRejectionReason && (
+                                                                <span style={{ fontSize: "11px", color: "#9f1239", overflowWrap: "anywhere" }}>
+                                                                    {unit.reviewRejectionReason}
+                                                                </span>
+                                                            )}
+                                                        </>
+                                                    ) : historyList.length > 0 ? (
+                                                        <>
+                                                            <span className="dot-pill" style={{ background: "#ecfdf5", color: "#047857", borderColor: "#a7f3d0" }}>
+                                                                <span className="dot" style={{ background: "#059669" }} /> Resubmitted · Queued
+                                                            </span>
+                                                            {(unit.reviewResubmittedAt || unit.reviewSubmittedAt) && (
+                                                                <span style={{ fontSize: "10.5px", color: "#047857" }}>
+                                                                    Updated {new Date(unit.reviewResubmittedAt || unit.reviewSubmittedAt).toLocaleDateString("en-IN")}
+                                                                </span>
+                                                            )}
+                                                        </>
+                                                    ) : (
+                                                        <span className="dot-pill" style={{ background: "#ecfeff", color: "#0e7490", borderColor: "#a5f3fc" }}>
+                                                            <span className="dot" style={{ background: "#0891b2" }} /> Review Check
                                                         </span>
-                                                        {(unit.reviewResubmittedAt || unit.reviewSubmittedAt) && (
-                                                            <span style={{ fontSize: "10.5px", color: "#047857" }}>
-                                                                Updated {new Date(unit.reviewResubmittedAt || unit.reviewSubmittedAt).toLocaleDateString("en-IN")}
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                ) : (
-                                                    <span className="dot-pill" style={{ background: "#eff6ff", color: "#1d4ed8", borderColor: "#bfdbfe" }}>
-                                                        <span className="dot" style={{ background: "#2563eb" }} /> Awaiting Review Check
-                                                    </span>
-                                                )}
+                                                    )}
+                                                </div>
                                             </td>
 
-                                            <td style={{ textAlign: "right" }}>
-                                                <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
+                                            <td className="unx-td-actions" style={{ textAlign: "right" }}>
+                                                <div style={{ display: "inline-flex", gap: "6px", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
                                                     {isReviewStage && (
                                                         <button
                                                             type="button"
@@ -467,8 +571,8 @@ export default function MediatorPendingVerification() {
                                                             className={isReviewRejected ? "table-btn" : "table-btn table-btn-outline"}
                                                             style={
                                                                 isReviewRejected
-                                                                    ? { background: "#059669", borderColor: "#059669", color: "#ffffff", fontWeight: 700 }
-                                                                    : { borderColor: "#bfdbfe", color: "#1d4ed8", background: "#eff6ff" }
+                                                                    ? { background: "#059669", borderColor: "#059669", color: "#ffffff", fontWeight: 700, padding: "5px 10px", fontSize: "11.5px" }
+                                                                    : { borderColor: "#bfdbfe", color: "#1d4ed8", background: "#eff6ff", padding: "5px 10px", fontSize: "11.5px" }
                                                             }
                                                         >
                                                             <RefreshIcon size={12} />
@@ -476,20 +580,21 @@ export default function MediatorPendingVerification() {
                                                                 {isReviewRejected
                                                                     ? "Resubmit Review"
                                                                     : historyList.length > 0
-                                                                      ? "Edit Resubmission"
+                                                                      ? "Edit Resubmit"
                                                                       : "Edit Review"}
                                                             </span>
                                                         </button>
                                                     )}
-                                                    {order.productLink && (
+                                                    {productHref && (
                                                         <a
-                                                            href={order.productLink.startsWith("http") ? order.productLink : `https://${order.productLink}`}
+                                                            href={productHref}
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                             className="table-btn table-btn-outline"
+                                                            style={{ padding: "5px 9px", fontSize: "11.5px" }}
                                                         >
                                                             <span>Listing</span>
-                                                            <ArrowUpRightIcon size={12} />
+                                                            <ArrowUpRightIcon size={11} />
                                                         </a>
                                                     )}
                                                 </div>
@@ -505,14 +610,27 @@ export default function MediatorPendingVerification() {
 
             {/* RESUBMIT REVIEW MODAL */}
             {resubmitModal.isOpen && (
-                <div className="image-modal-overlay" onClick={() => setResubmitModal((p) => ({ ...p, isOpen: false }))}>
+                <div
+                    className="image-modal-overlay"
+                    style={{ zIndex: 9999 }}
+                    onClick={() => setResubmitModal((p) => ({ ...p, isOpen: false }))}
+                >
                     <div
                         className="image-modal-content"
                         onClick={(e) => e.stopPropagation()}
-                        style={{ maxWidth: "500px", width: "92vw", padding: "22px", borderRadius: "12px", background: "#fff", alignItems: "stretch" }}
+                        style={{
+                            maxWidth: "min(500px, 95vw)",
+                            width: "100%",
+                            maxHeight: "90dvh",
+                            overflowY: "auto",
+                            padding: "20px",
+                            borderRadius: "14px",
+                            background: "#fff",
+                            alignItems: "stretch",
+                        }}
                     >
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "8px" }}>
-                            <div>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px", marginBottom: "8px" }}>
+                            <div style={{ minWidth: 0 }}>
                                 <div style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "#6b7280" }}>
                                     Review Update
                                 </div>
@@ -522,20 +640,21 @@ export default function MediatorPendingVerification() {
                             </div>
                             <button
                                 type="button"
+                                aria-label="Close modal"
                                 onClick={() => setResubmitModal((p) => ({ ...p, isOpen: false }))}
-                                style={{ border: "1px solid #e5e7eb", background: "#fff", borderRadius: "6px", width: "28px", height: "28px", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#6b7280" }}
+                                style={{ border: "1px solid #e5e7eb", background: "#fff", borderRadius: "8px", width: "30px", height: "30px", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#6b7280", flexShrink: 0 }}
                             >
                                 <XIcon size={14} />
                             </button>
                         </div>
 
-                        <p style={{ margin: "0 0 12px", fontSize: "12.5px", color: "#6b7280" }}>
-                            Product: <b style={{ color: "#111827" }}>{resubmitModal.order?.productName}</b><br />
+                        <p style={{ margin: "0 0 12px", fontSize: "12.5px", color: "#6b7280", overflowWrap: "anywhere" }}>
+                            Product: <b style={{ color: "#111827" }}>{compactProductName(resubmitModal.order?.productName, 60)}</b><br />
                             Your previous review stays archived so both old and new versions remain visible during executive verification.
                         </p>
 
                         {resubmitModal.unit?.reviewRejectionReason && (
-                            <div style={{ background: "#fff1f2", border: "1px solid #fecdd3", padding: "9px 12px", borderRadius: "7px", marginBottom: "12px", fontSize: "12px", color: "#9f1239" }}>
+                            <div style={{ background: "#fff1f2", border: "1px solid #fecdd3", padding: "9px 12px", borderRadius: "7px", marginBottom: "12px", fontSize: "12px", color: "#9f1239", overflowWrap: "anywhere" }}>
                                 <b>Executive Feedback:</b> {resubmitModal.unit.reviewRejectionReason}
                             </div>
                         )}
@@ -574,7 +693,7 @@ export default function MediatorPendingVerification() {
                                 />
                             </div>
 
-                            <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "6px" }}>
+                            <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", flexWrap: "wrap", marginTop: "6px" }}>
                                 <button
                                     type="button"
                                     className="table-btn table-btn-outline"

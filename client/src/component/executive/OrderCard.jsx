@@ -4,6 +4,7 @@ import PriceDisplay from "../common/PriceDisplay";
 import DeleteOrderUnitsModal from "./DeleteOrderUnitsModal";
 import OrderUnitSelectorModal from "./OrderUnitSelectorModal";
 import ExecutiveUnitEditorModal from "./ExecutiveUnitEditorModal";
+import { compactProductName } from "../../utils/formatters";
 import "../../styles/ordersTable.css";
 
 export default function OrderCard({ order, status, onOrderUpdated }) {
@@ -60,18 +61,22 @@ export default function OrderCard({ order, status, onOrderUpdated }) {
     return (
         <>
             <tr>
-                <td className="product-name-cell">
-                    <div>{order.productName}</div>
-                    {(whCount > 0 || emCount > 0) && (
-                        <div className="unit-spec-group" style={{ marginTop: "4px" }}>
-                            {whCount > 0 && (
-                                <span className="unit-spec-chip warehouse">🏢 {whCount} WH</span>
-                            )}
-                            {emCount > 0 && (
-                                <span className="unit-spec-chip empty">📦 {emCount} Empty</span>
-                            )}
-                        </div>
-                    )}
+                <td className="product-name-cell unx-td-stack">
+                    <div className="unx-cell-stack" style={{ gap: "4px" }}>
+                        <span className="unx-product-title" title={order.productName}>
+                            {compactProductName(order.productName, 42)}
+                        </span>
+                        {(whCount > 0 || emCount > 0) && (
+                            <div className="unit-spec-group">
+                                {whCount > 0 && (
+                                    <span className="unit-spec-chip warehouse">🏢 {whCount} WH</span>
+                                )}
+                                {emCount > 0 && (
+                                    <span className="unit-spec-chip empty">📦 {emCount} Empty</span>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 </td>
                 <td>{order.brand}</td>
                 <td>{order.orderPlatform}</td>
@@ -122,8 +127,8 @@ export default function OrderCard({ order, status, onOrderUpdated }) {
                 </td>
 
                 {/* Actions */}
-                <td>
-                    <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                <td className="unx-td-actions">
+                    <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
                         <button
                             type="button"
                             className="table-btn table-btn-primary"

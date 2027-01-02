@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import PipelineStepper from "../../component/layout/PipelineStepper";
 import ReturnOrderModal from "../../component/mediator/ReturnOrderModal";
 import { resolveInclusiveUnitPrice } from "../../utils/campaignConfig";
+import { compactProductName } from "../../utils/formatters";
 import {
     ClockIcon,
     AlertTriangleIcon,
@@ -146,23 +147,27 @@ export default function MediatorRefundPendingOrders() {
 
                                     return (
                                         <tr key={order._id} className={hasRevision ? "row-revision-alert" : ""}>
-                                            <td className="product-name-cell">
-                                                <div style={{ fontWeight: 600 }}>{order.productName}</div>
-                                                {hasRevision && revisionUnit.verificationRejectionReason && (
-                                                    <div className="revision-feedback-callout" style={{ marginTop: "6px", maxWidth: "340px" }}>
-                                                        <div className="callout-header">
-                                                            <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
-                                                                <AlertTriangleIcon size={13} /> Executive Feedback
-                                                            </span>
+                                            <td className="product-name-cell unx-td-stack">
+                                                <div className="unx-cell-stack" style={{ gap: "4px" }}>
+                                                    <span className="unx-product-title" title={order.productName}>
+                                                        {compactProductName(order.productName, 42)}
+                                                    </span>
+                                                    {hasRevision && revisionUnit.verificationRejectionReason && (
+                                                        <div className="revision-feedback-callout" style={{ maxWidth: "340px" }}>
+                                                            <div className="callout-header">
+                                                                <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                                                                    <AlertTriangleIcon size={13} /> Executive Feedback
+                                                                </span>
+                                                            </div>
+                                                            <div className="callout-message">
+                                                                "{revisionUnit.verificationRejectionReason}"
+                                                            </div>
+                                                            <div className="callout-action-hint">
+                                                                Click Fix Proofs to re-upload the requested screenshots.
+                                                            </div>
                                                         </div>
-                                                        <div className="callout-message">
-                                                            "{revisionUnit.verificationRejectionReason}"
-                                                        </div>
-                                                        <div className="callout-action-hint">
-                                                            Click Fix Proofs to re-upload the requested screenshots.
-                                                        </div>
-                                                    </div>
-                                                )}
+                                                    )}
+                                                </div>
                                             </td>
                                             <td>{order.brand}</td>
                                             <td>{order.orderPlatform}</td>
@@ -195,7 +200,7 @@ export default function MediatorRefundPendingOrders() {
                                                 </div>
                                             </td>
                                             <td>{order.teamCode || "N/A"}</td>
-                                            <td style={{ textAlign: "center" }}>
+                                            <td className="unx-td-actions" style={{ textAlign: "center" }}>
                                                 <div className="action-btn-group" style={{ justifyContent: "center", flexWrap: "wrap", gap: "6px" }}>
                                                     <button
                                                         type="button"

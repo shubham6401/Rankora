@@ -6,6 +6,7 @@ import {
 } from "../../services/executive/order";
 import ProofThumbnail from "../../component/common/ProofThumbnail";
 import ProofPreviewModal from "../../component/common/ProofPreviewModal";
+import { compactProductName } from "../../utils/formatters";
 import "../../styles/ordersTable.css";
 
 export default function MediatorSentOrders() {
@@ -223,8 +224,8 @@ export default function MediatorSentOrders() {
                                             {/* Product Info */}
                                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", marginBottom: "12px" }}>
                                                 <div>
-                                                    <h3 style={{ margin: "0 0 4px 0", fontSize: "16px", color: "var(--slate-900)" }}>
-                                                        {ord.productName}
+                                                    <h3 title={ord.productName} style={{ margin: "0 0 4px 0", fontSize: "15.5px", color: "var(--slate-900)" }}>
+                                                        {compactProductName(ord.productName, 50)}
                                                     </h3>
                                                     <div style={{ fontSize: "13px", color: "var(--slate-500)" }}>
                                                         Brand: <b>{ord.brand}</b> | Platform: <b>{ord.orderPlatform}</b> | Price: <b>₹{ord.price}</b>

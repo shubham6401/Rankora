@@ -61,7 +61,10 @@ export default function BrandBalancePanel() {
     };
 
     useEffect(() => {
-        loadData();
+        const timer = setTimeout(() => {
+            void loadData();
+        }, 0);
+        return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -148,8 +151,9 @@ export default function BrandBalancePanel() {
         return true;
     });
 
+    const myUserId = String(user.id || user._id || "");
     const historyEvents = transactions.map((tx) => {
-        const isSent = String(tx.sender?._id || tx.sender) === String(user.id);
+        const isSent = String(tx.sender?._id || tx.sender || "") === myUserId;
         const other = isSent ? tx.receiver : tx.sender;
         return {
             id: tx._id,

@@ -11,6 +11,7 @@ import {
 import ProofThumbnail from "../../component/common/ProofThumbnail";
 import ProofPreviewModal from "../../component/common/ProofPreviewModal";
 import PaymentHistoryModal from "../../component/common/PaymentHistoryModal";
+import { compactProductName } from "../../utils/formatters";
 import {
     HistoryIcon,
     RefreshIcon,
@@ -856,8 +857,8 @@ export default function MediatorEarnings() {
                                                 <tr key={`${u.unitId}-${u.historyId || idx}`}>
                                                     <td style={{ color: "#94a3b8", fontWeight: 600 }}>{idx + 1}</td>
                                                     <td style={{ maxWidth: "240px" }}>
-                                                        <div title={u.productName} style={{ fontWeight: 600, color: "#0f172a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                                            {u.productName}
+                                                        <div title={u.productName} className="unx-product-title">
+                                                            {compactProductName(u.productName, 42)}
                                                         </div>
                                                         <div style={{ fontSize: "11px", color: "#64748b" }}>
                                                             {u.brand} · {u.orderPlatform}
@@ -1007,8 +1008,8 @@ export default function MediatorEarnings() {
                                                 </div>
                                             </td>
                                             <td style={{ maxWidth: "240px" }}>
-                                                <div title={u.productName} style={{ fontWeight: 600, color: "#0f172a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                                    {u.productName}
+                                                <div title={u.productName} className="unx-product-title">
+                                                    {compactProductName(u.productName, 42)}
                                                 </div>
                                                 <div style={{ fontSize: "11px", color: "#64748b" }}>{u.brand} · {u.reviewerName}</div>
                                             </td>

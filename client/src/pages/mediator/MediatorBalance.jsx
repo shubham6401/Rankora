@@ -47,10 +47,6 @@ export default function MediatorBalance() {
     const [previewUrl, setPreviewUrl] = useState(null);
     const [modalImage, setModalImage] = useState(null);
 
-    useEffect(() => {
-        loadData();
-    }, []);
-
     const loadData = async () => {
         try {
             setLoading(true);
@@ -63,6 +59,13 @@ export default function MediatorBalance() {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            void loadData();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, []);
 
     const handleFileChange = (e) => {
         const file = e.target.files?.[0];
@@ -161,14 +164,15 @@ export default function MediatorBalance() {
     };
 
     const user = JSON.parse(localStorage.getItem("user") || "{}");
+    const myUserId = String(user.id || user._id || "");
     const incomingPending = transactions.filter(
-        (tx) => tx.receiver?._id === user.id && tx.status === "pending"
+        (tx) => String(tx.receiver?._id || tx.receiver || "") === myUserId && tx.status === "pending"
     );
     const filteredTransactions = transactions.filter((tx) => {
         if (txFilter !== "all" && tx.status !== txFilter) return false;
         if (!txSearch.trim()) return true;
         const q = txSearch.toLowerCase().trim();
-        const isSent = tx.sender?._id === user.id;
+        const isSent = String(tx.sender?._id || tx.sender || "") === myUserId;
         const other = isSent ? tx.receiver : tx.sender;
         return (
             (other?.name || "").toLowerCase().includes(q) ||
@@ -177,7 +181,7 @@ export default function MediatorBalance() {
         );
     });
     const historyEvents = transactions.map((tx) => {
-        const isSentByMe = tx.sender?._id === user.id;
+        const isSentByMe = String(tx.sender?._id || tx.sender || "") === myUserId;
         const other = isSentByMe ? tx.receiver : tx.sender;
         return {
             id: tx._id,

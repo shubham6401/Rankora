@@ -301,8 +301,27 @@
     font-weight: 700;
     color: var(--slate-900);
     max-width: 220px;
+}
+
+.unx-product-title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
     text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+    font-weight: 700;
+    font-size: 12.5px;
+    line-height: 1.35;
+    color: var(--slate-900);
+    max-width: 220px;
+}
+
+@media (max-width: 768px) {
+    .product-name-cell,
+    .unx-product-title {
+        max-width: 100%;
+    }
 }
 
 .price-pill {
@@ -1062,18 +1081,26 @@
         padding: 14px 10px 48px;
     }
     .table-metrics-bar {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+    }
+    .metric-card {
+        padding: 10px 11px;
+    }
+    .metric-value {
+        font-size: 18px;
     }
     .table-page-title {
         font-size: 20px;
     }
-    .nav-btn {
-        width: 100%;
-        justify-content: center;
-    }
     .table-header-actions {
-        flex-direction: column;
         width: 100%;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .table-header-actions .nav-btn {
+        flex: 1 1 130px;
+        justify-content: center;
     }
     .group-card {
         padding: 14px 12px;

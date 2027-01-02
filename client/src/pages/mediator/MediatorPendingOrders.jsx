@@ -3,6 +3,7 @@ import { FetchAllPendingOrders } from "../../services/mediator/orders";
 import { useNavigate } from "react-router-dom";
 import PipelineStepper from "../../component/layout/PipelineStepper";
 import ReturnOrderModal from "../../component/mediator/ReturnOrderModal";
+import { compactProductName } from "../../utils/formatters";
 import "../../styles/ordersTable.css";
 
 export default function MediatorPendingOrders() {
@@ -152,21 +153,25 @@ export default function MediatorPendingOrders() {
 
                                     return (
                                         <tr key={order._id} className={hasRevision ? "row-revision-alert" : ""}>
-                                            <td className="product-name-cell">
-                                                <div style={{ fontWeight: 600 }}>{order.productName}</div>
-                                                {hasRevision && revisionUnit?.verificationRejectionReason && (
-                                                    <div className="revision-feedback-callout" style={{ marginTop: "6px", maxWidth: "340px" }}>
-                                                        <div className="callout-header">
-                                                            <span>⚠️ Returned by Executive</span>
+                                            <td className="product-name-cell unx-td-stack">
+                                                <div className="unx-cell-stack" style={{ gap: "4px" }}>
+                                                    <span className="unx-product-title" title={order.productName}>
+                                                        {compactProductName(order.productName, 42)}
+                                                    </span>
+                                                    {hasRevision && revisionUnit?.verificationRejectionReason && (
+                                                        <div className="revision-feedback-callout" style={{ maxWidth: "340px" }}>
+                                                            <div className="callout-header">
+                                                                <span>⚠️ Returned by Executive</span>
+                                                            </div>
+                                                            <div className="callout-message">
+                                                                "{revisionUnit.verificationRejectionReason}"
+                                                            </div>
+                                                            <div className="callout-action-hint">
+                                                                Executive returned this delivery to In Progress. Please fix order placement details.
+                                                            </div>
                                                         </div>
-                                                        <div className="callout-message">
-                                                            "{revisionUnit.verificationRejectionReason}"
-                                                        </div>
-                                                        <div className="callout-action-hint">
-                                                            Executive returned this delivery to In Progress. Please fix order placement details.
-                                                        </div>
-                                                    </div>
-                                                )}
+                                                    )}
+                                                </div>
                                             </td>
                                             <td>{order.brand}</td>
                                             <td>{order.orderPlatform}</td>
@@ -240,7 +245,7 @@ export default function MediatorPendingOrders() {
                                                 </span>
                                             </td>
                                             <td>{order.teamCode || "N/A"}</td>
-                                            <td style={{ textAlign: "center" }}>
+                                            <td className="unx-td-actions" style={{ textAlign: "center" }}>
                                                 <div className="action-btn-group" style={{ justifyContent: "center", flexWrap: "wrap", gap: "6px" }}>
                                                     <button
                                                         type="button"

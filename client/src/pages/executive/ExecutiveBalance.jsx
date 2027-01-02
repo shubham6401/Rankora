@@ -193,6 +193,7 @@ export default function ExecutiveBalance() {
     };
 
     const user = JSON.parse(localStorage.getItem("user") || "{}");
+    const myUserId = String(user.id || user._id || "");
 
     const modeTransactions = transactions.filter((tx) => {
         const isBrandTx = ["executive_to_brand", "brand_to_executive"].includes(tx.direction);
@@ -200,7 +201,7 @@ export default function ExecutiveBalance() {
     });
 
     const incomingPending = modeTransactions.filter(
-        (tx) => String(tx.receiver?._id || tx.receiver) === String(user.id) && tx.status === "pending"
+        (tx) => String(tx.receiver?._id || tx.receiver || "") === myUserId && tx.status === "pending"
     );
 
     const filteredTransactions = modeTransactions.filter((tx) => {
@@ -211,7 +212,7 @@ export default function ExecutiveBalance() {
         }
         if (!txSearch.trim()) return true;
         const q = txSearch.toLowerCase().trim();
-        const isSent = String(tx.sender?._id || tx.sender) === String(user.id);
+        const isSent = String(tx.sender?._id || tx.sender || "") === myUserId;
         const other = isSent ? tx.receiver : tx.sender;
         return (
             (other?.name || "").toLowerCase().includes(q) ||
@@ -223,7 +224,7 @@ export default function ExecutiveBalance() {
     });
 
     const historyEvents = transactions.map((tx) => {
-        const isSentByMe = String(tx.sender?._id || tx.sender) === String(user.id);
+        const isSentByMe = String(tx.sender?._id || tx.sender || "") === myUserId;
         const other = isSentByMe ? tx.receiver : tx.sender;
         const isBrandTx = ["executive_to_brand", "brand_to_executive"].includes(tx.direction);
         const otherLabel = other?.brand || other?.name || (isBrandTx ? "Brand" : "Mediator");

@@ -6,6 +6,7 @@ import OrderFilters from "../../component/executive/OrderFilters";
 import PipelineStepper from "../../component/layout/PipelineStepper";
 import SettlementModal from "../../component/executive/SettlementModal";
 import { exportBrandCompletedOrdersPdf } from "../../utils/brandPdfExport";
+import { compactProductName } from "../../utils/formatters";
 import "../../styles/ordersTable.css";
 
 export default function CompletedOrders() {
@@ -24,10 +25,6 @@ export default function CompletedOrders() {
         orderId: "",
     });
 
-    useEffect(() => {
-        fetchOrders();
-    }, []);
-
     const fetchOrders = async () => {
         try {
             setLoading(true);
@@ -39,14 +36,16 @@ export default function CompletedOrders() {
             setLoading(false);
         }
     };
-    const loadCompletedOrders = fetchOrders;
 
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            void fetchOrders();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, []);
     // Mediator-wise breakdown aggregation
     const mediatorBreakdownMap = {};
     let totalCompletedUnits = 0;
-    let totalCompletedValue = 0;
-    let totalWarehouseCompleted = 0;
-    let totalEmptyCompleted = 0;
     let totalUnsettledUnits = 0;
     let totalPendingConfirmationUnits = 0;
     let totalPendingConfirmationAmount = 0;
@@ -58,9 +57,6 @@ export default function CompletedOrders() {
         (order.orderUnits || []).forEach((unit) => {
             if (unit.status === "completed") {
                 totalCompletedUnits++;
-                totalCompletedValue += price;
-                if (unit.unitType === "warehouse") totalWarehouseCompleted++;
-                if (unit.unitType === "empty") totalEmptyCompleted++;
 
                 const isSettled = unit.settlementStatus === "settled";
                 const isPendingConfirmation = unit.settlementStatus === "pending_confirmation";
@@ -383,7 +379,7 @@ export default function CompletedOrders() {
                         <div
                             style={{
                                 display: "grid",
-                                gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
+                                gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 290px), 1fr))",
                                 gap: "16px",
                             }}
                         >
@@ -494,6 +490,7 @@ export default function CompletedOrders() {
                                                 {m.orderList.slice(0, 3).map((o) => (
                                                     <span
                                                         key={o._id}
+                                                        title={o.productName}
                                                         style={{
                                                             padding: "2px 8px",
                                                             borderRadius: "4px",
@@ -502,7 +499,7 @@ export default function CompletedOrders() {
                                                             fontSize: "11px",
                                                         }}
                                                     >
-                                                        {o.productName?.substring(0, 18)}...
+                                                        {compactProductName(o.productName, 26)}
                                                     </span>
                                                 ))}
                                                 {m.orderList.length > 3 && (

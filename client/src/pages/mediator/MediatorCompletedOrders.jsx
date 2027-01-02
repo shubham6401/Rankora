@@ -1,9 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FetchAllCompletedOrders, confirmMediatorSettlementPayment } from "../../services/mediator/orders";
 import { useNavigate } from "react-router-dom";
 import PipelineStepper from "../../component/layout/PipelineStepper";
 import ProofThumbnail from "../../component/common/ProofThumbnail";
 import ProofPreviewModal from "../../component/common/ProofPreviewModal";
+import { compactProductName } from "../../utils/formatters";
+import {
+    CheckCircleIcon,
+    ClockIcon,
+    CreditCardIcon,
+    SearchIcon,
+    WalletIcon,
+    RefreshIcon,
+    ArrowUpRightIcon,
+} from "../../component/common/Icons";
 import "../../styles/ordersTable.css";
 
 export default function MediatorCompletedOrders() {
@@ -12,11 +22,8 @@ export default function MediatorCompletedOrders() {
     const [loading, setLoading] = useState(true);
     const [selectedProof, setSelectedProof] = useState(null);
     const [confirmingBatchKey, setConfirmingBatchKey] = useState(null);
+    const [searchQuery, setSearchQuery] = useState("");
     const [successToast, setSuccessToast] = useState("");
-
-    useEffect(() => {
-        handleFetchAllCompletedOrders();
-    }, []);
 
     const handleFetchAllCompletedOrders = async () => {
         try {
@@ -30,75 +37,117 @@ export default function MediatorCompletedOrders() {
         }
     };
 
-    // Flatten completed units
-    const pendingConfirmationUnits = [];
-    const unsettledUnits = [];
-    let settledUnitsCount = 0;
-    let settledTotalPayout = 0;
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            void handleFetchAllCompletedOrders();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, []);
 
-    orders.forEach((order) => {
-        (order.orderUnits || []).forEach((u) => {
-            if (u.status === "completed") {
-                const enrichedUnit = {
-                    ...u,
-                    orderDocId: order._id,
-                    productName: order.productName,
-                    brand: order.brand,
-                    orderPlatform: order.orderPlatform,
-                    productLink: order.productLink,
-                    orderPrice: order.price,
-                    teamCode: order.teamCode,
-                };
+    const { pendingConfirmationUnits, unsettledUnits, settledUnitsCount, settledTotalPayout, pendingBatches } = useMemo(() => {
+        const pendConf = [];
+        const unsettled = [];
+        let settledCount = 0;
+        let settledPayout = 0;
 
-                if (u.settlementStatus === "settled") {
-                    settledUnitsCount++;
-                    settledTotalPayout += parseFloat(u.settlementAmount || 0);
-                } else if (u.settlementStatus === "pending_confirmation") {
-                    pendingConfirmationUnits.push(enrichedUnit);
-                } else {
-                    unsettledUnits.push(enrichedUnit);
+        orders.forEach((order) => {
+            (order.orderUnits || []).forEach((u) => {
+                if (u.status === "completed") {
+                    const enrichedUnit = {
+                        ...u,
+                        orderDocId: order._id,
+                        productName: order.productName,
+                        brand: order.brand,
+                        orderPlatform: order.orderPlatform,
+                        productLink: order.productLink,
+                        orderPrice: u.purchasePrice || order.price,
+                        teamCode: order.teamCode,
+                        createdAt: u.createdAt || order.createdAt,
+                    };
+
+                    if (u.settlementStatus === "settled") {
+                        settledCount++;
+                        settledPayout += parseFloat(u.settlementAmount || 0);
+                    } else if (u.settlementStatus === "pending_confirmation") {
+                        pendConf.push(enrichedUnit);
+                    } else {
+                        unsettled.push(enrichedUnit);
+                    }
                 }
-            }
+            });
         });
-    });
 
-    // Group pending confirmation units into payout batches (orders paid together by executive)
-    const pendingBatchesMap = {};
-    pendingConfirmationUnits.forEach((u) => {
-        const batchKey =
-            u.settlementBatchId ||
-            (u.settlementScreenshot ? `${u.settlementScreenshot}_${u.settledAt}` : `unit_${u._id}`);
+        const batchesMap = {};
+        pendConf.forEach((u) => {
+            const batchKey =
+                u.settlementBatchId ||
+                (u.settlementScreenshot ? `${u.settlementScreenshot}_${u.settledAt}` : `unit_${u._id}`);
 
-        if (!pendingBatchesMap[batchKey]) {
-            pendingBatchesMap[batchKey] = {
-                batchKey,
-                settlementBatchId: u.settlementBatchId || null,
-                screenshot: u.settlementScreenshot,
-                utr: u.settlementMessage,
-                settledAt: u.settledAt,
-                settledBy: u.settledBy?.name || "Executive",
-                totalPayout: 0,
-                units: [],
-            };
-        }
-        pendingBatchesMap[batchKey].units.push(u);
-        pendingBatchesMap[batchKey].totalPayout += parseFloat(u.settlementAmount || 0);
-    });
+            if (!batchesMap[batchKey]) {
+                batchesMap[batchKey] = {
+                    batchKey,
+                    settlementBatchId: u.settlementBatchId || null,
+                    screenshot: u.settlementScreenshot,
+                    utr: u.settlementMessage,
+                    settledAt: u.settledAt,
+                    settledBy: u.settledBy?.name || "Executive",
+                    totalPayout: 0,
+                    units: [],
+                };
+            }
+            batchesMap[batchKey].units.push(u);
+            batchesMap[batchKey].totalPayout += parseFloat(u.settlementAmount || 0);
+        });
 
-    const pendingBatches = Object.values(pendingBatchesMap);
+        return {
+            pendingConfirmationUnits: pendConf,
+            unsettledUnits: unsettled,
+            settledUnitsCount: settledCount,
+            settledTotalPayout: settledPayout,
+            pendingBatches: Object.values(batchesMap),
+        };
+    }, [orders]);
+
+    const filteredBatches = useMemo(() => {
+        const q = searchQuery.toLowerCase().trim();
+        if (!q) return pendingBatches;
+        return pendingBatches.filter(
+            (b) =>
+                (b.utr && b.utr.toLowerCase().includes(q)) ||
+                (b.settledBy && b.settledBy.toLowerCase().includes(q)) ||
+                b.units.some(
+                    (u) =>
+                        (u.productName && u.productName.toLowerCase().includes(q)) ||
+                        (u.brand && u.brand.toLowerCase().includes(q)) ||
+                        (u.orderId && u.orderId.toLowerCase().includes(q)) ||
+                        (u.reviewerName && u.reviewerName.toLowerCase().includes(q))
+                )
+        );
+    }, [pendingBatches, searchQuery]);
+
+    const filteredUnsettled = useMemo(() => {
+        const q = searchQuery.toLowerCase().trim();
+        if (!q) return unsettledUnits;
+        return unsettledUnits.filter(
+            (u) =>
+                (u.productName && u.productName.toLowerCase().includes(q)) ||
+                (u.brand && u.brand.toLowerCase().includes(q)) ||
+                (u.orderId && u.orderId.toLowerCase().includes(q)) ||
+                (u.reviewerName && u.reviewerName.toLowerCase().includes(q))
+        );
+    }, [unsettledUnits, searchQuery]);
 
     const handleConfirmBatch = async (batch) => {
         const count = batch.units.length;
         const totalAmt = batch.totalPayout;
-        if (!window.confirm(`Confirm receipt of ₹${totalAmt.toLocaleString()} for ${count} order(s)? This will finalize settlement.`)) {
+        if (!window.confirm(`Confirm receipt of ₹${totalAmt.toLocaleString("en-IN")} for ${count} order(s)? This will finalize settlement.`)) {
             return;
         }
 
         try {
             setConfirmingBatchKey(batch.batchKey);
-            const unitIds = batch.units.map((u) => u._id);
             const payload = {
-                unitIds,
+                unitIds: batch.units.map((u) => u._id),
                 settlementBatchId: batch.settlementBatchId,
             };
 
@@ -106,7 +155,7 @@ export default function MediatorCompletedOrders() {
             if (res.data?.success) {
                 setSuccessToast(res.data.message || `Payment of ₹${totalAmt} confirmed! Moved to Settled Orders.`);
                 setTimeout(() => setSuccessToast(""), 4000);
-                handleFetchAllCompletedOrders();
+                await handleFetchAllCompletedOrders();
             } else {
                 alert(res.data?.message || "Failed to confirm payment");
             }
@@ -122,7 +171,7 @@ export default function MediatorCompletedOrders() {
         return (
             <div className="table-page-container">
                 <div className="empty-state-card">
-                    <div className="empty-state-icon">⏳</div>
+                    <div className="empty-state-icon"><ClockIcon size={20} /></div>
                     <h2 className="empty-state-title">Loading Completed Orders...</h2>
                 </div>
             </div>
@@ -141,7 +190,7 @@ export default function MediatorCompletedOrders() {
             {/* Header */}
             <div className="table-page-header">
                 <div className="table-header-info">
-                    <span className="table-page-badge">Stage 5 of Mediator Pipeline</span>
+                    <span className="table-page-badge">Stage 5 · Completed Orders</span>
                     <h1 className="table-page-title">Completed Orders</h1>
                     <p className="table-page-subtitle">
                         Review incoming payouts from executive and confirm receipt.
@@ -150,10 +199,10 @@ export default function MediatorCompletedOrders() {
                 <div className="table-header-actions">
                     <button
                         type="button"
-                        onClick={() => navigate("/panel-mediator")}
+                        onClick={handleFetchAllCompletedOrders}
                         className="nav-btn nav-btn-default"
                     >
-                        ← Dashboard
+                        <RefreshIcon size={13} /> Refresh
                     </button>
                     <button
                         type="button"
@@ -166,7 +215,7 @@ export default function MediatorCompletedOrders() {
                             fontWeight: 700,
                         }}
                     >
-                        💰 Settled Orders ({settledUnitsCount}) →
+                        <WalletIcon size={13} /> Settled Orders ({settledUnitsCount})
                     </button>
                 </div>
             </div>
@@ -178,39 +227,81 @@ export default function MediatorCompletedOrders() {
                     <span className="metric-value metric-value-amber">{unsettledUnits.length} Units</span>
                 </div>
                 <div className="metric-card">
-                    <span className="metric-label">Awaiting Confirmation</span>
+                    <span className="metric-label">To Confirm</span>
                     <span className="metric-value" style={{ color: "#d97706" }}>
-                        {pendingConfirmationUnits.length} Units (₹{totalAwaitingConfirmationAmount.toLocaleString()})
+                        ₹{totalAwaitingConfirmationAmount.toLocaleString("en-IN")} <span style={{ fontSize: "11.5px", fontWeight: 600, color: "#64748b" }}>({pendingConfirmationUnits.length}u)</span>
                     </span>
                 </div>
                 <div className="metric-card">
-                    <span className="metric-label">Settled Orders</span>
-                    <span className="metric-value metric-value-green">
-                        ₹{settledTotalPayout.toLocaleString()} ({settledUnitsCount} u)
+                    <span className="metric-label">Settled Total</span>
+                    <span className="metric-value metric-value-emerald">
+                        ₹{settledTotalPayout.toLocaleString("en-IN")} <span style={{ fontSize: "11.5px", fontWeight: 600, color: "#64748b" }}>({settledUnitsCount}u)</span>
                     </span>
+                </div>
+                <div className="metric-card">
+                    <span className="metric-label">Payout Batches</span>
+                    <span className="metric-value metric-value-primary">{pendingBatches.length}</span>
                 </div>
             </div>
 
+            {/* Search Filter Toolbar */}
+            {(pendingBatches.length > 0 || unsettledUnits.length > 0) && (
+                <div
+                    className="saas-card"
+                    style={{
+                        padding: "10px 14px",
+                        marginBottom: "16px",
+                        display: "flex",
+                        gap: "10px",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        justifyContent: "space-between",
+                    }}
+                >
+                    <div style={{ position: "relative", flex: "1 1 240px", maxWidth: "380px", minWidth: 0 }}>
+                        <SearchIcon size={13} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
+                        <input
+                            type="text"
+                            placeholder="Search product, brand, order ID, reviewer, UTR..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className="saas-input"
+                            style={{ paddingLeft: "30px" }}
+                        />
+                    </div>
+                    {searchQuery && (
+                        <button
+                            type="button"
+                            onClick={() => setSearchQuery("")}
+                            className="table-btn table-btn-outline"
+                            style={{ fontSize: "11.5px", padding: "5px 10px" }}
+                        >
+                            Clear Filter
+                        </button>
+                    )}
+                </div>
+            )}
+
             {/* SECTION 1: PAYOUTS AWAITING MEDIATOR CONFIRMATION */}
-            {pendingBatches.length > 0 && (
-                <div style={{ marginBottom: "28px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
-                        <span style={{ fontSize: "18px" }}>💳</span>
+            {filteredBatches.length > 0 && (
+                <div style={{ marginBottom: "24px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "10px" }}>
+                        <CreditCardIcon size={17} style={{ color: "#b45309" }} />
                         <h2 style={{ margin: 0, fontSize: "15px", fontWeight: 800, color: "#92400e" }}>
-                            Payouts to Confirm ({pendingBatches.length})
+                            Payouts to Confirm ({filteredBatches.length})
                         </h2>
                     </div>
 
-                    <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                        {pendingBatches.map((batch, bIdx) => (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                        {filteredBatches.map((batch, bIdx) => (
                             <div
                                 key={batch.batchKey || bIdx}
                                 style={{
                                     background: "#fffbeb",
                                     borderRadius: "12px",
                                     border: "1.5px solid #fde68a",
-                                    padding: "16px 20px",
-                                    boxShadow: "0 2px 6px rgba(180, 83, 9, 0.08)",
+                                    padding: "14px",
+                                    boxShadow: "0 2px 6px rgba(180, 83, 9, 0.06)",
                                 }}
                             >
                                 {/* Payout Transaction Summary */}
@@ -220,54 +311,53 @@ export default function MediatorCompletedOrders() {
                                         justifyContent: "space-between",
                                         alignItems: "center",
                                         flexWrap: "wrap",
-                                        gap: "12px",
-                                        paddingBottom: "12px",
+                                        gap: "10px",
+                                        paddingBottom: "10px",
                                         borderBottom: "1px solid #fef3c7",
-                                        marginBottom: "12px",
+                                        marginBottom: "10px",
                                     }}
                                 >
-                                    <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                                    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", minWidth: 0 }}>
                                         <div
                                             style={{
                                                 background: "#fef3c7",
                                                 color: "#b45309",
                                                 fontWeight: 800,
-                                                fontSize: "17px",
-                                                padding: "6px 14px",
+                                                fontSize: "16px",
+                                                padding: "5px 12px",
                                                 borderRadius: "8px",
                                                 border: "1px solid #fde68a",
+                                                whiteSpace: "nowrap",
                                             }}
                                         >
-                                            ₹{batch.totalPayout.toLocaleString()}
+                                            ₹{batch.totalPayout.toLocaleString("en-IN")}
                                         </div>
-                                        <div>
-                                            <div style={{ fontSize: "14px", fontWeight: 800, color: "#92400e" }}>
-                                                Executive Paid for {batch.units.length} Selected Order(s)
+                                        <div style={{ minWidth: 0 }}>
+                                            <div style={{ fontSize: "13.5px", fontWeight: 800, color: "#92400e" }}>
+                                                Payout for {batch.units.length} Order{batch.units.length === 1 ? "" : "s"} ({batch.settledBy})
                                             </div>
-                                            <div style={{ fontSize: "12px", color: "#78350f", marginTop: "2px" }}>
+                                            <div style={{ fontSize: "11.5px", color: "#78350f", marginTop: "2px", display: "flex", gap: "8px", flexWrap: "wrap" }}>
                                                 {batch.settledAt && (
-                                                    <span>Paid on: <b>{new Date(batch.settledAt).toLocaleDateString()}</b></span>
+                                                    <span>Paid: <b>{new Date(batch.settledAt).toLocaleDateString("en-IN")}</b></span>
                                                 )}
                                                 {batch.utr && (
-                                                    <span style={{ marginLeft: "10px" }}>
-                                                        • Ref / UTR: <b style={{ color: "#451a03" }}>{batch.utr}</b>
-                                                    </span>
+                                                    <span>UTR: <b style={{ color: "#451a03" }}>{batch.utr}</b></span>
                                                 )}
                                             </div>
                                         </div>
                                     </div>
 
-                                    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                                         {batch.screenshot && (
-                                            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                                            <>
                                                 <ProofThumbnail
                                                     url={batch.screenshot}
                                                     alt="Payment Proof"
-                                                    size={36}
+                                                    size={32}
                                                     onClick={() =>
                                                         setSelectedProof({
                                                             url: batch.screenshot,
-                                                            title: `Executive Payout Receipt (₹${batch.totalPayout.toLocaleString()})`,
+                                                            title: `Executive Payout Receipt (₹${batch.totalPayout.toLocaleString("en-IN")})`,
                                                         })
                                                     }
                                                 />
@@ -276,15 +366,15 @@ export default function MediatorCompletedOrders() {
                                                     onClick={() =>
                                                         setSelectedProof({
                                                             url: batch.screenshot,
-                                                            title: `Executive Payout Receipt (₹${batch.totalPayout.toLocaleString()})`,
+                                                            title: `Executive Payout Receipt (₹${batch.totalPayout.toLocaleString("en-IN")})`,
                                                         })
                                                     }
                                                     className="table-btn table-btn-outline"
-                                                    style={{ fontSize: "11px", padding: "4px 8px" }}
+                                                    style={{ fontSize: "11.5px", padding: "5px 9px" }}
                                                 >
-                                                    🔍 View Proof
+                                                    View Proof
                                                 </button>
-                                            </div>
+                                            </>
                                         )}
 
                                         <button
@@ -296,45 +386,49 @@ export default function MediatorCompletedOrders() {
                                                 backgroundColor: "#059669",
                                                 borderColor: "#059669",
                                                 color: "#ffffff",
-                                                fontWeight: 800,
-                                                fontSize: "12.5px",
-                                                padding: "7px 16px",
+                                                fontWeight: 700,
+                                                fontSize: "12px",
+                                                padding: "6px 14px",
                                             }}
                                         >
-                                            {confirmingBatchKey === batch.batchKey
-                                                ? "Confirming..."
-                                                : `✓ Confirm Payment (₹${batch.totalPayout.toLocaleString()})`}
+                                            <CheckCircleIcon size={13} />
+                                            <span>
+                                                {confirmingBatchKey === batch.batchKey
+                                                    ? "Confirming..."
+                                                    : `Confirm ₹${batch.totalPayout.toLocaleString("en-IN")}`}
+                                            </span>
                                         </button>
                                     </div>
                                 </div>
 
                                 {/* Orders included in this Payout */}
-                                <div style={{ fontSize: "12px", fontWeight: 700, color: "#92400e", marginBottom: "6px" }}>
-                                    Orders Included in this Payout:
-                                </div>
                                 <div className="data-table-responsive" style={{ border: "1px solid #fde68a", borderRadius: "8px", background: "#ffffff" }}>
                                     <table className="data-table" style={{ fontSize: "12px" }}>
                                         <thead>
                                             <tr style={{ background: "#fef9c3" }}>
-                                                <th style={{ padding: "6px 10px" }}>Product</th>
-                                                <th style={{ padding: "6px 10px" }}>Brand</th>
-                                                <th style={{ padding: "6px 10px" }}>Platform</th>
-                                                <th style={{ padding: "6px 10px" }}>Order ID</th>
-                                                <th style={{ padding: "6px 10px" }}>Reviewer</th>
-                                                <th style={{ padding: "6px 10px", textAlign: "right" }}>Payout Rate</th>
+                                                <th>Product</th>
+                                                <th>Brand</th>
+                                                <th>Platform</th>
+                                                <th>Order ID</th>
+                                                <th>Reviewer</th>
+                                                <th style={{ textAlign: "right" }}>Payout Rate</th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             {batch.units.map((unit) => (
                                                 <tr key={unit._id}>
-                                                    <td style={{ padding: "6px 10px", fontWeight: 600 }}>{unit.productName}</td>
-                                                    <td style={{ padding: "6px 10px" }}>{unit.brand}</td>
-                                                    <td style={{ padding: "6px 10px" }}>{unit.orderPlatform}</td>
-                                                    <td style={{ padding: "6px 10px", color: "var(--primary-600)", fontWeight: 700 }}>
+                                                    <td className="product-name-cell">
+                                                        <span className="unx-product-title" title={unit.productName}>
+                                                            {compactProductName(unit.productName, 42)}
+                                                        </span>
+                                                    </td>
+                                                    <td>{unit.brand}</td>
+                                                    <td>{unit.orderPlatform || "Amazon"}</td>
+                                                    <td style={{ color: "#1d4ed8", fontWeight: 700, fontFamily: "var(--mono)", fontSize: "11.5px" }}>
                                                         {unit.orderId || "N/A"}
                                                     </td>
-                                                    <td style={{ padding: "6px 10px" }}>{unit.reviewerName || "N/A"}</td>
-                                                    <td style={{ padding: "6px 10px", textAlign: "right", fontWeight: 800, color: "#059669" }}>
+                                                    <td>{unit.reviewerName || "N/A"}</td>
+                                                    <td style={{ textAlign: "right", fontWeight: 800, color: "#059669" }}>
                                                         ₹{unit.settlementAmount || 0}
                                                     </td>
                                                 </tr>
@@ -350,29 +444,33 @@ export default function MediatorCompletedOrders() {
 
             {/* SECTION 2: ORDERS AWAITING EXECUTIVE PAYOUT */}
             <div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
                     <h2 style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#0f172a" }}>
-                        Orders Awaiting Executive Payout ({unsettledUnits.length})
+                        Orders Awaiting Executive Payout ({filteredUnsettled.length})
                     </h2>
                 </div>
 
-                {unsettledUnits.length === 0 && pendingBatches.length === 0 ? (
+                {filteredUnsettled.length === 0 && filteredBatches.length === 0 ? (
                     <div className="empty-state-card">
-                        <div className="empty-state-icon">🎉</div>
-                        <h2 className="empty-state-title">All Completed Orders Settled</h2>
+                        <div className="empty-state-icon"><CheckCircleIcon size={22} style={{ color: "#059669" }} /></div>
+                        <h2 className="empty-state-title">
+                            {searchQuery ? "No Matching Completed Orders" : "All Completed Orders Settled"}
+                        </h2>
                         <p className="empty-state-text">
-                            No orders waiting for payout or confirmation.
+                            {searchQuery
+                                ? "Try adjusting your search query."
+                                : "No orders waiting for payout or confirmation."}
                         </p>
                         <button
                             type="button"
-                            onClick={() => navigate("/mediator-settled-orders")}
+                            onClick={() => (searchQuery ? setSearchQuery("") : navigate("/mediator-settled-orders"))}
                             className="table-btn table-btn-primary"
                             style={{ marginTop: "12px" }}
                         >
-                            View Settled Orders →
+                            {searchQuery ? "Reset Search" : "View Settled Orders"}
                         </button>
                     </div>
-                ) : unsettledUnits.length === 0 ? (
+                ) : filteredUnsettled.length === 0 ? (
                     <div
                         style={{
                             padding: "14px",
@@ -384,7 +482,7 @@ export default function MediatorCompletedOrders() {
                             color: "#64748b",
                         }}
                     >
-                        ✓ Payout submitted by executive. Confirm receipt above.
+                        Payout submitted by executive. Confirm receipt above.
                     </div>
                 ) : (
                     <div className="data-table-container">
@@ -392,41 +490,76 @@ export default function MediatorCompletedOrders() {
                             <table className="data-table">
                                 <thead>
                                     <tr>
-                                        <th>Product</th>
-                                        <th>Brand</th>
+                                        <th>Order ID &amp; Date</th>
+                                        <th>Product &amp; Brand</th>
                                         <th>Platform</th>
-                                        <th>Price</th>
-                                        <th>Order ID</th>
+                                        <th style={{ textAlign: "right" }}>Price</th>
                                         <th>Reviewer</th>
-                                        <th>Created On</th>
-                                        <th>Status</th>
                                         <th>Settlement Status</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {unsettledUnits.map((unit) => (
-                                        <tr key={unit._id}>
-                                            <td className="product-name-cell">{unit.productName}</td>
-                                            <td>{unit.brand}</td>
-                                            <td>{unit.orderPlatform}</td>
-                                            <td className="price-pill">₹{unit.orderPrice}</td>
-                                            <td style={{ fontWeight: 700, color: "var(--primary-600)" }}>
-                                                {unit.orderId || "Completed"}
-                                            </td>
-                                            <td>{unit.reviewerName || "N/A"}</td>
-                                            <td>{new Date(unit.createdAt || Date.now()).toLocaleDateString()}</td>
-                                            <td>
-                                                <span className="status-badge status-badge-completed">
-                                                    ● Completed
-                                                </span>
-                                            </td>
-                                            <td>
-                                                <span className="status-badge status-badge-unsettled">
-                                                    ⏳ Awaiting Executive Payout
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                    {filteredUnsettled.map((unit) => {
+                                        const href = unit.productLink
+                                            ? unit.productLink.startsWith("http")
+                                                ? unit.productLink
+                                                : `https://${unit.productLink}`
+                                            : "";
+                                        return (
+                                            <tr key={unit._id}>
+                                                <td>
+                                                    <div className="unx-cell-stack">
+                                                        <span style={{ fontWeight: 700, color: "#1d4ed8", fontFamily: "var(--mono)", fontSize: "12px" }}>
+                                                            {unit.orderId || "Completed"}
+                                                        </span>
+                                                        <span style={{ fontSize: "11px", color: "#64748b" }}>
+                                                            {unit.createdAt ? new Date(unit.createdAt).toLocaleDateString("en-IN") : "—"}
+                                                        </span>
+                                                    </div>
+                                                </td>
+                                                <td className="product-name-cell unx-td-stack">
+                                                    <div className="unx-cell-stack" style={{ gap: "3px" }}>
+                                                        {href ? (
+                                                            <a
+                                                                href={href}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                title={unit.productName}
+                                                                style={{ display: "inline-flex", alignItems: "center", gap: "4px", textDecoration: "none" }}
+                                                            >
+                                                                <span className="unx-product-title">
+                                                                    {compactProductName(unit.productName, 42)}
+                                                                </span>
+                                                                <ArrowUpRightIcon size={11} style={{ color: "#64748b", flexShrink: 0 }} />
+                                                            </a>
+                                                        ) : (
+                                                            <span className="unx-product-title" title={unit.productName}>
+                                                                {compactProductName(unit.productName, 42)}
+                                                            </span>
+                                                        )}
+                                                        <span className="brand-tag" style={{ fontSize: "10.5px", padding: "1px 6px", width: "fit-content" }}>
+                                                            {unit.brand}
+                                                        </span>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <span className="platform-badge" style={{ fontSize: "11px", padding: "2px 7px" }}>
+                                                        {unit.orderPlatform || "Amazon"}
+                                                    </span>
+                                                </td>
+                                                <td className="price-pill" style={{ textAlign: "right" }}>
+                                                    ₹{Number(unit.orderPrice || 0).toLocaleString("en-IN")}
+                                                </td>
+                                                <td>{unit.reviewerName || "N/A"}</td>
+                                                <td>
+                                                    <span className="dot-pill" style={{ background: "#fffbeb", color: "#b45309", borderColor: "#fde68a" }}>
+                                                        <span className="dot" style={{ background: "#d97706" }} />
+                                                        Awaiting Payout
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         </div>
@@ -434,7 +567,6 @@ export default function MediatorCompletedOrders() {
                 )}
             </div>
 
-            {/* Lightbox Modal */}
             {selectedProof && (
                 <ProofPreviewModal
                     url={selectedProof.url}
@@ -443,7 +575,6 @@ export default function MediatorCompletedOrders() {
                 />
             )}
 
-            {/* Toast */}
             {successToast && (
                 <div
                     style={{
@@ -452,7 +583,7 @@ export default function MediatorCompletedOrders() {
                         right: "24px",
                         backgroundColor: "#059669",
                         color: "#ffffff",
-                        padding: "12px 20px",
+                        padding: "12px 18px",
                         borderRadius: "8px",
                         boxShadow: "0 10px 15px -3px rgba(0, 0, 0, 0.2)",
                         fontWeight: 600,
@@ -460,7 +591,7 @@ export default function MediatorCompletedOrders() {
                         zIndex: 99999,
                     }}
                 >
-                    ✓ {successToast}
+                    {successToast}
                 </div>
             )}
         </div>
