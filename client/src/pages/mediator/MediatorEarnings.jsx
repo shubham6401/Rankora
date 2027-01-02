@@ -182,6 +182,7 @@ export default function MediatorEarnings() {
     const mediator = data?.mediator || {};
     const s = data?.summary || {};
     const stageUnits = data?.stageUnits || {};
+    const held = data?.heldBreakdown || {};
     const ratePerOrder = s.commissionPerOrder ?? mediator.commissionPerOrder ?? 30;
     const payoutUnits = data?.payoutUnits || [];
     const transactions = data?.recentBalanceTransactions || [];
@@ -217,18 +218,134 @@ export default function MediatorEarnings() {
     const totalStageUnits = stageRows.reduce((acc, r) => acc + (r.count || 0), 0);
     const maxStageVal = Math.max(1, ...stageRows.map((r) => Math.max(r.adv || 0, r.amount || 0)));
 
-    const activeStageItems = stageUnits[expandedStage] || [];
-    const activeStageMeta = stageRows.find((r) => r.key === expandedStage) || stageRows[stageRows.length - 1];
+    const heldSections = [
+        {
+            key: "held_awaiting_proof",
+            stageKey: "held_awaiting_proof",
+            label: "Returns · No Proof Uploaded",
+            dot: "#dc2626",
+            count: held.refundAwaitingProof?.count ?? s.refundAwaitingProofCount ?? 0,
+            amount: held.refundAwaitingProof?.amount ?? s.refundAwaitingProofValue ?? 0,
+            units: held.refundAwaitingProof?.units || (stageUnits.cancelledReturned || []).filter((u) => u.paymentStatus === "awaiting_proof"),
+        },
+        {
+            key: "held_pending_verify",
+            stageKey: "held_pending_verify",
+            label: "Returns · Proof Pending Verify",
+            dot: "#d97706",
+            count: held.refundProofPendingVerify?.count ?? s.refundProofPendingVerifyCount ?? 0,
+            amount: held.refundProofPendingVerify?.amount ?? s.refundProofPendingVerifyValue ?? 0,
+            units: held.refundProofPendingVerify?.units || (stageUnits.cancelledReturned || []).filter((u) => u.paymentStatus === "pending_verification"),
+        },
+        {
+            key: "assigned",
+            stageKey: "assigned",
+            label: "Assigned · Awaiting Accept",
+            dot: "#2563eb",
+            count: held.assigned?.count ?? s.assignedPendingAcceptCount ?? 0,
+            amount: held.assigned?.amount ?? s.assignedPendingAcceptAdvance ?? 0,
+            units: held.assigned?.units || stageUnits.assigned || [],
+        },
+        {
+            key: "held_price_savings",
+            stageKey: "held_price_savings",
+            label: "Price Drops · Unused Adv Held",
+            dot: "#7c3aed",
+            count: held.placedPriceSavings?.count ?? (s.priceVarianceOnPlaced < 0 ? (held.placedPriceVariance?.count ?? 0) : 0),
+            amount: held.placedPriceSavings?.amount ?? (s.priceVarianceOnPlaced < 0 ? Math.abs(s.priceVarianceOnPlaced) : 0),
+            units: held.placedPriceSavings?.units || [],
+        },
+        {
+            key: "held_price_hikes",
+            stageKey: "held_price_hikes",
+            label: "Price Hikes · Extra Spent",
+            dot: "#059669",
+            count: held.placedPriceHikes?.count ?? (s.priceVarianceOnPlaced > 0 ? (held.placedPriceVariance?.count ?? 0) : 0),
+            amount: -(held.placedPriceHikes?.amount ?? (s.priceVarianceOnPlaced > 0 ? s.priceVarianceOnPlaced : 0)),
+            units: held.placedPriceHikes?.units || [],
+        },
+        {
+            key: "held_cancel_variance",
+            stageKey: "held_cancel_variance",
+            label: "Partial Return Diff",
+            dot: "#ea580c",
+            count: held.cancelledRefundVariance?.count ?? 0,
+            amount: held.cancelledRefundVariance?.amount ?? 0,
+            units: held.cancelledRefundVariance?.units || [],
+        },
+        {
+            key: "direct_balance",
+            tabKey: "transactions",
+            label: "Direct Balance Net",
+            subLabel: `(+₹${Number(s.totalBalanceReceived || 0).toLocaleString("en-IN")} − ₹${Number(s.totalBalanceReturned || 0).toLocaleString("en-IN")})`,
+            dot: "#0284c7",
+            count: held.directBalanceNet?.count ?? 0,
+            amount: held.directBalanceNet?.amount ?? s.netRemainingBalance ?? 0,
+            units: [],
+        },
+    ];
+    const visibleHeldSections = heldSections.filter((hs) => hs.count > 0 || Math.abs(hs.amount) >= 0.01);
+
+    const heldLookup = {
+        held_awaiting_proof: {
+            label: "Returns · No Proof Uploaded",
+            dot: "#dc2626",
+            units: heldSections[0].units,
+            isCancelledLike: true,
+        },
+        held_pending_verify: {
+            label: "Returns · Proof Pending Verify",
+            dot: "#d97706",
+            units: heldSections[1].units,
+            isCancelledLike: true,
+        },
+        held_price_savings: {
+            label: "Price Drops · Unused Advance Held (Advance > Paid)",
+            dot: "#7c3aed",
+            units: heldSections[3].units,
+            isVariance: true,
+        },
+        held_price_hikes: {
+            label: "Price Hikes · Extra Spent by Mediator (Paid > Advance)",
+            dot: "#059669",
+            units: heldSections[4].units,
+            isVariance: true,
+        },
+        held_cancel_variance: {
+            label: "Partial Return Diff (Advance vs Refund)",
+            dot: "#ea580c",
+            units: heldSections[5].units,
+            isCancelledLike: true,
+            isVariance: true,
+        },
+    };
+
+    const handleJumpToHeldSection = (sec) => {
+        if (sec.tabKey === "transactions") {
+            setActiveTab("transactions");
+            return;
+        }
+        if (sec.stageKey) {
+            setExpandedStage(sec.stageKey);
+            setTimeout(() => {
+                document.getElementById("med-held-drilldown")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }, 60);
+        }
+    };
+
+    const activeHeldMeta = heldLookup[expandedStage];
+    const activeStageItems = activeHeldMeta ? activeHeldMeta.units : stageUnits[expandedStage] || [];
+    const activeStageMeta = activeHeldMeta || stageRows.find((r) => r.key === expandedStage) || stageRows[stageRows.length - 1];
 
     return (
         <div className="table-page-container">
             {/* Clean Editorial Header */}
             <div className="table-page-header">
                 <div className="table-header-info">
-                    <span className="table-page-badge">Financial Cashflow &amp; Commission</span>
-                    <h1 className="table-page-title">Earnings &amp; Capital Reconciliation</h1>
-                    <p className="table-page-subtitle">
-                        <b style={{ color: "#0f172a" }}>{mediator.name || "N/A"}</b> ({mediator.mediatorCode || "—"}) · Rate: <b style={{ color: "#0f172a" }}>₹{ratePerOrder}/order</b> (Executive controlled)
+                    <span className="table-page-badge">Cashflow &amp; Commission</span>
+                    <h1 className="table-page-title">Earnings &amp; Ledger</h1>
+                    <p className="table-page-subtitle keep-mobile">
+                        <b style={{ color: "#0f172a" }}>{mediator.name || "N/A"}</b> ({mediator.mediatorCode || "—"}) · Rate: <b style={{ color: "#0f172a" }}>₹{ratePerOrder}/order</b>
                     </p>
                 </div>
                 <div className="table-header-actions" style={{ flexWrap: "wrap" }}>
@@ -354,12 +471,12 @@ export default function MediatorEarnings() {
                             <div style={{ display: "flex", flexDirection: "column" }}>
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 4px", borderBottom: "1px solid #f1f5f9", fontSize: "13px" }}>
                                     <span style={{ color: "#334155" }}>1. Order Advances Sent ({s.totalUnitsAssigned || 0} funded units)</span>
-                                    <span style={{ fontWeight: 700, color: "#2563eb" }}>+ ₹{Number(s.totalAdvanceSentForOrders || 0).toLocaleString("en-IN")}</span>
+                                    <span style={{ fontWeight: 700, color: "#2563eb", whiteSpace: "nowrap", flexShrink: 0 }}>+ ₹{Number(s.totalAdvanceSentForOrders || 0).toLocaleString("en-IN")}</span>
                                 </div>
 
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 4px", borderBottom: "1px solid #f1f5f9", fontSize: "13px" }}>
                                     <span style={{ color: "#334155" }}>2. Direct Top-ups &amp; Price Reimbursements (Verified)</span>
-                                    <span style={{ fontWeight: 700, color: "#0284c7" }}>+ ₹{Number(s.totalBalanceReceived || 0).toLocaleString("en-IN")}</span>
+                                    <span style={{ fontWeight: 700, color: "#0284c7", whiteSpace: "nowrap", flexShrink: 0 }}>+ ₹{Number(s.totalBalanceReceived || 0).toLocaleString("en-IN")}</span>
                                 </div>
 
                                 <div style={{ padding: "10px 4px 8px", borderBottom: "1px solid #f1f5f9" }}>
@@ -367,7 +484,7 @@ export default function MediatorEarnings() {
                                         <span style={{ color: "#0f172a", fontWeight: 600 }}>
                                             3. Placed Orders Spend ({s.placedOrdersCount || 0} units{s.priceVarianceOnPlaced ? `, var ${s.priceVarianceOnPlaced > 0 ? "+" : ""}₹${s.priceVarianceOnPlaced}` : ""})
                                         </span>
-                                        <span style={{ fontWeight: 700, color: "#334155" }}>− ₹{Number(placedVal).toLocaleString("en-IN")}</span>
+                                        <span style={{ fontWeight: 700, color: "#334155", whiteSpace: "nowrap", flexShrink: 0 }}>− ₹{Number(placedVal).toLocaleString("en-IN")}</span>
                                     </div>
                                     <div style={{ marginTop: "7px", marginLeft: "10px", paddingLeft: "10px", borderLeft: "2px solid #e2e8f0", display: "flex", flexDirection: "column", gap: "4px" }}>
                                         {[
@@ -433,7 +550,7 @@ export default function MediatorEarnings() {
                                 <div style={{ padding: "10px 4px", borderBottom: "1px solid #f1f5f9" }}>
                                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "13px" }}>
                                         <span style={{ color: "#334155" }}>4. Cancelled/Returned Verified ({s.refundReturnedVerifiedCount || 0} units)</span>
-                                        <span style={{ fontWeight: 700, color: "#059669" }}>− ₹{Number(s.refundReturnedVerifiedValue || 0).toLocaleString("en-IN")}</span>
+                                        <span style={{ fontWeight: 700, color: "#059669", whiteSpace: "nowrap", flexShrink: 0 }}>− ₹{Number(s.refundReturnedVerifiedValue || 0).toLocaleString("en-IN")}</span>
                                     </div>
                                     {(s.refundReturnPendingCount || 0) > 0 && (
                                         <button
@@ -464,38 +581,92 @@ export default function MediatorEarnings() {
 
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 4px", borderBottom: "1px solid #f1f5f9", fontSize: "13px" }}>
                                     <span style={{ color: "#334155" }}>5. Extra Balance Returned to Executive (Verified)</span>
-                                    <span style={{ fontWeight: 700, color: "#059669" }}>− ₹{Number(s.totalBalanceReturned || 0).toLocaleString("en-IN")}</span>
+                                    <span style={{ fontWeight: 700, color: "#059669", whiteSpace: "nowrap", flexShrink: 0 }}>− ₹{Number(s.totalBalanceReturned || 0).toLocaleString("en-IN")}</span>
                                 </div>
 
                                 <div
                                     style={{
-                                        display: "flex",
-                                        justifyContent: "space-between",
-                                        alignItems: "center",
-                                        padding: "13px 12px",
+                                        padding: "12px",
                                         marginTop: "10px",
                                         background: "#f8fafc",
                                         border: "1px solid #e2e8f0",
                                         borderRadius: "8px",
-                                        fontSize: "14px",
-                                        fontWeight: 700,
                                     }}
                                 >
-                                    <span style={{ color: "#0f172a" }}>
-                                        {netCapitalRemaining > 0
-                                            ? "Net Unplaced / Unreturned Held"
-                                            : netCapitalRemaining < 0
-                                            ? "Net Excess Paid (Exec Owes)"
-                                            : "Net Principal Balanced"}
-                                    </span>
-                                    <span style={{ color: netCapitalRemaining === 0 ? "#059669" : "#b45309" }}>
-                                        ₹{Math.abs(netCapitalRemaining).toLocaleString("en-IN")}
-                                    </span>
+                                    <div
+                                        style={{
+                                            display: "flex",
+                                            justifyContent: "space-between",
+                                            alignItems: "center",
+                                            fontSize: "14px",
+                                            fontWeight: 700,
+                                        }}
+                                    >
+                                        <span style={{ color: "#0f172a" }}>
+                                            {netCapitalRemaining > 0
+                                                ? "Net Unplaced / Unreturned Held"
+                                                : netCapitalRemaining < 0
+                                                ? "Net Excess Paid (Exec Owes)"
+                                                : "Net Principal Balanced"}
+                                        </span>
+                                        <span style={{ color: netCapitalRemaining === 0 ? "#059669" : "#b45309", whiteSpace: "nowrap", flexShrink: 0 }}>
+                                            {netCapitalRemaining < 0 ? "− " : ""}₹{Math.abs(netCapitalRemaining).toLocaleString("en-IN")}
+                                        </span>
+                                    </div>
+
+                                    {visibleHeldSections.length === 0 ? (
+                                        <div style={{ marginTop: "6px", fontSize: "11.5px", color: "#059669", fontWeight: 600 }}>
+                                            ✓ All advances settled — ₹0 held.
+                                        </div>
+                                    ) : (
+                                        <div style={{ marginTop: "8px", marginLeft: "8px", paddingLeft: "10px", borderLeft: "2px solid #cbd5e1", display: "flex", flexDirection: "column", gap: "4px" }}>
+                                            {visibleHeldSections.map((sec) => {
+                                                const isSelected = expandedStage === sec.stageKey && activeTab === "cashflow";
+                                                const amtSign = sec.amount > 0 ? "+ " : sec.amount < 0 ? "− " : "";
+                                                const amtColor = sec.amount > 0 ? "#b45309" : sec.amount < 0 ? "#059669" : "#475569";
+                                                return (
+                                                    <button
+                                                        key={sec.key}
+                                                        type="button"
+                                                        onClick={() => handleJumpToHeldSection(sec)}
+                                                        style={{
+                                                            display: "flex",
+                                                            justifyContent: "space-between",
+                                                            alignItems: "center",
+                                                            width: "100%",
+                                                            background: isSelected ? "#eff6ff" : "transparent",
+                                                            border: "none",
+                                                            borderRadius: "5px",
+                                                            padding: "4px 6px",
+                                                            fontSize: "12px",
+                                                            cursor: "pointer",
+                                                            textAlign: "left",
+                                                            gap: "8px",
+                                                        }}
+                                                    >
+                                                        <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "#475569", minWidth: 0, flexWrap: "wrap" }}>
+                                                            <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: sec.dot, flexShrink: 0 }} />
+                                                            <span>{sec.label}</span>
+                                                            {sec.count > 0 && (
+                                                                <span style={{ color: "#2563eb", fontWeight: 600 }}>
+                                                                    ({sec.count}{sec.key === "direct_balance" ? " tx" : ""})
+                                                                </span>
+                                                            )}
+                                                        </span>
+                                                        <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontWeight: 600, color: amtColor, whiteSpace: "nowrap", flexShrink: 0 }}>
+                                                            {amtSign}₹{Math.abs(sec.amount).toLocaleString("en-IN")}
+                                                            <span style={{ color: "#94a3b8", fontSize: "11px" }}>→</span>
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
                                 </div>
 
                                 {pendingBackTotal > 0 && (
                                     <div style={{ marginTop: "8px", padding: "9px 11px", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "7px", fontSize: "12px", color: "#92400e", fontWeight: 600 }}>
-                                        ⏳ ₹{pendingBackTotal.toLocaleString("en-IN")} in submitted refund/balance proofs is awaiting Executive verification. Once verified, Net Held reduces automatically.
+                                        ⏳ ₹{pendingBackTotal.toLocaleString("en-IN")} awaiting Executive verify.
                                     </div>
                                 )}
                             </div>
@@ -531,10 +702,10 @@ export default function MediatorEarnings() {
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px", gap: "8px", flexWrap: "wrap" }}>
                                 <div>
                                     <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#0f172a" }}>
-                                        Order Breakdown Across Pipeline Stages ({totalStageUnits} Funded Units)
+                                        Pipeline Stages ({totalStageUnits} Funded)
                                     </h3>
-                                    <span style={{ fontSize: "11.5px", color: "#64748b" }}>
-                                        Click any stage row below to inspect its exact orders and refund proof status
+                                    <span className="dash-subtitle" style={{ fontSize: "11.5px", color: "#64748b" }}>
+                                        Tap any stage to inspect
                                     </span>
                                 </div>
                                 <span style={{ fontSize: "11.5px", fontWeight: 700, color: "#2563eb", background: "#eff6ff", border: "1px solid #bfdbfe", padding: "2px 9px", borderRadius: "999px" }}>
@@ -587,14 +758,14 @@ export default function MediatorEarnings() {
 
                             {(s.awaitingAdvanceCount || 0) > 0 && (
                                 <div style={{ marginTop: "10px", padding: "8px 10px", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "7px", fontSize: "11.5px", color: "#92400e", fontWeight: 600 }}>
-                                    Note: {s.awaitingAdvanceCount} unassigned/slot order(s) (₹{(s.awaitingAdvanceValue || 0).toLocaleString("en-IN")}) have no executive advance paid yet, so they are excluded from Advance Sent.
+                                    {s.awaitingAdvanceCount} unfunded unit(s) (₹{(s.awaitingAdvanceValue || 0).toLocaleString("en-IN")}) excluded from Advance Sent.
                                 </div>
                             )}
                         </div>
                     </div>
 
                     {/* STAGE DRILL-DOWN UNIT TABLE */}
-                    <div className="data-table-container">
+                    <div id="med-held-drilldown" className="data-table-container">
                         <div style={{ padding: "14px 16px", borderBottom: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", background: "#f8fafc" }}>
                             <div>
                                 <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -603,13 +774,36 @@ export default function MediatorEarnings() {
                                         {activeStageMeta?.label} ({activeStageItems.length} units)
                                     </h3>
                                 </div>
-                                <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#64748b" }}>
-                                    {expandedStage === "cancelledReturned"
-                                        ? "Exact breakdown of every returned or cancelled unit, reassignment state, and refund proof status."
-                                        : "All order units currently counted inside this pipeline bucket."}
+                                <p className="dash-subtitle" style={{ margin: "2px 0 0", fontSize: "12px", color: "#64748b" }}>
+                                    {expandedStage === "cancelledReturned" || activeHeldMeta?.isCancelledLike
+                                        ? "Exact orders & refund proof status."
+                                        : activeHeldMeta?.isVariance
+                                        ? "Orders with advance vs spent/refund difference."
+                                        : "Orders inside this stage."}
                                 </p>
                             </div>
                             <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                                {visibleHeldSections
+                                    .filter((hs) => hs.stageKey && hs.stageKey !== "assigned")
+                                    .map((hs) => (
+                                        <button
+                                            key={hs.key}
+                                            type="button"
+                                            onClick={() => setExpandedStage(hs.stageKey)}
+                                            style={{
+                                                padding: "4px 9px",
+                                                fontSize: "11.5px",
+                                                fontWeight: 700,
+                                                borderRadius: "999px",
+                                                border: expandedStage === hs.stageKey ? `1px solid ${hs.dot}` : "1px solid #fed7aa",
+                                                background: expandedStage === hs.stageKey ? hs.dot : "#fffbeb",
+                                                color: expandedStage === hs.stageKey ? "#ffffff" : "#92400e",
+                                                cursor: "pointer",
+                                            }}
+                                        >
+                                            {hs.label.replace(" · ", ": ")} ({hs.count})
+                                        </button>
+                                    ))}
                                 {stageRows.map((sr) => (
                                     <button
                                         key={sr.key}
@@ -645,15 +839,19 @@ export default function MediatorEarnings() {
                                             <th>Product &amp; Brand</th>
                                             <th>Order ID / Date</th>
                                             <th style={{ textAlign: "right" }}>Advance</th>
-                                            <th style={{ textAlign: "right" }}>{expandedStage === "cancelledReturned" ? "Refund Due" : "Actual Spend"}</th>
-                                            <th>{expandedStage === "cancelledReturned" ? "Refund Status & Tracking" : "Reviewer / Stage"}</th>
-                                            {expandedStage === "cancelledReturned" && <th style={{ textAlign: "center" }}>Proof / Action</th>}
+                                            <th style={{ textAlign: "right" }}>
+                                                {expandedStage === "cancelledReturned" || activeHeldMeta?.isCancelledLike ? "Refund Due" : "Actual Spend"}
+                                            </th>
+                                            {activeHeldMeta?.isVariance && <th style={{ textAlign: "right" }}>Held Diff</th>}
+                                            <th>{expandedStage === "cancelledReturned" || activeHeldMeta?.isCancelledLike ? "Refund Status & Tracking" : "Reviewer / Stage"}</th>
+                                            {(expandedStage === "cancelledReturned" || activeHeldMeta?.isCancelledLike) && <th style={{ textAlign: "center" }}>Proof / Action</th>}
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {activeStageItems.map((u, idx) => {
-                                            const isCancelled = expandedStage === "cancelledReturned";
+                                            const isCancelled = expandedStage === "cancelledReturned" || Boolean(activeHeldMeta?.isCancelledLike);
                                             const paySt = u.paymentStatus;
+                                            const delta = Number(u.heldDelta ?? ((u.advanceAmount || 0) - ((isCancelled ? u.refundAmount : u.actualPrice) || 0)));
                                             return (
                                                 <tr key={`${u.unitId}-${u.historyId || idx}`}>
                                                     <td style={{ color: "#94a3b8", fontWeight: 600 }}>{idx + 1}</td>
@@ -684,6 +882,11 @@ export default function MediatorEarnings() {
                                                     <td style={{ textAlign: "right", fontWeight: 700, color: "#0f172a" }}>
                                                         ₹{((isCancelled ? u.refundAmount : u.actualPrice) || 0).toLocaleString("en-IN")}
                                                     </td>
+                                                    {activeHeldMeta?.isVariance && (
+                                                        <td style={{ textAlign: "right", fontWeight: 700, color: delta > 0 ? "#b45309" : delta < 0 ? "#059669" : "#475569" }}>
+                                                            {delta > 0 ? "+ " : delta < 0 ? "− " : ""}₹{Math.abs(delta).toLocaleString("en-IN")}
+                                                        </td>
+                                                    )}
                                                     <td>
                                                         {isCancelled ? (
                                                             <div>

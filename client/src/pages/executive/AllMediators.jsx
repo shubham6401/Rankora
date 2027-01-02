@@ -79,7 +79,7 @@ export default function AllMediator() {
                     placeholder="Search by mediator name, code, or team..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    style={{ minWidth: "320px" }}
+                    style={{ width: "100%", maxWidth: "380px", minWidth: 0 }}
                 />
                 {search && (
                     <button

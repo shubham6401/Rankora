@@ -59,10 +59,50 @@ const getOrderById = async (req, res, next) => {
                 const scopedUnits = orderObj.orderUnits.filter(
                     (u) => (u.assignedExecutiveId?._id?.toString() || u.assignedExecutiveId?.toString() || "") === userIdStr
                 );
+                if (scopedUnits.length === 0) {
+                    return res.status(403).json({
+                        success: false,
+                        message: "Access denied: this order batch belongs to another team.",
+                    });
+                }
                 orderObj.orderUnits = scopedUnits;
                 orderObj.quantity = scopedUnits.length;
                 orderObj.isTransferredScoped = true;
             }
+        } else if (req.user?.role === "mediator") {
+            const medIdStr = req.user.id?.toString();
+            const medUnits = Array.isArray(orderObj.orderUnits)
+                ? orderObj.orderUnits.filter(
+                      (u) => (u.mediatorId?._id?.toString() || u.mediatorId?.toString() || "") === medIdStr
+                  )
+                : [];
+            if (medUnits.length === 0) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Access denied: no units from this order are assigned to you.",
+                });
+            }
+            orderObj.orderUnits = medUnits;
+            orderObj.quantity = medUnits.length;
+        } else if (req.user?.role === "brand") {
+            const brandIdStr = req.user.id?.toString();
+            const orderBrandUserId = orderObj.brandUserId?._id?.toString() || orderObj.brandUserId?.toString() || "";
+            const matchesBrandUser = orderBrandUserId && orderBrandUserId === brandIdStr;
+            const matchesBrandName =
+                req.user.brand &&
+                orderObj.brand &&
+                orderObj.brand.trim().toLowerCase() === req.user.brand.trim().toLowerCase();
+            if (!matchesBrandUser && !matchesBrandName) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Access denied: this order belongs to a different brand.",
+                });
+            }
+        } else if (req.user?.role !== "admin" && !req.user?.isSuperAdmin) {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied.",
+            });
         }
 
         // Provide backward compatibility fields for DisplayOrder.jsx

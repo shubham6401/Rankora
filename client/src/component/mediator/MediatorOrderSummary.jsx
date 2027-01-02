@@ -136,10 +136,10 @@ export default function MediatorOrderSummary() {
             <div className="summary-header">
                 <div>
                     <h2 className="summary-title">
-                        <AnalyticsIcon size={17} style={{ color: "#2563eb" }} /> Mediator Operations Summary
+                        <AnalyticsIcon size={17} style={{ color: "#2563eb" }} /> Pipeline Summary
                     </h2>
                     <p className="summary-subtitle">
-                        Order pipeline, unit counts, and settled payouts
+                        Units &amp; payouts
                     </p>
                 </div>
 
@@ -211,10 +211,10 @@ export default function MediatorOrderSummary() {
                         <span className="summary-alert-icon"><RefreshIcon size={17} /></span>
                         <div>
                             <div className="summary-alert-title">
-                                Rejected Orders: {summary.pendingPaymentUnits} Unit(s) Pending Return Refund
+                                {summary.pendingPaymentUnits} Unit(s) Pending Return Refund
                             </div>
                             <div className="summary-alert-desc">
-                                Orders with advance payment rejected by you require refund proof upload back to executive.
+                                Upload refund proof back to executive.
                             </div>
                         </div>
                     </div>
@@ -293,8 +293,8 @@ export default function MediatorOrderSummary() {
                         </button>
                     </div>
 
-                    <div style={{ fontSize: "12px", color: "var(--slate-500)" }}>
-                        <i>Tip: Click any status card to jump straight into action and manage those units.</i>
+                    <div className="summary-tip" style={{ fontSize: "12px", color: "var(--slate-500)" }}>
+                        Click a stage card to open.
                     </div>
                 </div>
 

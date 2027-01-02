@@ -7,7 +7,6 @@
     padding: clamp(14px, 2.5vw, 24px) clamp(10px, 2vw, 20px) 60px;
     font-family: var(--font-body);
     box-sizing: border-box;
-    overflow-x: hidden;
     animation: fadeIn 0.3s ease-out;
 }
 
@@ -47,7 +46,6 @@
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
-    overflow-x: hidden;
 }
 
 .master-order-top {
@@ -209,7 +207,6 @@
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
-    overflow-x: hidden;
 }
 
 .display-section-title {
@@ -295,7 +292,6 @@
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
-    overflow-x: hidden;
 }
 
 .mediator-payment-header {
@@ -346,7 +342,6 @@
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
-    overflow-x: hidden;
 }
 
 .proof-column-title {
@@ -411,7 +406,6 @@
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
-    overflow-x: hidden;
 }
 
 .units-filter-header {
@@ -482,7 +476,6 @@
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
-    overflow-x: hidden;
 }
 
 .unit-item-card:hover {
@@ -570,7 +563,6 @@
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
-    overflow-x: hidden;
     word-break: break-word;
 }
 

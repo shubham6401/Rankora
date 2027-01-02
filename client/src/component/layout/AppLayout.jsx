@@ -493,6 +493,11 @@ export default function AppLayout({ children }) {
                                 <span className="breadcrumb-sep">/</span>
                                 <span className="breadcrumb-current">{currentBreadcrumb}</span>
                             </div>
+
+                            <div className="topbar-mobile-brand">
+                                <span className="topbar-mobile-brand-badge">UN</span>
+                                <span className="topbar-mobile-brand-title">{currentBreadcrumb}</span>
+                            </div>
                         </div>
 
                         <div className="app-topbar-right">
@@ -521,7 +526,7 @@ export default function AppLayout({ children }) {
                                 <button
                                     type="button"
                                     onClick={() => navigate("/executive-add-order")}
-                                    className="app-btn app-btn-primary app-btn-sm"
+                                    className="app-btn app-btn-primary app-btn-sm topbar-secondary-cta"
                                 >
                                     <PlusIcon size={13} />
                                     <span>New Order</span>
@@ -532,7 +537,7 @@ export default function AppLayout({ children }) {
                                 <button
                                     type="button"
                                     onClick={() => navigate("/mediator-earnings")}
-                                    className="app-btn app-btn-primary app-btn-sm"
+                                    className="app-btn app-btn-primary app-btn-sm topbar-secondary-cta"
                                 >
                                     <WalletIcon size={13} />
                                     <span>Earnings</span>
@@ -547,6 +552,62 @@ export default function AppLayout({ children }) {
                 </header>
 
                 <main className="app-content">{children}</main>
+
+                <nav className="mobile-bottom-nav" aria-label="Mobile Primary Navigation">
+                    {(isAdmin
+                        ? [
+                              { title: "Console", path: "/admin/dashboard", Icon: ShieldCheckIcon },
+                              { title: "Brands", path: "/executive-brands", Icon: BuildingIcon },
+                              { title: "Analytics", path: "/executive-analytics", Icon: AnalyticsIcon },
+                          ]
+                        : isExecutive
+                        ? [
+                              { title: "Home", path: "/dashboard-executive", Icon: DashboardIcon },
+                              { title: "Pending", path: "/executive-pending-order", Icon: PackageIcon },
+                              { title: "Verify", path: "/executive-verify-orders", Icon: SearchIcon },
+                              { title: "Earnings", path: "/executive-mediator-earnings", Icon: WalletIcon },
+                          ]
+                        : isBrand
+                        ? [
+                              { title: "Overview", path: "/dashboard-brand", Icon: DashboardIcon },
+                              { title: "New Order", path: "/brand-add-order", Icon: PlusIcon },
+                              { title: "Batches", path: "/brand-batches", Icon: LayersIcon },
+                              { title: "Verify", path: "/brand-verification", Icon: ShieldCheckIcon },
+                          ]
+                        : [
+                              { title: "Home", path: "/panel-mediator", Icon: DashboardIcon },
+                              { title: "Offers", path: "/mediator-neworders", Icon: PackageIcon },
+                              { title: "Orders", path: "/mediator-pending-orders", Icon: ClockIcon },
+                              { title: "Earnings", path: "/mediator-earnings", Icon: WalletIcon },
+                          ]
+                    ).map((item) => {
+                        const isActive = location.pathname === item.path;
+                        const NavIcon = item.Icon;
+                        return (
+                            <Link
+                                key={item.path}
+                                to={item.path}
+                                className={`mobile-bottom-nav-item ${isActive ? "active" : ""}`}
+                            >
+                                <span className="mobile-bottom-nav-icon">
+                                    <NavIcon size={16} />
+                                </span>
+                                <span className="mobile-bottom-nav-label">{item.title}</span>
+                            </Link>
+                        );
+                    })}
+                    <button
+                        type="button"
+                        onClick={() => setSidebarOpen((prev) => !prev)}
+                        className={`mobile-bottom-nav-item ${sidebarOpen ? "active" : ""}`}
+                        aria-label="Open Navigation Menu"
+                    >
+                        <span className="mobile-bottom-nav-icon">
+                            <LayersIcon size={16} />
+                        </span>
+                        <span className="mobile-bottom-nav-label">Menu</span>
+                    </button>
+                </nav>
             </div>
         </div>
     );

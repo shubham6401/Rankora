@@ -319,10 +319,16 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* Mobile-First Responsive Workspace Helpers */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
 html,
 body {
     max-width: 100%;
-    overflow-x: hidden;
+    overflow-wrap: break-word;
 }
 
 .unx-page-wrap {
@@ -331,19 +337,22 @@ body {
     margin: 0 auto;
     box-sizing: border-box;
     width: 100%;
+    min-width: 0;
 }
 
 .unx-split-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+    grid-template-columns: minmax(0, 1.45fr) minmax(290px, 1fr);
     gap: 18px;
     align-items: start;
+    min-width: 0;
 }
 
 .unx-card-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
     gap: 16px;
+    min-width: 0;
 }
 
 .unx-form-grid-2 {
@@ -360,9 +369,10 @@ body {
 
 .unx-chat-split {
     display: grid;
-    grid-template-columns: minmax(180px, 235px) minmax(0, 1fr);
+    grid-template-columns: minmax(170px, 225px) minmax(0, 1fr);
     min-height: 340px;
     height: 340px;
+    min-width: 0;
 }
 
 .unx-chat-split.is-full {
@@ -376,35 +386,26 @@ body {
     overflow-y: auto;
     display: flex;
     flex-direction: column;
+    min-width: 0;
 }
 
 .unx-chat-thread {
     display: flex;
     flex-direction: column;
     min-width: 0;
+    max-width: 100%;
     height: 100%;
     overflow: hidden;
 }
 
 @media (max-width: 900px) {
     .unx-split-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-@media (max-width: 640px) {
-    .unx-page-wrap {
-        padding: 14px 12px 68px;
-    }
-
-    .unx-form-grid-2,
-    .unx-form-grid-3 {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .unx-chat-split,
     .unx-chat-split.is-full {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         grid-template-rows: auto 1fr;
         height: auto;
         min-height: 410px;
@@ -423,7 +424,8 @@ body {
 
     .unx-chat-roster button {
         width: auto !important;
-        min-width: 150px;
+        min-width: 145px;
+        max-width: 210px;
         flex-shrink: 0;
         border-bottom: none !important;
         border-right: 1px solid #e2e8f0;
@@ -431,7 +433,255 @@ body {
     }
 
     .unx-chat-thread {
-        height: 360px;
+        min-height: 360px;
+        height: auto;
+    }
+}
+
+@media (max-width: 768px) {
+    .dot-pill {
+        white-space: normal !important;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+    }
+
+    .saas-card {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    img {
+        max-width: 100%;
+    }
+
+    a,
+    p,
+    span,
+    h1,
+    h2,
+    h3,
+    h4,
+    label,
+    td,
+    th {
+        overflow-wrap: anywhere;
+    }
+
+    /* Structured Mobile Card Lists Replacing Wide Desktop Tables */
+    table:not(.no-mobile-cards) {
+        display: block !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        border: none !important;
+        background: transparent !important;
+    }
+
+    table:not(.no-mobile-cards) > thead {
+        display: none !important;
+    }
+
+    table:not(.no-mobile-cards) > tbody {
+        display: flex !important;
+        flex-direction: column;
+        gap: 10px;
+        width: 100%;
+    }
+
+    table:not(.no-mobile-cards) > tbody > tr {
+        display: flex !important;
+        flex-direction: column;
+        width: 100% !important;
+        background: #ffffff;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 10px;
+        padding: 10px 12px !important;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        gap: 2px;
+    }
+
+    table:not(.no-mobile-cards) > tbody > tr > td {
+        display: flex !important;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        padding: 6px 0 !important;
+        border: none !important;
+        border-bottom: 1px dashed #f1f5f9 !important;
+        text-align: right !important;
+        white-space: normal !important;
+        font-size: 12.5px;
+    }
+
+    table:not(.no-mobile-cards) > tbody > tr > td:last-child {
+        border-bottom: none !important;
+        padding-bottom: 2px !important;
+    }
+
+    table:not(.no-mobile-cards) > tbody > tr > td::before {
+        content: attr(data-label);
+        font-size: 10.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: #64748b;
+        text-align: left;
+        flex: 0 0 auto;
+        max-width: 42%;
+        white-space: normal;
+    }
+
+    table:not(.no-mobile-cards) > tbody > tr > td.unx-td-actions {
+        flex-direction: column;
+        align-items: stretch;
+        text-align: left !important;
+        gap: 6px;
+        padding-top: 8px !important;
+    }
+
+    table:not(.no-mobile-cards) > tbody > tr > td.unx-td-actions > * {
+        max-width: 100%;
+    }
+
+    table:not(.no-mobile-cards) > tbody > tr > td.unx-td-span,
+    table:not(.no-mobile-cards) > tbody > tr > td[colspan] {
+        display: block !important;
+        width: 100% !important;
+        text-align: left !important;
+        border-bottom: none !important;
+    }
+
+    table:not(.no-mobile-cards) > tbody > tr > td.unx-td-span::before,
+    table:not(.no-mobile-cards) > tbody > tr > td[colspan]::before {
+        display: none !important;
+    }
+
+    table:not(.no-mobile-cards) > tbody > tr > td > * {
+        max-width: 100% !important;
+        min-width: 0;
+    }
+
+    table:not(.no-mobile-cards) > tfoot {
+        display: block !important;
+        width: 100% !important;
+        margin-top: 8px;
+    }
+
+    table:not(.no-mobile-cards) > tfoot > tr {
+        display: flex !important;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        width: 100% !important;
+        padding: 10px 12px !important;
+        border: 1px solid #d1d5db !important;
+        border-radius: 10px;
+        background: #f8fafc !important;
+    }
+
+    table:not(.no-mobile-cards) > tfoot > tr > td {
+        display: inline-flex !important;
+        align-items: center;
+        gap: 4px;
+        width: auto !important;
+        padding: 2px 4px !important;
+        border: none !important;
+        font-size: 12px;
+    }
+
+    table:not(.no-mobile-cards) > tfoot > tr > td::before {
+        display: none !important;
+    }
+
+    /* =====================================================================
+       MOBILE APP CONTENT MINIMALISM (Strip redundant English & clutter)
+    ===================================================================== */
+    .mobile-hide,
+    .dash-eyebrow,
+    .dash-subtitle,
+    .dashboard-dup-stages,
+    .table-page-badge,
+    .table-page-subtitle:not(.keep-mobile),
+    .summary-subtitle,
+    .summary-alert-desc,
+    .summary-tip,
+    .summary-pipeline-header > span:last-child,
+    .pipeline-stepper-wrapper,
+    .brand-simple-sub,
+    .desk-tip-note,
+    .form-header-badge,
+    .form-subtitle,
+    .callout-action-hint,
+    .callout-hint,
+    .proof-upload-desc,
+    .display-section-subtitle,
+    .mediator-filter-hint,
+    .proof-modal-subtitle,
+    .proof-zoom-hint,
+    .revision-modal-subtitle,
+    .sa-modal-subtitle,
+    .auth-subtitle,
+    .role-hero-subtitle,
+    .role-description,
+    .role-features-list,
+    .role-portal-footer,
+    .role-demo-banner .demo-banner-text,
+    .hero-description,
+    .hero-pill-badge,
+    .section-subtitle,
+    .pillar-description,
+    .pillar-checklist,
+    #workflow.landing-section,
+    #security.landing-section,
+    .landing-cta-banner .cta-subtitle {
+        display: none !important;
+    }
+
+    .table-page-header {
+        margin-bottom: 12px !important;
+        gap: 10px !important;
+    }
+
+    .dashboard-header-card {
+        margin-bottom: 12px !important;
+        padding: 14px 14px !important;
+        gap: 10px !important;
+    }
+
+    .summary-wrapper {
+        margin-bottom: 12px !important;
+    }
+
+    .summary-header {
+        padding: 12px 14px !important;
+    }
+}
+
+@media (max-width: 640px) {
+    .unx-page-wrap {
+        padding: 12px 10px 76px;
+    }
+
+    .unx-form-grid-2,
+    .unx-form-grid-3 {
+        grid-template-columns: 1fr;
+    }
+
+    .app-modal,
+    .modal-box,
+    .brand-breakdown-modal,
+    .super-admin-modal {
+        width: 100% !important;
+        max-width: calc(100vw - 16px) !important;
+        max-height: 90dvh !important;
+        border-radius: 14px !important;
+    }
+
+    .saas-input,
+    .saas-select,
+    .saas-btn {
+        min-height: 38px;
     }
 }
 

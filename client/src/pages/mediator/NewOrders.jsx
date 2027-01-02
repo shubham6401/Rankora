@@ -365,19 +365,16 @@ export default function NewOrders() {
             <div className="new-orders-batch-hero">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "20px" }}>
                     <div style={{ maxWidth: "600px" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px" }}>
+                        <div className="dash-eyebrow" style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px" }}>
                             <span className="hero-status-pill pill-warning" style={{ fontWeight: "700" }}>
-                                Stage 1 • New Offers
-                            </span>
-                            <span style={{ fontSize: "13px", color: "var(--slate-500)", fontWeight: "500" }}>
-                                Review & Allocate Units
+                                Stage 1 · New Offers
                             </span>
                         </div>
                         <h1 className="hero-main-title" style={{ fontSize: "24px", fontWeight: "800", margin: "0 0 6px 0" }}>
-                            Campaign Assignment Review
+                            New Order Offers
                         </h1>
-                        <p className="hero-description" style={{ fontSize: "13.5px", color: "var(--slate-600)", margin: 0, lineHeight: 1.5 }}>
-                            Fine-tune unit quantities for each campaign row. You can select any quantity from <b>0 up to max assigned</b>. Row counts automatically synchronize with the batch action buttons below.
+                        <p className="table-page-subtitle" style={{ fontSize: "13.5px", color: "var(--slate-600)", margin: 0, lineHeight: 1.5 }}>
+                            Select quantities (0 to max assigned) to accept or return.
                         </p>
                     </div>
 

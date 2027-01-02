@@ -248,8 +248,8 @@ export default function ExecutiveBrands() {
                     border: "1px solid var(--slate-200)",
                 }}
             >
-                <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                    <div style={{ position: "relative", minWidth: "280px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", width: "100%", minWidth: 0 }}>
+                    <div style={{ position: "relative", flex: "1 1 200px", minWidth: 0, maxWidth: "360px" }}>
                         <span style={{ position: "absolute", left: "11px", top: "50%", transform: "translateY(-50%)", color: "var(--slate-400)", display: "flex" }}>
                             <SearchIcon size={14} />
                         </span>
@@ -264,7 +264,7 @@ export default function ExecutiveBrands() {
                     </div>
 
                     {/* Filter Pills */}
-                    <div style={{ display: "flex", gap: "6px" }}>
+                    <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", maxWidth: "100%" }}>
                         <button
                             type="button"
                             onClick={() => setCompletionFilter("all")}

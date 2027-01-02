@@ -78,16 +78,16 @@ export default function MediatorDashboard() {
                 }}
             >
                 <div>
-                    <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11px", fontWeight: 700, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", padding: "2px 9px", borderRadius: "999px", marginBottom: "6px" }}>
-                        Universal Nexus · Fulfillment Workspace
+                    <div className="dash-eyebrow" style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11px", fontWeight: 700, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", padding: "2px 9px", borderRadius: "999px", marginBottom: "6px" }}>
+                        Fulfillment Workspace
                     </div>
-                    <h1 className="dashboard-header-title">Mediator Command Center</h1>
+                    <h1 className="dashboard-header-title">Mediator Dashboard</h1>
                     <div className="dashboard-meta-bar">
-                        <span>Partner: <b>{user.name || "Mediator"}</b></span>
+                        <span><b>{user.name || "Mediator"}</b></span>
                         <span style={{ color: "#cbd5e1" }}>•</span>
-                        <span>Team: <b>{user.teamCode || "N/A"}</b></span>
+                        <span>Team <b>{user.teamCode || "N/A"}</b></span>
                         <span style={{ color: "#cbd5e1" }}>•</span>
-                        <span>Code: <b className="dashboard-meta-pill" style={{ background: "#eff6ff", color: "#1d4ed8", borderColor: "#bfdbfe" }}>{user.mediatorCode || "N/A"}</b></span>
+                        <span><b className="dashboard-meta-pill" style={{ background: "#eff6ff", color: "#1d4ed8", borderColor: "#bfdbfe" }}>{user.mediatorCode || "N/A"}</b></span>
                     </div>
                 </div>
 
@@ -136,9 +136,9 @@ export default function MediatorDashboard() {
                                     <ClipboardCheckIcon size={15} />
                                 </div>
                                 <div>
-                                    <h3 style={{ margin: 0, fontSize: "14.5px", fontWeight: 800, color: "#0f172a" }}>Today&apos;s Auto Daily Checklist</h3>
+                                    <h3 style={{ margin: 0, fontSize: "14.5px", fontWeight: 800, color: "#0f172a" }}>Daily Checklist</h3>
                                     <span style={{ fontSize: "11px", color: "#64748b" }}>
-                                        {checklist ? `${checklist.completedCount}/${checklist.totalCount} done • ${checklist.dateKey}` : "Syncing checklist..."}
+                                        {checklist ? `${checklist.completedCount}/${checklist.totalCount} done · ${checklist.dateKey}` : "Loading..."}
                                     </span>
                                 </div>
                             </div>
@@ -223,8 +223,8 @@ export default function MediatorDashboard() {
 
             {/* ACTION HUBS */}
             <div className="action-hubs-container" style={{ marginBottom: "24px" }}>
-                {/* STAGES */}
-                <div className="action-hub-section">
+                {/* STAGES (hidden on mobile since MediatorOrderSummary stage cards are directly clickable) */}
+                <div className="action-hub-section dashboard-dup-stages">
                     <div className="action-hub-header" style={{ marginBottom: "14px", paddingBottom: "10px" }}>
                         <h2 className="action-hub-title">
                             <PackageIcon size={16} style={{ color: "#2563eb" }} /> Order Pipeline Stages
@@ -261,7 +261,7 @@ export default function MediatorDashboard() {
                 <div className="action-hub-section">
                     <div className="action-hub-header" style={{ marginBottom: "14px", paddingBottom: "10px" }}>
                         <h2 className="action-hub-title">
-                            <WalletIcon size={16} style={{ color: "#059669" }} /> Finance, Ledger &amp; Settlement
+                            <WalletIcon size={16} style={{ color: "#059669" }} /> Finance &amp; Ledger
                         </h2>
                     </div>
 
@@ -271,15 +271,15 @@ export default function MediatorDashboard() {
                                 <div className="action-card-icon" style={{ color: "#0284c7" }}><RefreshIcon size={16} /></div>
                                 <div><h3 className="action-card-title">Return Refunds</h3></div>
                             </div>
-                            <div className="action-card-footer"><span>Upload Return Proof</span><span>→</span></div>
+                            <div className="action-card-footer"><span>Open</span><span>→</span></div>
                         </div>
 
                         <div className="action-card" onClick={() => navigate("/mediator-earnings")}>
                             <div className="action-card-top">
                                 <div className="action-card-icon" style={{ color: "#059669" }}><AnalyticsIcon size={16} /></div>
-                                <div><h3 className="action-card-title">Earnings &amp; Reconciliation</h3></div>
+                                <div><h3 className="action-card-title">Earnings</h3></div>
                             </div>
-                            <div className="action-card-footer"><span>Open Full Ledger</span><span>→</span></div>
+                            <div className="action-card-footer"><span>Ledger</span><span>→</span></div>
                         </div>
 
                         <div className="action-card" onClick={() => navigate("/mediator-balance")}>
@@ -287,7 +287,7 @@ export default function MediatorDashboard() {
                                 <div className="action-card-icon" style={{ color: "#2563eb" }}><ScaleIcon size={16} /></div>
                                 <div><h3 className="action-card-title">Balance Settlement</h3></div>
                             </div>
-                            <div className="action-card-footer"><span>Manage Balances</span><span>→</span></div>
+                            <div className="action-card-footer"><span>Open</span><span>→</span></div>
                         </div>
                     </div>
                 </div>

@@ -14,7 +14,6 @@
     color: #f8fafc;
     font-family: var(--font-body);
     position: relative;
-    overflow-x: hidden;
 }
 
 /* Subtle Geometric Grid Overlay */

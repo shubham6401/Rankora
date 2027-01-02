@@ -46,7 +46,7 @@
 .role-hero-title {
     font-size: 38px;
     font-weight: 900;
-    color: #ffffff;
+    color: #0f172a;
     margin: 0 0 12px 0;
     letter-spacing: -0.03em;
     font-family: var(--font-heading);
@@ -54,7 +54,7 @@
 
 .role-hero-subtitle {
     font-size: 16px;
-    color: var(--slate-400);
+    color: var(--slate-600);
     max-width: 600px;
     margin: 0 auto 40px auto;
     line-height: 1.6;

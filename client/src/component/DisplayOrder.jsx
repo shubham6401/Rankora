@@ -1550,8 +1550,8 @@ export default function DisplayOrder({ order }) {
 
                                             {/* MEDIATOR STATUS HINT */}
                                             {unit.status === "pending_verification" && !isExecutive && (
-                                                <div style={{ marginTop: "10px", fontSize: "12px", color: "#6366f1", fontStyle: "italic" }}>
-                                                    ⏳ Your review proofs are under review by the Executive. Status will automatically update to Completed once approved.
+                                                <div style={{ marginTop: "8px", fontSize: "12px", color: "#6366f1", fontWeight: 600 }}>
+                                                    ⏳ Awaiting Executive verification.
                                                 </div>
                                             )}
                                         </div>

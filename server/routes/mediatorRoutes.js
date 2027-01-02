@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const verifyToken = require("../middleware/authMiddleware");
+const { authorizeRoles } = require("../middleware/roleMiddleware");
 const { upload } = require("../config/cloudinary");
 const {
     getNewOrders,
@@ -31,8 +32,8 @@ const {
     getMediatorTrackedOrders,
 } = require("../controllers/mediatorController");
 
-// All mediator routes require token verification
-router.use(verifyToken);
+// All mediator routes require token verification & mediator/admin role
+router.use(verifyToken, authorizeRoles("mediator", "admin"));
 
 // Feature 1: Mediator Platform IDs Management
 router.get("/ids", getMediatorPlatformIds);

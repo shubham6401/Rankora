@@ -481,7 +481,7 @@ export default function ExecutiveBrandDetails() {
     const brandDisplayName = brand?.brand || brand?.name || "Brand Details";
 
     return (
-        <div className="brand-dashboard-container" style={{ padding: "20px 24px 80px", maxWidth: "1600px", margin: "0 auto" }}>
+        <div className="brand-dashboard-container" style={{ maxWidth: "1600px", margin: "0 auto" }}>
             {/* Copy Notification Toast */}
             {copyFeedback && (
                 <div className="copy-toast-bubble">
@@ -512,13 +512,13 @@ export default function ExecutiveBrandDetails() {
                         ← Back to Brands Overview
                     </button>
 
-                    <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap", minWidth: 0, maxWidth: "100%" }}>
                         <div className="brand-avatar-box" style={{ background: "linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)", color: "#2563eb", fontWeight: "900" }}>
                             {brandDisplayName.charAt(0).toUpperCase()}
                         </div>
-                        <div>
+                        <div style={{ minWidth: 0, flex: "1 1 200px", maxWidth: "100%" }}>
                             <div className="brand-hero-title-row">
-                                <h1 className="brand-hero-title" style={{ fontSize: "26px", margin: 0 }}>
+                                <h1 className="brand-hero-title" style={{ margin: 0 }}>
                                     {brandDisplayName}
                                 </h1>
                                 <span className="brand-verified-chip" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
@@ -736,7 +736,7 @@ export default function ExecutiveBrandDetails() {
                 {/* Top Row: Search and Dropdowns */}
                 <div className="brand-toolbar-top">
                     {/* Universal Search Input */}
-                    <div className="brand-search-box" style={{ minWidth: "300px" }}>
+                    <div className="brand-search-box">
                         <span className="brand-search-icon">🔍</span>
                         <input
                             type="text"
@@ -898,7 +898,7 @@ export default function ExecutiveBrandDetails() {
 
                 {/* Bottom Row: Quick Date Presets & Custom Date Pickers */}
                 <div className="brand-toolbar-bottom">
-                    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", minWidth: 0, maxWidth: "100%" }}>
                         <span style={{ fontSize: "12px", fontWeight: "700", color: "#64748b" }}>Date Filter:</span>
                         <div className="filter-presets-ribbon">
                             {[
@@ -925,7 +925,7 @@ export default function ExecutiveBrandDetails() {
                         </div>
 
                         {/* Custom Date Pickers */}
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px", marginLeft: "6px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", maxWidth: "100%" }}>
                             <input
                                 type="date"
                                 value={startDate}
@@ -1071,8 +1071,8 @@ export default function ExecutiveBrandDetails() {
                     </button>
                 </div>
 
-                <div style={{ fontSize: "12.5px", color: "#64748b" }}>
-                    💡 Tip: Click any proof badge to preview the full screenshot lightbox.
+                <div className="desk-tip-note" style={{ fontSize: "12.5px", color: "#64748b" }}>
+                    Tap any proof badge to preview.
                 </div>
             </div>
 

@@ -628,7 +628,7 @@ export default function ExecutiveAnalytics() {
                     </div>
                 ) : (
                     <div className="data-table-responsive">
-                        <table className="data-table data-table-compact" style={{ minWidth: "1100px" }}>
+                        <table className="data-table data-table-compact" style={{ width: "100%" }}>
                             <thead>
                                 <tr>
                                     <th>Mediator</th>
@@ -991,7 +991,7 @@ export default function ExecutiveAnalytics() {
                     </div>
                 ) : (
                     <div className="data-table-responsive">
-                        <table className="data-table data-table-compact" style={{ minWidth: "1040px" }}>
+                        <table className="data-table data-table-compact" style={{ width: "100%" }}>
                             <thead>
                                 <tr>
                                     <th>Product Name</th>

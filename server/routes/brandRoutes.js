@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const verifyToken = require("../middleware/authMiddleware");
+const { authorizeRoles } = require("../middleware/roleMiddleware");
 const { upload } = require("../config/cloudinary");
 const {
     getBrandOrders,
@@ -21,8 +22,8 @@ const {
     moveOrderToAllCampaigns,
 } = require("../controllers/brandController");
 
-// All brand routes require token verification
-router.use(verifyToken);
+// All brand routes require token verification & brand/admin role
+router.use(verifyToken, authorizeRoles("brand", "admin"));
 
 router.get("/order", getBrandOrders);
 router.get("/orders", getBrandOrders);

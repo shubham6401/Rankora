@@ -310,19 +310,20 @@ export default function MediatorPendingVerification() {
                                                         display: "inline-flex",
                                                         alignItems: "center",
                                                         gap: "4px",
-                                                        maxWidth: "215px",
+                                                        maxWidth: "100%",
+                                                        minWidth: 0,
                                                         fontSize: "12.5px",
                                                         fontWeight: 600,
                                                         color: "#111827",
                                                         textDecoration: "none",
                                                     }}
                                                 >
-                                                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%", display: "inline-block" }}>
                                                         {order.productName}
                                                     </span>
-                                                    <ArrowUpRightIcon size={12} style={{ color: "#6b7280" }} />
+                                                    <ArrowUpRightIcon size={12} style={{ color: "#6b7280", flexShrink: 0 }} />
                                                 </a>
-                                                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "3px" }}>
+                                                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "3px", flexWrap: "wrap", justifyContent: "flex-end", maxWidth: "100%" }}>
                                                     <span className="dot-pill" style={{ padding: "1px 7px", fontSize: "10.5px" }}>{order.brand}</span>
                                                     <span style={{ fontSize: "11px", color: "#6b7280" }}>{order.orderPlatform || "Amazon"}</span>
                                                     {profileUrl && (

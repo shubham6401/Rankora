@@ -588,19 +588,21 @@ export default function PendingPaymentOrders() {
             <div
                 style={{
                     display: "flex",
-                    gap: "10px",
+                    flexWrap: "wrap",
+                    gap: "8px",
                     borderBottom: "2px solid var(--slate-200)",
                     marginBottom: "24px",
                     paddingBottom: "2px",
+                    maxWidth: "100%",
                 }}
             >
                 <button
                     type="button"
                     onClick={() => setActiveTab("pending")}
                     style={{
-                        padding: "10px 22px",
+                        padding: "9px 14px",
                         fontWeight: 700,
-                        fontSize: "14px",
+                        fontSize: "13px",
                         borderRadius: "8px 8px 0 0",
                         border: "none",
                         cursor: "pointer",
@@ -609,7 +611,9 @@ export default function PendingPaymentOrders() {
                         boxShadow: activeTab === "pending" ? "0 2px 8px rgba(37, 99, 235, 0.25)" : "none",
                         display: "flex",
                         alignItems: "center",
-                        gap: "8px",
+                        flexWrap: "wrap",
+                        gap: "6px",
+                        maxWidth: "100%",
                         transition: "all 0.15s ease",
                     }}
                 >
@@ -635,9 +639,9 @@ export default function PendingPaymentOrders() {
                         if (historyOrders.length === 0) loadHistory();
                     }}
                     style={{
-                        padding: "10px 22px",
+                        padding: "9px 14px",
                         fontWeight: 700,
-                        fontSize: "14px",
+                        fontSize: "13px",
                         borderRadius: "8px 8px 0 0",
                         border: "none",
                         cursor: "pointer",
@@ -646,7 +650,9 @@ export default function PendingPaymentOrders() {
                         boxShadow: activeTab === "history" ? "0 2px 8px rgba(37, 99, 235, 0.25)" : "none",
                         display: "flex",
                         alignItems: "center",
-                        gap: "8px",
+                        flexWrap: "wrap",
+                        gap: "6px",
+                        maxWidth: "100%",
                         transition: "all 0.15s ease",
                     }}
                 >
@@ -1018,7 +1024,7 @@ export default function PendingPaymentOrders() {
                                 flexWrap: "wrap",
                             }}
                         >
-                            <div style={{ position: "relative", flex: 1, minWidth: "260px", maxWidth: "460px" }}>
+                            <div style={{ position: "relative", flex: "1 1 200px", minWidth: 0, maxWidth: "460px" }}>
                                 <span
                                     style={{
                                         position: "absolute",

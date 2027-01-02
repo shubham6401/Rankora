@@ -81,14 +81,14 @@ export default function MediatorChecklistPage() {
         <div className="unx-page-wrap">
             <div className="saas-card" style={{ padding: "20px 24px", marginBottom: "18px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "14px", borderTop: "3px solid #059669" }}>
                 <div>
-                    <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11.5px", fontWeight: 700, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", padding: "3px 10px", borderRadius: "999px", marginBottom: "6px" }}>
-                        <ClipboardCheckIcon size={12} /> Auto-Generated Daily Checklist &amp; History
+                    <div className="dash-eyebrow" style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11.5px", fontWeight: 700, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", padding: "3px 10px", borderRadius: "999px", marginBottom: "6px" }}>
+                        <ClipboardCheckIcon size={12} /> Daily Checklist &amp; History
                     </div>
                     <h1 style={{ margin: 0, fontSize: "24px", fontWeight: 800, color: "#0f172a" }}>
-                        My Daily Operations Checklist
+                        Daily Checklist
                     </h1>
-                    <p style={{ margin: "3px 0 0", fontSize: "13px", color: "#64748b" }}>
-                        Automatically synced daily with your orders, proofs, rejected reviews, and plans. Previous days remain logged for tracking.
+                    <p className="dash-subtitle" style={{ margin: "3px 0 0", fontSize: "13px", color: "#64748b" }}>
+                        Auto-synced daily tasks &amp; history
                     </p>
                 </div>
 
@@ -170,7 +170,7 @@ export default function MediatorChecklistPage() {
                                             flexWrap: "wrap",
                                         }}
                                     >
-                                        <div style={{ display: "flex", alignItems: "flex-start", gap: "11px", flex: 1, minWidth: "240px" }}>
+                                        <div style={{ display: "flex", alignItems: "flex-start", gap: "11px", flex: "1 1 180px", minWidth: 0 }}>
                                             <input
                                                 type="checkbox"
                                                 checked={Boolean(task.completed)}

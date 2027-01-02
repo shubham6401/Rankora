@@ -192,10 +192,10 @@ export default function OrderSummary({ orders = [] }) {
                 <div>
                     <h2 className="summary-title">
                         <AnalyticsIcon size={17} style={{ color: "#111827" }} />
-                        <span>Campaign Fulfillment Overview</span>
+                        <span>Pipeline Overview</span>
                     </h2>
                     <p className="summary-subtitle">
-                        Live unit pipeline distribution, review verification queue, and capital value
+                        Units &amp; value by stage
                     </p>
                 </div>
 

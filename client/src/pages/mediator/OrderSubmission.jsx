@@ -40,7 +40,10 @@ export default function OrderSubmission() {
                 (ord.orderUnits || []).find((u) => u.status === "in_progress") ||
                 {};
 
-            const initialPrice = unit.purchasePrice !== undefined ? unit.purchasePrice : (ord.price || "");
+            const initialPrice =
+                unit.purchasePrice !== undefined && unit.purchasePrice !== null && unit.purchasePrice !== ""
+                    ? String(unit.purchasePrice)
+                    : (ord.price !== undefined && ord.price !== null ? String(ord.price) : "");
             setPurchasePrice(initialPrice);
 
             // Pre-fill address if executive provided
@@ -272,7 +275,7 @@ export default function OrderSubmission() {
                             className="form-input-text"
                             placeholder="e.g. 402-1234567-8901234 (Amazon / Flipkart)"
                             required
-                            value={formData.orderId !== undefined ? formData.orderId : (currentUnit.orderId || "")}
+                            value={formData.orderId ?? currentUnit.orderId ?? ""}
                             onChange={(e) => setFormData({ ...formData, orderId: e.target.value })}
                         />
                     </div>
@@ -493,7 +496,7 @@ export default function OrderSubmission() {
                                 type="date"
                                 className="form-input-text"
                                 required
-                                value={formData.expectedArrivalDate !== undefined ? formData.expectedArrivalDate : ""}
+                                value={formData.expectedArrivalDate ?? ""}
                                 onChange={(e) => setFormData({ ...formData, expectedArrivalDate: e.target.value })}
                             />
                         </div>
@@ -558,7 +561,7 @@ export default function OrderSubmission() {
                             className="form-input-text"
                             placeholder="Public reviewer profile name"
                             required
-                            value={formData.reviewerName !== undefined ? formData.reviewerName : (currentUnit.reviewerName || "")}
+                            value={formData.reviewerName ?? currentUnit.reviewerName ?? ""}
                             onChange={(e) => setFormData({ ...formData, reviewerName: e.target.value })}
                         />
                     </div>

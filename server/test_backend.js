@@ -1510,9 +1510,21 @@ async function runTests() {
         assert(medEarningsRes.data.summary?.awaitingAdvanceCount >= 1, "Unfunded pending_payment unit isolated in awaitingAdvanceCount (not deducted from cash advance)");
         assert(medEarningsRes.data.summary?.pendingReviewVerificationCount >= 1, "Resubmitted review unit counted cleanly in pendingReviewVerificationCount bucket");
         assert(typeof medEarningsRes.data.summary?.netCapitalRemaining === "number", "Net capital remaining cashflow reconciliation computed");
+        const hbMed = medEarningsRes.data.heldBreakdown;
+        assert(hbMed && typeof hbMed.totalHeld === "number", "Mediator earnings exposes heldBreakdown object");
+        const hbSum =
+            (hbMed.assigned?.amount || 0) +
+            (hbMed.refundAwaitingProof?.amount || 0) +
+            (hbMed.refundProofPendingVerify?.amount || 0) +
+            (hbMed.placedPriceSavings?.amount || 0) -
+            (hbMed.placedPriceHikes?.amount || 0) +
+            (hbMed.cancelledRefundVariance?.amount || 0) +
+            (hbMed.directBalanceNet?.amount || 0);
+        assert(Math.abs(hbSum - medEarningsRes.data.summary.netCapitalRemaining) < 0.05, `Held breakdown sections (with savings vs hikes split) sum identically to netCapitalRemaining (${hbSum} vs ${medEarningsRes.data.summary.netCapitalRemaining})`);
 
         const execEarningsRes = await request("/executive/mediators-earnings", { method: "GET", headers: execHeaders });
         assert(execEarningsRes.status === 200 && Array.isArray(execEarningsRes.data.mediators), "Executive mediator earnings oversight returns aligned ledgers");
+        assert(execEarningsRes.data.mediators.every((m) => m.heldBreakdown && Math.abs(((m.heldBreakdown.assigned?.amount || 0) + (m.heldBreakdown.refundAwaitingProof?.amount || 0) + (m.heldBreakdown.refundProofPendingVerify?.amount || 0) + (m.heldBreakdown.placedPriceVariance?.amount || 0) + (m.heldBreakdown.cancelledRefundVariance?.amount || 0) + (m.heldBreakdown.directBalanceNet?.amount || 0)) - (m.cashflow?.netCapitalRemaining || 0)) < 0.05), "All executive mediator ledgers have exact algebraic heldBreakdown sums");
 
         // 43.6 Bidirectional Executive <-> Brand Balance Payments
         const execToBrandRes = await request("/balance/send", {

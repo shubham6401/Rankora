@@ -43,15 +43,15 @@ export default function RoleSelection() {
     return (
         <div className="role-page-container">
             <div className="role-selection-wrapper">
-                <div className="role-hero-badge">
+                <div className="role-hero-badge dash-eyebrow">
                     <span className="badge-dot"></span>
-                    <span>Universal Nexus Operations Platform</span>
+                    <span>Universal Nexus</span>
                 </div>
 
                 <div className="role-demo-banner">
-                    <span className="demo-banner-badge">Live Demo Mode</span>
+                    <span className="demo-banner-badge">Live Demo</span>
                     <span className="demo-banner-text">
-                        Explore pre-loaded campaigns and workflows. Click <b>Instant Demo Preview</b> on any workspace below.
+                        Try <b>Instant Demo</b> on any portal below.
                     </span>
                     {!insideAndroidApp && (
                         <Link
@@ -80,10 +80,10 @@ export default function RoleSelection() {
                 </div>
 
                 <h1 className="role-hero-title">
-                    Select Your Operational Role
+                    Select Portal
                 </h1>
                 <p className="role-hero-subtitle">
-                    Access specialized command dashboards, order planning, automated daily checklists, real-time chat &amp; notifications, and verified financial settlements.
+                    Choose your workspace to manage orders, reviews, and settlements.
                 </p>
 
                 <div className="role-cards-grid">

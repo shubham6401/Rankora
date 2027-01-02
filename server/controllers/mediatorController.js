@@ -1543,6 +1543,7 @@ const getMediatorEarnings = async (req, res, next) => {
             mediator: { ...(mediatorUser || { _id: mediatorId, name: req.user.name, teamCode: req.user.teamCode }), commissionPerOrder: ledger.commissionPerOrder },
             summary: ledger.summary,
             stageUnits: ledger.stageUnits,
+            heldBreakdown: ledger.heldBreakdown,
             payoutUnits: sanitizeForMediator(ledger.payoutUnits),
             recentBalanceTransactions: ledger.recentBalanceTransactions,
             paymentHistory: ledger.paymentHistory,

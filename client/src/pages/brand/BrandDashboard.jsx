@@ -1047,19 +1047,19 @@ export default function BrandDashboard({ initialTab = null, initialBatchFilter =
             {/* Dribbble #7 Emitly Clean SaaS Header */}
             <div className="brand-simple-header brand-clean-header">
                 <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+                    <div className="dash-eyebrow" style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
                         <span style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "#6b7280" }}>
-                            Brand Campaign Workspace
+                            Brand Workspace
                         </span>
                         <span className="dot-pill" style={{ background: "#ecfdf5", color: "#065f46", borderColor: "#d1fae5", padding: "1px 8px" }}>
                             <span className="dot" style={{ background: "#059669" }} /> Verified
                         </span>
                     </div>
                     <h1 className="brand-simple-title">
-                        {user.brand || user.name || "Brand"} Orders &amp; Campaigns
+                        {user.brand || user.name || "Brand"} Orders
                     </h1>
                     <p className="brand-simple-sub">
-                        Manage campaign batches, combined payments, reference review photos, and verified exports.
+                        Batches, payments &amp; exports
                     </p>
                 </div>
                 <div className="brand-simple-actions" style={{ flexWrap: "wrap", gap: "8px" }}>

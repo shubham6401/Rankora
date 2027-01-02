@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const verifyToken = require("../middleware/authMiddleware");
+const { authorizeRoles } = require("../middleware/roleMiddleware");
 const { upload } = require("../config/cloudinary");
 const {
     addOrder,
@@ -55,8 +56,8 @@ const {
     rejectBrandOrderBatch,
 } = require("../controllers/executiveController");
 
-// All executive routes require token verification
-router.use(verifyToken);
+// All executive routes require token verification & executive/admin role
+router.use(verifyToken, authorizeRoles("executive", "admin"));
 
 router.post("/orders", getOrders);
 router.get("/orders", getOrders);

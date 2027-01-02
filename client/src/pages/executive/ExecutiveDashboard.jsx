@@ -80,16 +80,16 @@ export default function ExecutiveDashboard() {
                 }}
             >
                 <div>
-                    <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11px", fontWeight: 700, color: "#1d4ed8", background: "#eff6ff", border: "1px solid #bfdbfe", padding: "2px 9px", borderRadius: "999px", marginBottom: "6px" }}>
-                        Universal Nexus · Operations Lead
+                    <div className="dash-eyebrow" style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11px", fontWeight: 700, color: "#1d4ed8", background: "#eff6ff", border: "1px solid #bfdbfe", padding: "2px 9px", borderRadius: "999px", marginBottom: "6px" }}>
+                        Operations Lead
                     </div>
                     <h1 className="dashboard-header-title">Executive Dashboard</h1>
                     <div className="dashboard-meta-bar">
-                        <span>User: <b>{user.name || "Executive"}</b></span>
+                        <span><b>{user.name || "Executive"}</b></span>
                         <span style={{ color: "#cbd5e1" }}>•</span>
-                        <span>Team: <b className="dashboard-meta-pill" style={{ background: "#eff6ff", color: "#1d4ed8", borderColor: "#bfdbfe" }}>{user.teamCode || "N/A"}</b></span>
+                        <span>Team <b className="dashboard-meta-pill" style={{ background: "#eff6ff", color: "#1d4ed8", borderColor: "#bfdbfe" }}>{user.teamCode || "N/A"}</b></span>
                         <span style={{ color: "#cbd5e1" }}>•</span>
-                        <span>Batches: <b>{orders.length}</b></span>
+                        <span><b>{orders.length}</b> batches</span>
                     </div>
                 </div>
 
@@ -173,11 +173,11 @@ export default function ExecutiveDashboard() {
                                     <ClipboardCheckIcon size={15} />
                                 </div>
                                 <div>
-                                    <h3 style={{ margin: 0, fontSize: "14.5px", fontWeight: 800, color: "#0f172a" }}>Mediator Daily Checklists (Today)</h3>
+                                    <h3 style={{ margin: 0, fontSize: "14.5px", fontWeight: 800, color: "#0f172a" }}>Daily Checklists</h3>
                                     <span style={{ fontSize: "11px", color: "#64748b" }}>
                                         {checklistSummary
-                                            ? `${checklistSummary.totalCompleted || 0}/${checklistSummary.totalTasks || 0} tasks done across ${checklistSummary.mediatorsCount || 0} mediators`
-                                            : "Auto-synced daily tasks & compliance"}
+                                            ? `${checklistSummary.totalCompleted || 0}/${checklistSummary.totalTasks || 0} done · ${checklistSummary.mediatorsCount || 0} mediators`
+                                            : "0 tracked"}
                                     </span>
                                 </div>
                             </div>
@@ -191,8 +191,8 @@ export default function ExecutiveDashboard() {
                         </div>
 
                         {checklistEntries.length === 0 ? (
-                            <div style={{ padding: "28px 12px", textAlign: "center", color: "#94a3b8", fontSize: "12.5px" }}>
-                                No mediator checklists tracked for today yet.
+                            <div style={{ padding: "20px 12px", textAlign: "center", color: "#94a3b8", fontSize: "12.5px" }}>
+                                No checklists today.
                             </div>
                         ) : (
                             <div style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "230px", overflowY: "auto" }}>
@@ -236,17 +236,17 @@ export default function ExecutiveDashboard() {
                         }}
                     >
                         <div style={{ fontSize: "12px", color: "#1e40af" }}>
-                            <b>Order Planning Section:</b> {activePlansCount} active execution plan(s) visible to team
+                            <b>Order Plans:</b> {activePlansCount} active
                         </div>
-                        <span style={{ fontSize: "11.5px", fontWeight: 700, color: "#2563eb" }}>Manage Plans →</span>
+                        <span style={{ fontSize: "11.5px", fontWeight: 700, color: "#2563eb" }}>Plans →</span>
                     </div>
                 </div>
             </div>
 
             {/* ACTION HUBS */}
             <div className="action-hubs-container">
-                {/* STAGES */}
-                <div className="action-hub-section">
+                {/* STAGES (hidden on mobile since OrderSummary cards handle stages directly) */}
+                <div className="action-hub-section dashboard-dup-stages">
                     <div className="action-hub-header" style={{ marginBottom: "14px", paddingBottom: "10px" }}>
                         <h2 className="action-hub-title">
                             <PackageIcon size={16} style={{ color: "#2563eb" }} /> Order Pipeline Stages
@@ -300,7 +300,7 @@ export default function ExecutiveDashboard() {
                         <div className="action-card" onClick={() => navigate("/executive-balance")}>
                             <div className="action-card-top">
                                 <div className="action-card-icon"><ScaleIcon size={15} /></div>
-                                <div><h3 className="action-card-title">Balance Settlement (Mediator &amp; Brand)</h3></div>
+                                <div><h3 className="action-card-title">Balance Settlement</h3></div>
                             </div>
                             <div className="action-card-footer"><span>Manage</span><span>→</span></div>
                         </div>

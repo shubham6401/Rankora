@@ -22,6 +22,23 @@ api.interceptors.request.use((config) => {
     return config;
 });
 
+api.interceptors.response.use(
+    (response) => response,
+    (error) => {
+        const status = error?.response?.status;
+        const reqUrl = String(error?.config?.url || "");
+        const isAuthAttempt = reqUrl.includes("/auth/login") || reqUrl.includes("/auth/signup") || reqUrl.includes("/admin/login");
+        if (status === 401 && !isAuthAttempt && typeof window !== "undefined") {
+            localStorage.removeItem("token");
+            localStorage.removeItem("user");
+            if (!["/role-selection", "/login-mediator", "/login-executive", "/login-brand", "/admin/login"].includes(window.location.pathname)) {
+                window.location.replace("/role-selection");
+            }
+        }
+        return Promise.reject(error);
+    }
+);
+
 // Global short-TTL client read cache + in-flight request deduplication
 const clientGetCache = new Map();
 const inFlightGets = new Map();

@@ -63,24 +63,24 @@ export default function AppDownloadPage() {
                     </button>
                 </div>
 
-                <div className="saas-card" style={{ padding: "26px 24px", borderTop: "4px solid #2563eb" }}>
-                    <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "4px 11px", borderRadius: "999px", background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", fontSize: "11.5px", fontWeight: 700, marginBottom: "12px" }}>
+                <div className="saas-card" style={{ padding: "22px 20px", borderTop: "4px solid #2563eb" }}>
+                    <div className="dash-eyebrow" style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "4px 11px", borderRadius: "999px", background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", fontSize: "11.5px", fontWeight: 700, marginBottom: "10px" }}>
                         <SmartphoneIcon size={13} />
-                        <span>Android Mobile Application (.APK)</span>
+                        <span>Android App (.APK)</span>
                     </div>
 
-                    <h1 style={{ margin: "0 0 8px", fontSize: "clamp(22px, 5vw, 30px)", fontWeight: 800, color: "#0f172a", letterSpacing: "-0.025em" }}>
-                        Download Universal Nexus for Android
+                    <h1 style={{ margin: "0 0 8px", fontSize: "clamp(20px, 5vw, 28px)", fontWeight: 800, color: "#0f172a", letterSpacing: "-0.025em" }}>
+                        Universal Nexus Android App
                     </h1>
 
-                    <p style={{ margin: "0 0 20px", fontSize: "14px", color: "#475569", lineHeight: 1.6 }}>
-                        Run Executive, Mediator, Brand, and Admin operations right from your phone. All website updates sync automatically whenever you open or resume the app — zero manual re-downloads needed for feature or UI updates.
+                    <p className="dash-subtitle" style={{ margin: "0 0 18px", fontSize: "13.5px", color: "#475569", lineHeight: 1.5 }}>
+                        Direct mobile APK with automatic live updates.
                     </p>
 
                     {insideApk ? (
-                        <div style={{ padding: "14px 16px", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: "10px", color: "#065f46", fontSize: "13px", fontWeight: 700, display: "flex", alignItems: "center", gap: "8px", marginBottom: "18px" }}>
+                        <div style={{ padding: "12px 14px", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: "10px", color: "#065f46", fontSize: "13px", fontWeight: 700, display: "flex", alignItems: "center", gap: "8px", marginBottom: "16px" }}>
                             <CheckCircleIcon size={16} />
-                            <span>You are currently using the Universal Nexus Android App. Live web updates sync automatically!</span>
+                            <span>Running inside Android App.</span>
                         </div>
                     ) : null}
 
@@ -127,7 +127,7 @@ export default function AppDownloadPage() {
                         </div>
                     </div>
 
-                    <div className="unx-form-grid-3" style={{ gap: "12px", marginBottom: "20px" }}>
+                    <div className="unx-form-grid-3 mobile-hide" style={{ gap: "12px", marginBottom: "20px" }}>
                         <div style={{ background: "#eff6ff", border: "1px solid #dbeafe", borderRadius: "10px", padding: "13px 14px" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12.5px", fontWeight: 800, color: "#1e40af", marginBottom: "4px" }}>
                                 <RefreshIcon size={14} /> Auto Live Sync

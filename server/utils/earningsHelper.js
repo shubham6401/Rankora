@@ -88,6 +88,27 @@ const computeMediatorLedger = ({
         completed: [],
         cancelledReturned: [],
     };
+    const placedPriceVarianceUnits = [];
+    const placedPriceSavingsUnits = [];
+    const placedPriceHikesUnits = [];
+    let placedPriceSavingsTotal = 0;
+    let placedPriceHikesTotal = 0;
+    const cancelledVarianceUnits = [];
+    const refundAwaitingProofUnits = [];
+    const refundProofPendingVerifyUnits = [];
+    let verifiedBalanceTxCount = 0;
+
+    const recordPlacedVariance = (item, baseAmt, actualAmt) => {
+        if (Math.round((baseAmt - actualAmt) * 100) === 0) return;
+        placedPriceVarianceUnits.push(item);
+        if (baseAmt > actualAmt) {
+            placedPriceSavingsTotal += baseAmt - actualAmt;
+            placedPriceSavingsUnits.push(item);
+        } else {
+            placedPriceHikesTotal += actualAmt - baseAmt;
+            placedPriceHikesUnits.push(item);
+        }
+    };
 
     const dirAdvance = perspective === "executive" ? "to_mediator" : "in";
     const dirReturn = perspective === "executive" ? "from_mediator" : "out";
@@ -185,24 +206,35 @@ const computeMediatorLedger = ({
                   ? "Another Mediator"
                   : null;
 
-        stageUnits.cancelledReturned.push(
-            buildBaseUnitItem(order, unit, {
-                historyId: historyId ? String(historyId) : null,
-                sourceType,
-                advanceAmount: advAmt,
-                actualPrice: refVal,
-                refundAmount: refVal,
-                paymentStatus: normalizedStatus,
-                rawPaymentStatus: paymentStatus || null,
-                paymentScreenshot: paymentScreenshot || null,
-                paymentMessage: paymentMessage || "",
-                returnReason: returnReason || "Cancelled / Returned",
-                returnedAt: returnedAt || null,
-                verifiedAt: verifiedAt || null,
-                isReassignedAway,
-                reassignedToName,
-            })
-        );
+        const cancelledUnitItem = buildBaseUnitItem(order, unit, {
+            historyId: historyId ? String(historyId) : null,
+            sourceType,
+            advanceAmount: advAmt,
+            actualPrice: refVal,
+            refundAmount: refVal,
+            paymentStatus: normalizedStatus,
+            rawPaymentStatus: paymentStatus || null,
+            paymentScreenshot: paymentScreenshot || null,
+            paymentMessage: paymentMessage || "",
+            returnReason: returnReason || "Cancelled / Returned",
+            returnedAt: returnedAt || null,
+            verifiedAt: verifiedAt || null,
+            isReassignedAway,
+            reassignedToName,
+            heldDelta: Number((advAmt - refVal).toFixed(2)),
+        });
+
+        stageUnits.cancelledReturned.push(cancelledUnitItem);
+        if (!isVerified) {
+            if (normalizedStatus === "pending_verification") {
+                refundProofPendingVerifyUnits.push(cancelledUnitItem);
+            } else {
+                refundAwaitingProofUnits.push(cancelledUnitItem);
+            }
+        }
+        if (Math.round((advAmt - refVal) * 100) !== 0) {
+            cancelledVarianceUnits.push(cancelledUnitItem);
+        }
     };
 
     orders.forEach((order) => {
@@ -381,7 +413,9 @@ const computeMediatorLedger = ({
                 placedOrdersCount++;
                 placedOrdersAdvance += basePrice;
                 placedOrdersValue += actualPrice;
-                stageUnits.inProgress.push(buildBaseUnitItem(order, unit, { advanceAmount: basePrice, actualPrice }));
+                const item = buildBaseUnitItem(order, unit, { advanceAmount: basePrice, actualPrice, heldDelta: Number((basePrice - actualPrice).toFixed(2)) });
+                stageUnits.inProgress.push(item);
+                if (hadAdvancePayment) recordPlacedVariance(item, basePrice, actualPrice);
                 return;
             }
 
@@ -392,7 +426,9 @@ const computeMediatorLedger = ({
                 placedOrdersCount++;
                 placedOrdersAdvance += basePrice;
                 placedOrdersValue += actualPrice;
-                stageUnits.pendingRefund.push(buildBaseUnitItem(order, unit, { advanceAmount: basePrice, actualPrice }));
+                const item = buildBaseUnitItem(order, unit, { advanceAmount: basePrice, actualPrice, heldDelta: Number((basePrice - actualPrice).toFixed(2)) });
+                stageUnits.pendingRefund.push(item);
+                if (hadAdvancePayment) recordPlacedVariance(item, basePrice, actualPrice);
                 return;
             }
 
@@ -403,7 +439,9 @@ const computeMediatorLedger = ({
                 placedOrdersCount++;
                 placedOrdersAdvance += basePrice;
                 placedOrdersValue += actualPrice;
-                stageUnits.pendingVerification.push(buildBaseUnitItem(order, unit, { advanceAmount: basePrice, actualPrice }));
+                const item = buildBaseUnitItem(order, unit, { advanceAmount: basePrice, actualPrice, heldDelta: Number((basePrice - actualPrice).toFixed(2)) });
+                stageUnits.pendingVerification.push(item);
+                if (hadAdvancePayment) recordPlacedVariance(item, basePrice, actualPrice);
                 return;
             }
 
@@ -414,9 +452,9 @@ const computeMediatorLedger = ({
                 placedOrdersCount++;
                 placedOrdersAdvance += basePrice;
                 placedOrdersValue += actualPrice;
-                stageUnits.pendingReviewVerification.push(
-                    buildBaseUnitItem(order, unit, { advanceAmount: basePrice, actualPrice })
-                );
+                const item = buildBaseUnitItem(order, unit, { advanceAmount: basePrice, actualPrice, heldDelta: Number((basePrice - actualPrice).toFixed(2)) });
+                stageUnits.pendingReviewVerification.push(item);
+                if (hadAdvancePayment) recordPlacedVariance(item, basePrice, actualPrice);
                 return;
             }
 
@@ -427,7 +465,9 @@ const computeMediatorLedger = ({
                 placedOrdersCount++;
                 placedOrdersAdvance += basePrice;
                 placedOrdersValue += actualPrice;
-                stageUnits.completed.push(buildBaseUnitItem(order, unit, { advanceAmount: basePrice, actualPrice }));
+                const item = buildBaseUnitItem(order, unit, { advanceAmount: basePrice, actualPrice, heldDelta: Number((basePrice - actualPrice).toFixed(2)) });
+                stageUnits.completed.push(item);
+                if (hadAdvancePayment) recordPlacedVariance(item, basePrice, actualPrice);
 
                 const unitRate =
                     unit.settlementStatus === "settled" || unit.settlementStatus === "pending_confirmation"
@@ -560,12 +600,18 @@ const computeMediatorLedger = ({
             counterparty: isReceiver ? tx.sender?.name || "Executive" : tx.receiver?.name || "Executive",
         });
 
-        if (isReceiver && tx.status === "verified") totalBalanceReceived += txAmt;
+        if (isReceiver && tx.status === "verified") {
+            totalBalanceReceived += txAmt;
+            verifiedBalanceTxCount++;
+        }
         if (isReceiver && tx.status === "pending") {
             pendingIncomingBalanceCount++;
             pendingIncomingBalanceAmount += txAmt;
         }
-        if (!isReceiver && tx.status === "verified") totalBalanceReturned += txAmt;
+        if (!isReceiver && tx.status === "verified") {
+            totalBalanceReturned += txAmt;
+            verifiedBalanceTxCount++;
+        }
         if (!isReceiver && tx.status === "pending") {
             pendingOutgoingBalanceCount++;
             pendingOutgoingBalanceAmount += txAmt;
@@ -591,6 +637,53 @@ const computeMediatorLedger = ({
         (inProgressValue + pendingRefundValue + pendingVerificationValue + pendingReviewVerificationValue).toFixed(2)
     );
     const activeUnits = inProgressCount + pendingRefundCount + pendingVerificationCount + pendingReviewVerificationCount;
+
+    // Exact additive decomposition of netCapitalRemaining:
+    // totalHeld = assigned + refundAwaitingProof + refundProofPendingVerify + placedPriceVariance + cancelledRefundVariance + directBalanceNet
+    const heldBreakdown = {
+        assigned: {
+            count: assignedPendingAcceptCount,
+            amount: Number(assignedPendingAcceptAdvance.toFixed(2)),
+            units: stageUnits.assigned,
+        },
+        refundAwaitingProof: {
+            count: refundAwaitingProofCount,
+            amount: Number(refundAwaitingProofValue.toFixed(2)),
+            units: refundAwaitingProofUnits,
+        },
+        refundProofPendingVerify: {
+            count: refundProofPendingVerifyCount,
+            amount: Number(refundProofPendingVerifyValue.toFixed(2)),
+            units: refundProofPendingVerifyUnits,
+        },
+        placedPriceVariance: {
+            count: placedPriceVarianceUnits.length,
+            amount: Number((-priceVarianceOnPlaced).toFixed(2)),
+            units: placedPriceVarianceUnits,
+        },
+        placedPriceSavings: {
+            count: placedPriceSavingsUnits.length,
+            amount: Number(placedPriceSavingsTotal.toFixed(2)),
+            units: placedPriceSavingsUnits,
+        },
+        placedPriceHikes: {
+            count: placedPriceHikesUnits.length,
+            amount: Number(placedPriceHikesTotal.toFixed(2)),
+            units: placedPriceHikesUnits,
+        },
+        cancelledRefundVariance: {
+            count: cancelledVarianceUnits.length,
+            amount: Number((cancelledAdvanceValue - cancelledValue).toFixed(2)),
+            units: cancelledVarianceUnits,
+        },
+        directBalanceNet: {
+            count: verifiedBalanceTxCount,
+            amount: netRemainingBalance,
+            received: Number(totalBalanceReceived.toFixed(2)),
+            returned: Number(totalBalanceReturned.toFixed(2)),
+        },
+        totalHeld: netCapitalRemaining,
+    };
 
     return {
         commissionPerOrder,
@@ -656,6 +749,7 @@ const computeMediatorLedger = ({
             netCapitalRemaining,
         },
         stageUnits,
+        heldBreakdown,
         payoutUnits: payoutUnitsList,
         recentBalanceTransactions: recentBalanceTransactions.slice(0, 20),
         paymentHistory,

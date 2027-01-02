@@ -45,10 +45,10 @@ export default function MessagesPage() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px", flexWrap: "wrap", gap: "12px" }}>
                 <div>
                     <h1 style={{ margin: 0, fontSize: "23px", fontWeight: 800, color: "#0f172a" }}>
-                        Team Messages &amp; Live Alerts
+                        Messages &amp; Alerts
                     </h1>
-                    <p style={{ margin: "3px 0 0", fontSize: "13px", color: "#64748b" }}>
-                        Direct Executive ↔ Mediator conversations, payment alerts, order assignments, and checklist reminders
+                    <p className="dash-subtitle" style={{ margin: "3px 0 0", fontSize: "13px", color: "#64748b" }}>
+                        Team chat, payment &amp; order notifications
                     </p>
                 </div>
             </div>

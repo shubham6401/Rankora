@@ -203,10 +203,10 @@ export default function DashboardChatWidget({ compact = false, preselectPeerId =
                     </div>
                     <div>
                         <h3 style={{ margin: 0, fontSize: "14px", fontWeight: 800, color: "#0f172a" }}>
-                            {role === "executive" ? "Team Direct Chat & Alerts" : "Executive Chat & Notifications"}
+                            {role === "executive" ? "Team Chat" : "Executive Chat"}
                         </h3>
-                        <p style={{ margin: 0, fontSize: "11px", color: "#64748b" }}>
-                            Real-time messages + automatic alerts for orders, advances &amp; checklist nudges
+                        <p className="dash-subtitle" style={{ margin: 0, fontSize: "11px", color: "#64748b" }}>
+                            Messages &amp; live alerts
                         </p>
                     </div>
                 </div>
@@ -347,11 +347,11 @@ export default function DashboardChatWidget({ compact = false, preselectPeerId =
                                 alignItems: "center",
                                 background: "#ffffff",
                             }}>
-                                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0, flex: 1 }}>
                                     <AvatarInitial name={activePeer.name} size={26} />
-                                    <div>
-                                        <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{activePeer.name}</div>
-                                        <div style={{ fontSize: "11px", color: "#64748b" }}>
+                                    <div style={{ minWidth: 0, flex: 1 }}>
+                                        <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{activePeer.name}</div>
+                                        <div style={{ fontSize: "11px", color: "#64748b", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                             {activePeer.role === "mediator" ? "Mediator" : "Executive"}{activePeer.code ? ` • ${activePeer.code}` : ""}
                                         </div>
                                     </div>
@@ -427,7 +427,7 @@ export default function DashboardChatWidget({ compact = false, preselectPeerId =
                             </div>
 
                             {/* Quick Action Chips */}
-                            <div style={{ padding: "6px 12px 0", background: "#ffffff", borderTop: "1px solid #f1f5f9", display: "flex", gap: "6px", overflowX: "auto" }}>
+                            <div style={{ padding: "6px 12px 4px", background: "#ffffff", borderTop: "1px solid #f1f5f9", display: "flex", gap: "6px", flexWrap: "wrap", maxWidth: "100%" }}>
                                 {quickChips.map((c, idx) => (
                                     <button
                                         key={idx}

@@ -84,14 +84,14 @@ export default function ExecutiveChecklistsPage() {
         <div className="unx-page-wrap">
             <div className="saas-card" style={{ padding: "20px 24px", marginBottom: "18px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "14px", borderTop: "3px solid #2563eb" }}>
                 <div>
-                    <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11.5px", fontWeight: 700, color: "#1d4ed8", background: "#eff6ff", border: "1px solid #bfdbfe", padding: "3px 10px", borderRadius: "999px", marginBottom: "6px" }}>
-                        <ClipboardCheckIcon size={12} /> Team Checklist Oversight &amp; History
+                    <div className="dash-eyebrow" style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11.5px", fontWeight: 700, color: "#1d4ed8", background: "#eff6ff", border: "1px solid #bfdbfe", padding: "3px 10px", borderRadius: "999px", marginBottom: "6px" }}>
+                        <ClipboardCheckIcon size={12} /> Checklist History
                     </div>
                     <h1 style={{ margin: 0, fontSize: "24px", fontWeight: 800, color: "#0f172a" }}>
-                        Mediator Daily Checklists
+                        Team Checklists
                     </h1>
-                    <p style={{ margin: "3px 0 0", fontSize: "13px", color: "#64748b" }}>
-                        Monitor automatically generated daily checklists across all mediators, track completed vs pending tasks, and nudge via chat.
+                    <p className="dash-subtitle" style={{ margin: "3px 0 0", fontSize: "13px", color: "#64748b" }}>
+                        Daily task completion &amp; quick chat nudges
                     </p>
                 </div>
 

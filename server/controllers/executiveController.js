@@ -3323,6 +3323,7 @@ const getExecutiveMediatorEarnings = async (req, res, next) => {
                     netCapitalRemaining: s.netCapitalRemaining,
                 },
                 stageUnits: ledger.stageUnits,
+                heldBreakdown: ledger.heldBreakdown,
                 completedUnitsList: ledger.payoutUnits,
                 recentTransactions: ledger.recentBalanceTransactions,
                 paymentHistory: ledger.paymentHistory,

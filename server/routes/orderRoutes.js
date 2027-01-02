@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const verifyToken = require("../middleware/authMiddleware");
-const { requireSuperAdminSession } = require("../middleware/roleMiddleware");
+const { authorizeRoles, requireSuperAdminSession } = require("../middleware/roleMiddleware");
 const {
     getOrderById,
     getOrderHistory,
@@ -27,7 +27,7 @@ const proofUploadFields = upload.fields([
 router.use(verifyToken);
 
 router.get("/order/:id", getOrderById);
-router.delete("/order/:id", deleteOrderBatch);
+router.delete("/order/:id", authorizeRoles("executive", "admin"), deleteOrderBatch);
 router.get("/orders/history", getOrderHistory);
 
 // Super Admin Universal Overrides (accessible ONLY during active Super Admin session)

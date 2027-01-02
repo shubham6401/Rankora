@@ -327,38 +327,35 @@ export default function AdminDashboard() {
 
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "16px" }}>
                     <div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+                        <div className="dash-eyebrow" style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
                             <span className="saas-badge" style={{ background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe" }}>
-                                <ShieldCheckIcon size={12} /> Universal Nexus · Root Control Console
-                            </span>
-                            <span style={{ fontSize: "12px", color: "var(--slate-500)", fontWeight: "500" }}>
-                                Global Operations &amp; Executive Authority
+                                <ShieldCheckIcon size={12} /> Admin Console
                             </span>
                         </div>
                         <h1 style={{ fontSize: "24px", fontWeight: "800", color: "var(--slate-900)", margin: 0 }}>
-                            System Administration Center
+                            Admin Dashboard
                         </h1>
-                        <p style={{ color: "var(--slate-500)", fontSize: "13px", marginTop: "4px", marginBottom: 0 }}>
-                            Create executive team leaders, monitor cross-organization order volumes, and audit fulfillment
+                        <p className="dash-subtitle" style={{ color: "var(--slate-500)", fontSize: "13px", marginTop: "4px", marginBottom: 0 }}>
+                            Teams, volume &amp; audit
                         </p>
 
                         {isSuperAdmin && (
                             <div style={{
-                                marginTop: "12px",
+                                marginTop: "10px",
                                 background: "#eef2ff",
                                 border: "1px solid #c7d2fe",
-                                padding: "8px 14px",
+                                padding: "7px 12px",
                                 borderRadius: "8px",
                                 display: "flex",
                                 alignItems: "center",
-                                gap: "10px",
-                                fontSize: "12.5px"
+                                gap: "8px",
+                                fontSize: "12px"
                             }}>
-                                <KeyIcon size={15} style={{ color: "#4338ca" }} />
+                                <KeyIcon size={14} style={{ color: "#4338ca", flexShrink: 0 }} />
                                 <div>
-                                    <span style={{ color: "#3730a3", fontWeight: "800" }}>Super Admin Mode:</span>
-                                    <span style={{ color: "#4338ca", marginLeft: "6px" }}>
-                                        Direct Executive &amp; Mediator login access enabled. Private session records stay isolated.
+                                    <span style={{ color: "#3730a3", fontWeight: "800" }}>Super Admin:</span>
+                                    <span className="mobile-hide" style={{ color: "#4338ca", marginLeft: "6px" }}>
+                                        Direct portal switch &amp; full edit override active.
                                     </span>
                                 </div>
                             </div>
